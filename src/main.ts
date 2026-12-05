@@ -457,6 +457,11 @@ new Phaser.Game({
   width: W,
   height: H,
   backgroundColor: '#141c2b',
+  render: {
+    antialias: true,
+    roundPixels: true,
+    powerPreference: 'high-performance',
+  },
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,

@@ -201,6 +201,9 @@ export interface BattleCallbacks {
 const CELL = 12;
 const GW = 36;
 const GH = 65;
+const AI_CELL = 48;
+const AI_GW = 9;
+const AI_GH = 16;
 const INIT_SPR_POOL = 300;
 const MAX_BLUE_UNITS = 380;
 const MAX_RED_UNITS = 340;
@@ -301,15 +304,27 @@ export class BattleScene extends Phaser.Scene {
   private gridCap = 2048;
   private hA = new Int32Array(GW * GH);
   private nA = new Int32Array(2048);
-  private rH = new Int32Array(GW * GH);
-  private rN = new Int32Array(2048);
   private bH = new Int32Array(GW * GH);
   private bN = new Int32Array(2048);
+  private aiRH = new Int32Array(AI_GW * AI_GH);
+  private aiRN = new Int32Array(2048);
+  private aiBH = new Int32Array(AI_GW * AI_GH);
+  private aiBN = new Int32Array(2048);
 
   private bgImg!: Phaser.GameObjects.Image;
   private underlayTex!: Phaser.Textures.CanvasTexture;
   private overlayTex!: Phaser.Textures.CanvasTexture;
+  private overlayImg!: Phaser.GameObjects.Image;
+  private castleTex!: Phaser.Textures.CanvasTexture;
+  private castleImg!: Phaser.GameObjects.Image;
+  private gatesImg!: Phaser.GameObjects.Image;
+  private cannonTex!: Phaser.Textures.CanvasTexture;
+  private cannonImg!: Phaser.GameObjects.Image;
+  private aimGfx!: Phaser.GameObjects.Graphics;
   private underlayDirty = true;
+  private castleDirty = true;
+  private overlayHasContent = false;
+  private overlayFrame = 0;
 
   private bluePool: Phaser.GameObjects.Image[] = [];
   private redPool: Phaser.GameObjects.Image[] = [];
@@ -368,12 +383,20 @@ export class BattleScene extends Phaser.Scene {
 
     const uTex = this.textures.createCanvas('underlay', W, H);
     const oTex = this.textures.createCanvas('overlay', W, H);
-    if (!uTex || !oTex) return;
+    const cTex = this.textures.createCanvas('castle-layer', W, 210);
+    const canTex = this.textures.createCanvas('cannon-spr', 96, 112);
+    if (!uTex || !oTex || !cTex || !canTex) return;
     this.underlayTex = uTex;
     this.overlayTex = oTex;
+    this.castleTex = cTex;
+    this.cannonTex = canTex;
 
     this.add.image(W * 0.5, H * 0.5, 'underlay').setDepth(5);
-    this.add.image(W * 0.5, H * 0.5, 'overlay').setDepth(20);
+    this.castleImg = this.add.image(W * 0.5, 105, 'castle-layer').setDepth(17).setVisible(this.spec.ti === 4);
+    this.gatesImg = this.add.image(W * 0.5, H * 0.5, this.ensureGatesTexture(this.spec.ti, this.spec.neck)).setDepth(18);
+    this.aimGfx = this.add.graphics().setDepth(19);
+    this.overlayImg = this.add.image(W * 0.5, H * 0.5, 'overlay').setDepth(20).setVisible(false);
+    this.cannonImg = this.add.image(W * 0.5, CAN_Y, 'cannon-spr').setOrigin(0.5, 66 / 112).setDepth(22);
 
     for (let i = 0; i < INIT_SPR_POOL; i++) {
       this.redPool.push(this.add.image(-50, -50, 'unit-red').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
@@ -1608,6 +1631,14 @@ export class BattleScene extends Phaser.Scene {
     this.goldPaid = 0;
     this.hudAcc = 1;
     this.underlayDirty = true;
+    this.castleDirty = true;
+    this.overlayFrame = 0;
+    if (this.gatesImg) {
+      this.gatesImg.setTexture(this.ensureGatesTexture(sp.ti, sp.neck));
+    }
+    if (this.castleImg) {
+      this.castleImg.setVisible(sp.ti === 4);
+    }
 
     const vanDepth = sp.ti === 0 ? 150 : 125;
     for (let i = 0; i < sp.van; i++) {
@@ -1724,6 +1755,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.spec.isSiege || this.castleHP <= 0) return;
     this.castleHP = Math.max(0, this.castleHP - dmg);
     this.castleFlash = Math.min(1, this.castleFlash + 0.45);
+    this.castleDirty = true;
     if (!demo) this.goldAcc += dmg * 0.08;
     if (this.rings.length < 36) {
       this.rings.push({ x: hx, y: hy, r: 4, max: 18, col: '#fde047' });
@@ -2108,8 +2140,9 @@ export class BattleScene extends Phaser.Scene {
     while (cap < len) cap *= 2;
     this.gridCap = cap;
     this.nA = new Int32Array(cap);
-    this.rN = new Int32Array(cap);
     this.bN = new Int32Array(cap);
+    this.aiRN = new Int32Array(cap);
+    this.aiBN = new Int32Array(cap);
   }
 
   private indexGrid(arr: Array<{ x: number; y: number; dead: boolean }>, hd: Int32Array, nx: Int32Array): void {
@@ -2121,6 +2154,20 @@ export class BattleScene extends Phaser.Scene {
       const ci =
         Math.max(0, Math.min(GH - 1, (u.y / CELL) | 0)) * GW +
         Math.max(0, Math.min(GW - 1, (u.x / CELL) | 0));
+      nx[i] = hd[ci];
+      hd[ci] = i;
+    }
+  }
+
+  private indexAiGrid(arr: Array<{ x: number; y: number; dead: boolean }>, hd: Int32Array, nx: Int32Array): void {
+    hd.fill(-1);
+    const n = arr.length;
+    for (let i = 0; i < n; i++) {
+      const u = arr[i];
+      if (u.dead) continue;
+      const ci =
+        Math.max(0, Math.min(AI_GH - 1, (u.y / AI_CELL) | 0)) * AI_GW +
+        Math.max(0, Math.min(AI_GW - 1, (u.x / AI_CELL) | 0));
       nx[i] = hd[ci];
       hd[ci] = i;
     }
@@ -2213,12 +2260,12 @@ export class BattleScene extends Phaser.Scene {
     const mult = this.mode === 'PLAYING' ? this.speedMult : 1;
     if (mult > 1.05) {
       const subDt = (rawDt * mult) * 0.5;
-      this.stepSim(subDt);
+      this.stepSim(subDt, false);
       if (this.mode === 'PLAYING' && !this.paused) {
-        this.stepSim(subDt);
+        this.stepSim(subDt, true);
       }
     } else {
-      this.stepSim(rawDt);
+      this.stepSim(rawDt, true);
     }
     this.shakeAmt = Math.max(0, this.shakeAmt - rawDt * 22);
     this.applyCameraShake();
@@ -2235,7 +2282,7 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private stepSim(dt: number): void {
+  private stepSim(dt: number, runSeparate = true): void {
     const s = this.cb.getSave();
     const sp = this.spec;
     const ti = sp.ti;
@@ -2687,8 +2734,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.ensureGridCap(Math.max(this.red.length, this.blue.length));
-    this.indexGrid(this.red, this.rH, this.rN);
-    this.indexGrid(this.blue, this.bH, this.bN);
+    this.indexAiGrid(this.red, this.aiRH, this.aiRN);
 
     let maxRY = -1;
     let lkCnt = 0;
@@ -2874,19 +2920,21 @@ export class BattleScene extends Phaser.Scene {
           vx = ((lkX - b.x) / pd) * bSpd * 0.85;
         }
       } else if (this.red.length || sp.isSiege) {
-        const bcx = (b.x / CELL) | 0;
-        const bcy = (b.y / CELL) | 0;
+        const bcx = (b.x / AI_CELL) | 0;
+        const bcy = (b.y / AI_CELL) | 0;
         let vIdx = -1;
         let bestY = -1e9;
-        for (let dy = -10; dy <= 10; dy++) {
+        let chk = 0;
+        for (let dy = -2; dy <= 2 && chk < 18; dy++) {
           const ny = bcy + dy;
-          if (ny < 0 || ny >= GH) continue;
-          for (let dx = -10; dx <= 10; dx++) {
+          if (ny < 0 || ny >= AI_GH) continue;
+          for (let dx = -2; dx <= 2 && chk < 18; dx++) {
             const nx = bcx + dx;
-            if (nx < 0 || nx >= GW) continue;
-            for (let rj = this.rH[ny * GW + nx]; rj !== -1; rj = this.rN[rj]) {
+            if (nx < 0 || nx >= AI_GW) continue;
+            for (let rj = this.aiRH[ny * AI_GW + nx]; rj !== -1 && chk < 18; rj = this.aiRN[rj]) {
               const cr = this.red[rj];
               if (cr.dead) continue;
+              chk++;
               const d2 = (cr.x - b.x) * (cr.x - b.x) + (cr.y - b.y) * (cr.y - b.y);
               if (d2 <= 115 * 115) {
                 const pri = cr.y - Math.sqrt(d2) * 0.18;
@@ -3099,24 +3147,27 @@ export class BattleScene extends Phaser.Scene {
 
     this.ensureGridCap(this.blue.length);
     this.indexGrid(this.blue, this.bH, this.bN);
+    this.indexAiGrid(this.blue, this.aiBH, this.aiBN);
 
     for (let i = 0; i < this.red.length; i++) {
       const r = this.red[i];
       if (r.dead) continue;
       r.prevY = r.y;
-      const rcx = (r.x / CELL) | 0;
-      const rcy = (r.y / CELL) | 0;
+      const rcx = (r.x / AI_CELL) | 0;
+      const rcy = (r.y / AI_CELL) | 0;
       let nB = -1;
       let nBD2 = 138 * 138;
-      for (let dy = -8; dy <= 10; dy++) {
+      let chk = 0;
+      for (let dy = -2; dy <= 3 && chk < 18 && nBD2 > 24 * 24; dy++) {
         const ny = rcy + dy;
-        if (ny < 0 || ny >= GH) continue;
-        for (let dx = -11; dx <= 11; dx++) {
+        if (ny < 0 || ny >= AI_GH) continue;
+        for (let dx = -3; dx <= 3 && chk < 18 && nBD2 > 24 * 24; dx++) {
           const nx = rcx + dx;
-          if (nx < 0 || nx >= GW) continue;
-          for (let bj = this.bH[ny * GW + nx]; bj !== -1; bj = this.bN[bj]) {
+          if (nx < 0 || nx >= AI_GW) continue;
+          for (let bj = this.aiBH[ny * AI_GW + nx]; bj !== -1 && chk < 18; bj = this.aiBN[bj]) {
             const cb = this.blue[bj];
             if (cb.dead) continue;
+            chk++;
             // Don't chase blue units across an intact blocking rope
             if (r.y < ROPE_Y - 6 && cb.y > ROPE_Y - 6 && this.isLaneBlockedForRed(ti, cb.x)) continue;
             const qx = cb.x - r.x;
@@ -3125,6 +3176,7 @@ export class BattleScene extends Phaser.Scene {
             if (qy >= -72 && qy <= 116 && qd2 < nBD2) {
               nBD2 = qd2;
               nB = bj;
+              if (nBD2 <= 24 * 24) break;
             }
           }
         }
@@ -3658,8 +3710,10 @@ export class BattleScene extends Phaser.Scene {
     for (let i = this.heroes.length - 1; i >= 0; i--) if (this.heroes[i].dead) swapPop(this.heroes, i);
     for (let i = this.rams.length - 1; i >= 0; i--) if (this.rams[i].dead) swapPop(this.rams, i);
 
-    this.separate(this.blue, BLUE_SEP_DIST, false, 1.4);
-    this.separate(this.red, RED_SEP_DIST, false, 1.15);
+    if (runSeparate) {
+      this.separate(this.blue, BLUE_SEP_DIST, false, 1.4);
+      this.separate(this.red, RED_SEP_DIST, false, 1.15);
+    }
     for (let i = 0; i < this.blue.length; i++) {
       const u = this.blue[i];
       const w1 = wallBounds(ti, u.y);
@@ -4092,9 +4146,7 @@ export class BattleScene extends Phaser.Scene {
     ctx.save();
     ctx.translate(18, -18);
     ctx.rotate(0.42 + Math.sin(t * 4.5) * 0.08);
-    // Glowing plasma aura around blade
-    ctx.shadowColor = '#f43f5e';
-    ctx.shadowBlur = 10;
+    // Glowing plasma aura around blade (fast outer stroke instead of CPU shadowBlur)
     const bladeGrad = ctx.createLinearGradient(0, -34, 0, 2);
     bladeGrad.addColorStop(0, '#fef08a');
     bladeGrad.addColorStop(0.35, '#fb7185');
@@ -4107,8 +4159,10 @@ export class BattleScene extends Phaser.Scene {
     ctx.lineTo(-3.8, 0);
     ctx.lineTo(-5.5, -25);
     ctx.closePath();
+    ctx.strokeStyle = 'rgba(244,63,94,0.45)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
     ctx.fill();
-    ctx.shadowBlur = 0;
     // Inner obsidian rune fuller
     ctx.fillStyle = '#1e1b4b';
     ctx.fillRect(-1.4, -27, 2.8, 25);
@@ -4735,26 +4789,75 @@ export class BattleScene extends Phaser.Scene {
     ctx.fillRect(p.x - barW * 0.5, hy, barW * Math.max(0, Math.min(1, ram.hp / Math.max(1, ram.max))), 3.5);
   }
 
-  private drawCannon25D(ctx: CanvasRenderingContext2D): void {
+  private ensureGatesTexture(ti: number, neck: number): string {
+    const key = `gates-${ti}-${neck}`;
+    if (this.textures.exists(key)) return key;
+    const gTex = this.textures.createCanvas(key, W, H);
+    if (!gTex) return key;
+    const ctx = gTex.getContext();
+    ctx.clearRect(0, 0, W, H);
+    const nbG = wallBounds(ti, NECK_Y);
+    this.drawGate(ctx, nbG[0], nbG[1], NECK_Y, 'x' + neck, '#a855f7', '#6b21a8');
+    if (ti === 3 || ti === 4) {
+      this.drawGate(ctx, DIV4_2 + 4, DIV4_3 - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+      this.drawGate(ctx, DIV4_1 + 4, DIV4_2 - 4, GATE_SIDE_Y, 'x3', '#38bdf8', '#0284c7');
+    } else if (ti === 2) {
+      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[2], '+1', '#3b82f6', '#1d4ed8');
+      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[1], '+1', '#3b82f6', '#1d4ed8');
+      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[0], '+1', '#3b82f6', '#1d4ed8');
+    } else if (ti === 1) {
+      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+      this.drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
+    } else {
+      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+      this.drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x4', '#3b82f6', '#1d4ed8');
+      this.drawGate(ctx, DIV_R + 4, 366, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
+    }
+    gTex.refresh();
+    return key;
+  }
+
+  private updateCannonAndAim(): void {
     const pCan = projectPoint(this.canX, CAN_Y);
     const pAim = projectPoint(this.canX, CAN_Y - 175);
     const s = pCan.s;
 
-    // Perspective aim trajectory line converging up the battlefield
-    ctx.save();
-    ctx.strokeStyle = 'rgba(147,197,253,0.34)';
-    ctx.setLineDash([5, 6]);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(pCan.x, pCan.y - 26 * s);
-    ctx.lineTo(pAim.x, pAim.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
+    // WebGL dashed perspective aim line (always 60fps)
+    const g = this.aimGfx;
+    g.clear();
+    g.lineStyle(2, 0x93c5fd, 0.34);
+    const x0 = pCan.x;
+    const y0 = pCan.y - 26 * s;
+    const dx = pAim.x - x0;
+    const dy = pAim.y - y0;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 1) {
+      const dash = 5;
+      const gap = 6;
+      const step = dash + gap;
+      const ux = dx / dist;
+      const uy = dy / dist;
+      for (let d = 0; d < dist; d += step) {
+        const dEnd = Math.min(dist, d + dash);
+        g.beginPath();
+        g.moveTo(x0 + ux * d, y0 + uy * d);
+        g.lineTo(x0 + ux * dEnd, y0 + uy * dEnd);
+        g.strokePath();
+      }
+    }
 
+    // Small 96x112 cannon sprite texture (always 60fps)
+    const cCtx = this.cannonTex.getContext();
+    cCtx.clearRect(0, 0, 96, 112);
+    this.drawCannonBody(cCtx);
+    this.cannonTex.refresh();
+    this.cannonImg.setPosition(pCan.x, pCan.y).setScale(s);
+  }
+
+  private drawCannonBody(ctx: CanvasRenderingContext2D): void {
     ctx.save();
-    ctx.translate(pCan.x, pCan.y);
-    ctx.scale(s, s);
+    ctx.translate(48, 66);
 
     // 3D Ground Shadow under cannon carriage
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
@@ -5163,7 +5266,7 @@ export class BattleScene extends Phaser.Scene {
       this.underlayTex.refresh();
     }
 
-    // 2. Phaser 4 WebGL 2.5D 병사 스프라이트 풀 (3D 원근 투영 + 깊이 정렬 + 행군 바운스)
+    // 2. Phaser 4 WebGL 2.5D 병사 스프라이트 풀 (3D 원근 투영 + 5px 양자화 깊이 정렬 + 행군 바운스)
     const rLen = this.red.length;
     while (this.redPool.length < rLen) {
       this.redPool.push(this.add.image(-50, -50, 'unit-red').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
@@ -5181,12 +5284,11 @@ export class BattleScene extends Phaser.Scene {
           const tierScale = ru.hp >= 4 ? 0.96 : ru.hp >= 3 ? 0.9 : ru.hp === 2 ? 0.82 : 0.74;
           const p = projectPoint(ru.x, ru.y);
           const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * p.s;
+          const depth = 10 + ((ru.y * 0.2) | 0) * 0.01;
           if (spr.texture?.key !== texKey) spr.setTexture(texKey);
-          spr
-            .setScale(tierScale * p.s)
-            .setPosition(p.x, p.y - bob)
-            .setDepth(10 + ((ru.y * 0.5) | 0) * 0.01)
-            .setVisible(true);
+          spr.setScale(tierScale * p.s).setPosition(p.x, p.y - bob);
+          if (spr.depth !== depth) spr.setDepth(depth);
+          if (!spr.visible) spr.setVisible(true);
         }
       } else if (spr.visible) {
         spr.setVisible(false);
@@ -5203,45 +5305,33 @@ export class BattleScene extends Phaser.Scene {
         const p = projectPoint(bu.x, bu.y);
         const bob = Math.abs(Math.sin(strideT * 1.2 + bu.animPhase)) * 2.1 * p.s;
         const pwrScale = bu.power > 1 ? 0.76 + Math.min(0.16, (bu.power - 1) * 0.035) : 0.76;
-        spr
-          .setScale(pwrScale * p.s)
-          .setPosition(p.x, p.y - bob)
-          .setDepth(10 + ((bu.y * 0.5) | 0) * 0.01 + 0.002)
-          .setVisible(true);
+        const depth = 10 + ((bu.y * 0.2) | 0) * 0.01 + 0.002;
+        spr.setScale(pwrScale * p.s).setPosition(p.x, p.y - bob);
+        if (spr.depth !== depth) spr.setDepth(depth);
+        if (!spr.visible) spr.setVisible(true);
       } else if (spr.visible) {
         spr.setVisible(false);
       }
     }
 
-    // 3. 파괴 가능 적 성채, 3D 게이트, 보스·정예·성기사·공성추, 낙하 폭탄, 원근 이펙트, 2.5D 대포 레이어
-    const ctx = this.overlayTex.getContext();
-    ctx.clearRect(0, 0, W, H);
-
+    // 3. 공성전 성채 상단 전용 레이어 (420x210, depth 17 — 변경/피격 플래시 시에만 갱신)
     if (ti === 4) {
-      this.drawSiegeCastle(ctx);
+      if (!this.castleImg.visible) this.castleImg.setVisible(true);
+      if (this.castleDirty || this.castleFlash > 0.02) {
+        this.castleDirty = false;
+        const cCtx = this.castleTex.getContext();
+        cCtx.clearRect(0, 0, W, 210);
+        this.drawSiegeCastle(cCtx);
+        this.castleTex.refresh();
+      }
+    } else if (this.castleImg.visible) {
+      this.castleImg.setVisible(false);
     }
 
-    // Overhead 3D portal gates (drawn back-to-front by Y)
-    const nbG = wallBounds(ti, NECK_Y);
-    this.drawGate(ctx, nbG[0], nbG[1], NECK_Y, 'x' + sp.neck, '#a855f7', '#6b21a8');
-    if (ti === 3 || ti === 4) {
-      this.drawGate(ctx, DIV4_2 + 4, DIV4_3 - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, DIV4_1 + 4, DIV4_2 - 4, GATE_SIDE_Y, 'x3', '#38bdf8', '#0284c7');
-    } else if (ti === 2) {
-      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[2], '+1', '#3b82f6', '#1d4ed8');
-      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[1], '+1', '#3b82f6', '#1d4ed8');
-      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[0], '+1', '#3b82f6', '#1d4ed8');
-    } else if (ti === 1) {
-      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
-    } else {
-      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x4', '#3b82f6', '#1d4ed8');
-      this.drawGate(ctx, DIV_R + 4, 366, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
-    }
+    // 4. 2.5D 대포 본체(96x112, depth 22) + WebGL 조준선(depth 19) — 드래그 시 항상 60fps
+    this.updateCannonAndAim();
 
-    // Collect & depth-sort bosses, elites, paladin heroes, and battering rams by Y (back-to-front painter's order)
+    // 5. 동적 이펙트·보스·정예·영웅·공성추·폭탄 레이어 (비어있으면 업로드 스킵, 활성 시 30fps)
     const actors: Array<{
       y: number;
       kind: 'boss' | 'elite' | 'hero' | 'ram';
@@ -5263,6 +5353,38 @@ export class BattleScene extends Phaser.Scene {
       const ram = this.rams[rm];
       if (!ram.dead) actors.push({ y: ram.y, kind: 'ram', ram });
     }
+
+    const hasDynamic =
+      actors.length > 0 ||
+      this.poisonClouds.length > 0 ||
+      this.castleVolleys.length > 0 ||
+      this.bombs.length > 0 ||
+      this.tracers.length > 0 ||
+      this.rings.length > 0 ||
+      this.pops.length > 0 ||
+      this.freezeTimer > 0;
+
+    if (!hasDynamic) {
+      if (this.overlayHasContent) {
+        const ctx = this.overlayTex.getContext();
+        ctx.clearRect(0, 0, W, H);
+        this.overlayTex.refresh();
+        this.overlayHasContent = false;
+      }
+      if (this.overlayImg.visible) this.overlayImg.setVisible(false);
+      return;
+    }
+
+    if (!this.overlayImg.visible) this.overlayImg.setVisible(true);
+    this.overlayFrame++;
+    if (this.overlayHasContent && (this.overlayFrame & 1) === 0) {
+      return;
+    }
+    this.overlayHasContent = true;
+
+    const ctx = this.overlayTex.getContext();
+    ctx.clearRect(0, 0, W, H);
+
     actors.sort((a, b) => a.y - b.y);
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i];
@@ -5475,7 +5597,6 @@ export class BattleScene extends Phaser.Scene {
       ctx.fillText(pp.txt, pt.x, pt.y - 14 * pt.s);
     }
 
-    // 2.5D Player Cannon (foreground)
     if (this.freezeTimer > 0) {
       const fa = Math.min(0.28, this.freezeTimer * 0.14);
       const fGrad = ctx.createRadialGradient(W * 0.5, H * 0.48, 120, W * 0.5, H * 0.48, 360);
@@ -5484,8 +5605,6 @@ export class BattleScene extends Phaser.Scene {
       ctx.fillStyle = fGrad;
       ctx.fillRect(0, 0, W, H);
     }
-
-    this.drawCannon25D(ctx);
 
     this.overlayTex.refresh();
   }
