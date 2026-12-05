@@ -1,0 +1,584 @@
+import './style.css';
+import * as Phaser from 'phaser';
+import {
+  W,
+  H,
+  THEMES,
+  defaultSave,
+  loadSave,
+  writeSave,
+  upgCost,
+  getSpec,
+  starKey,
+  totalStars,
+} from './game/stages';
+import type { SaveData, UpgradeKey } from './game/stages';
+import { BattleScene } from './game/BattleScene';
+import type { HudSnapshot, BattleResult } from './game/BattleScene';
+import { sfx } from './game/audio';
+
+window.onerror = (msg, _src, ln) => {
+  const el = document.getElementById('errToast');
+  if (el) {
+    el.style.display = 'block';
+    el.textContent = `[오류 L${ln ?? 0}] ${String(msg)}`;
+  }
+};
+window.addEventListener('unhandledrejection', (e) => {
+  const el = document.getElementById('errToast');
+  if (el) {
+    el.style.display = 'block';
+    el.textContent = `[비동기 오류] ${String(e.reason ?? 'unknown')}`;
+  }
+});
+
+const $id = (id: string): HTMLElement | null => document.getElementById(id);
+const setText = (id: string, text: string): void => {
+  const el = $id(id);
+  if (el) el.textContent = text;
+};
+
+let S: SaveData = loadSave();
+sfx.setMuted(S.muted);
+let resetArm = false;
+let lastWin = false;
+let bannerTimer: number | null = null;
+let tutTimer: number | null = null;
+let tutActive = false;
+
+function save(): void {
+  writeSave(S);
+}
+
+function clearTimers(): void {
+  if (bannerTimer !== null) {
+    window.clearTimeout(bannerTimer);
+    bannerTimer = null;
+  }
+  if (tutTimer !== null) {
+    window.clearTimeout(tutTimer);
+    tutTimer = null;
+  }
+}
+
+function showBanner(text: string): void {
+  const el = $id('warnBanner');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('hidden');
+  if (bannerTimer !== null) window.clearTimeout(bannerTimer);
+  bannerTimer = window.setTimeout(() => {
+    el.classList.add('hidden');
+    bannerTimer = null;
+  }, 2400);
+}
+
+function hideBanner(): void {
+  if (bannerTimer !== null) {
+    window.clearTimeout(bannerTimer);
+    bannerTimer = null;
+  }
+  $id('warnBanner')?.classList.add('hidden');
+}
+
+function dismissTutorial(): void {
+  if (!tutActive) return;
+  tutActive = false;
+  if (tutTimer !== null) {
+    window.clearTimeout(tutTimer);
+    tutTimer = null;
+  }
+  $id('tutOverlay')?.classList.add('hidden');
+  if (!S.tutDone) {
+    S.tutDone = true;
+    save();
+  }
+}
+
+function renderStarsText(n: number): string {
+  const c = Math.max(0, Math.min(3, Math.floor(n)));
+  return '★'.repeat(c) + '☆'.repeat(3 - c);
+}
+
+function copyStr(text: string): void {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    navigator.clipboard.writeText(text).catch(() => {
+      copyStrFallback(text);
+    });
+    return;
+  }
+  copyStrFallback(text);
+}
+
+function copyStrFallback(text: string): void {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.pointerEvents = 'none';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  } catch {
+    // clipboard unavailable
+  }
+}
+
+function syncUI(): void {
+  const isEndless = S.mode === 'endless';
+  const sp = getSpec(S.stage, S.hard, S.upg.gold, isEndless);
+  const th = THEMES[sp.ti];
+  setText('lobbyGold', S.gold.toLocaleString());
+  setText('hudGold', S.gold.toLocaleString());
+  setText('hudTheme', th.name);
+  setText('stTitle', isEndless ? `♾️ ${th.name}` : `STAGE ${S.stage} · ${th.name}`);
+  const stStarEl = $id('stStars');
+  if (stStarEl) {
+    if (isEndless) {
+      stStarEl.textContent = '♾️';
+    } else {
+      const earned = S.stars[starKey(S.stage, S.hard)] ?? 0;
+      stStarEl.textContent = renderStarsText(earned);
+    }
+  }
+  setText('stBadge', th.badge);
+  setText(
+    'stInfo',
+    isEndless
+      ? `무한 웨이브 · 25초마다 공성 거인 · 최고 ${S.bestEndless.toFixed(1)}초`
+      : `선봉 ${sp.van} · 시간 증폭 ${sp.baseRate} → ${sp.peakRate}/초 (${sp.duration}초)`,
+  );
+  setText('statTotalStars', String(totalStars(S)));
+  setText('statEndlessBest', `${S.bestEndless.toFixed(1)}초`);
+  const tip = $id('stTip');
+  if (tip) tip.innerHTML = th.tip;
+
+  const btnStd = $id('btnDiffStd');
+  const btnHard = $id('btnDiffHard');
+  const btnEndless = $id('btnDiffEndless');
+  if (btnStd) btnStd.className = S.mode === 'std' ? 'b-blue' : 'b-off';
+  if (btnHard) btnHard.className = S.mode === 'hard' ? 'b-red' : 'b-off';
+  if (btnEndless) btnEndless.className = S.mode === 'endless' ? 'b-gold' : 'b-off';
+
+  const muteIcon = S.muted ? '🔇' : '🔊';
+  setText('btnLobbyMute', muteIcon);
+  setText('btnHudMute', muteIcon);
+
+  const btnPrev = $id('btnPrevStage');
+  const btnNext = $id('btnNextStage');
+  if (btnPrev) btnPrev.className = S.stage > 1 ? 'b-wood' : 'b-off';
+  if (btnNext) btnNext.className = S.stage < S.unlocked ? 'b-wood' : 'b-off';
+
+  setText('statRate', `${(3.0 * (1 + (S.upg.rate - 1) * 0.12)).toFixed(1)}/초`);
+  setText('statMulti', `${(1 + (S.upg.multi - 1) * 0.5).toFixed(1)}명`);
+  setText('statRope', (1 + (S.upg.rope - 1) * 0.35).toFixed(2));
+  setText('statGold', `${Math.round(100 + (S.upg.gold - 1) * 18)}%`);
+
+  (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
+    const cost = upgCost(S, k);
+    setText(`lv_${k}`, `Lv.${S.upg[k]}`);
+    const btn = $id(`buy_${k}`);
+    if (btn) {
+      btn.textContent = `🪙 ${cost.toLocaleString()}`;
+      btn.className = S.gold >= cost ? 'b-gold' : 'b-off';
+    }
+  });
+}
+
+function showHud(hud: HudSnapshot): void {
+  setText('hudStage', hud.endless ? '♾️' : `ST ${hud.stage}`);
+  const waveEl = $id('hudWave');
+  if (waveEl) {
+    if (hud.endless) {
+      waveEl.textContent = `${Math.floor(hud.timeSec)}s · ${Math.round(hud.spawnRate)}/s`;
+      waveEl.className = hud.timeSec < 25 ? 'chip b-blue' : hud.timeSec < 50 ? 'chip b-gold' : 'chip b-red';
+    } else if (hud.timeSec >= hud.duration) {
+      waveEl.textContent = '🔥 섬멸전';
+      waveEl.className = 'chip b-red';
+    } else {
+      const progress = hud.timeSec / Math.max(1, hud.duration);
+      waveEl.textContent = `${Math.floor(hud.timeSec)}s · ${Math.round(hud.spawnRate)}/s`;
+      waveEl.className = progress < 0.45 ? 'chip b-blue' : progress < 0.78 ? 'chip b-gold' : 'chip b-red';
+    }
+  }
+  setText('hudGold', S.gold.toLocaleString());
+  setText('hudBlue', hud.blue.toLocaleString());
+  setText('hudRed', hud.red.toLocaleString());
+  const pct = hud.blue + hud.red > 0 ? Math.round((hud.blue / (hud.blue + hud.red)) * 100) : 50;
+  const bBlue = $id('barBlue');
+  const bRed = $id('barRed');
+  if (bBlue) bBlue.style.width = `${pct}%`;
+  if (bRed) bRed.style.width = `${100 - pct}%`;
+}
+
+function handleFinish(res: BattleResult): void {
+  hideBanner();
+  dismissTutorial();
+  $id('pauseModal')?.classList.add('hidden');
+  lastWin = !res.endless && res.win;
+  $id('game-root')?.classList.add('locked');
+
+  let cBonus = 0;
+  let isNewEndless = false;
+  if (res.endless) {
+    cBonus = Math.round(res.timeSec * 2.2);
+    const roundedT = Math.round(res.timeSec * 10) / 10;
+    if (roundedT > S.bestEndless) {
+      S.bestEndless = roundedT;
+      isNewEndless = true;
+    }
+    if (res.kills > S.bestEndlessKills) {
+      S.bestEndlessKills = res.kills;
+    }
+  } else if (res.win) {
+    cBonus = Math.round((45 + S.stage * 25) * (S.hard ? 1.35 : 1));
+    if (S.stage >= S.unlocked) S.unlocked = S.stage + 1;
+    const sk = starKey(S.stage, S.hard);
+    S.stars[sk] = Math.max(S.stars[sk] ?? 0, res.stars);
+  }
+
+  S.gold += res.unpaidGold + cBonus;
+  save();
+  syncUI();
+
+  $id('hudBar')?.classList.add('hidden');
+  const resStarsEl = $id('resStars');
+  if (res.endless) {
+    setText('resSign', isNewEndless ? '🏆 무한 생존 신기록!' : '♾️ 무한 생존 종료');
+    if (resStarsEl) {
+      resStarsEl.textContent = `${res.timeSec.toFixed(1)}초 생존`;
+      resStarsEl.style.fontSize = '19px';
+    }
+    setText(
+      'resSub',
+      isNewEndless
+        ? `최고 생존 기록 갱신! (기존 기록 돌파)`
+        : `최고 기록: ${S.bestEndless.toFixed(1)}초 · 더 강화해 재도전하세요!`,
+    );
+    setText('btnResMain', '♾️ 다시 도전');
+  } else {
+    setText('resSign', res.win ? '🏆 전투 승리!' : '💀 방어선 돌파됨');
+    if (resStarsEl) {
+      resStarsEl.textContent = res.win ? renderStarsText(res.stars) : '☆☆☆';
+      resStarsEl.style.fontSize = '24px';
+    }
+    const starMsg =
+      res.stars === 3
+        ? '완벽한 방어선 수호! (★★★)'
+        : res.stars === 2
+          ? '안정적인 전선 돌파! (★★☆)'
+          : '아슬아슬한 역전 승리! (★☆☆)';
+    setText(
+      'resSub',
+      res.win ? `STAGE ${S.stage} 클리어 · ${starMsg}` : '열린 통로 방어와 배수/기물 공략을 조합해 재도전하세요!',
+    );
+    setText('btnResMain', res.win ? '다음 스테이지 ▶' : '⚔️ 다시 도전');
+  }
+
+  setText('rcTime', `${res.timeSec.toFixed(1)}초`);
+  setText('rcKills', `${res.kills.toLocaleString()}명`);
+  setText('rcKillGold', `+${res.killGold.toLocaleString()}`);
+  setText('rcClearGold', `+${cBonus.toLocaleString()}`);
+  setText('rcTotal', `+${(res.killGold + cBonus).toLocaleString()} 🪙`);
+  $id('resultModal')?.classList.remove('hidden');
+}
+
+const battleScene = new BattleScene({
+  getSave: () => S,
+  onGoldEarned: (delta: number) => {
+    S.gold += delta;
+  },
+  onHud: showHud,
+  onFinish: handleFinish,
+  onBanner: showBanner,
+  onPlayerMove: () => {
+    if (tutActive) {
+      // Let player see the hint briefly before dismissing once they start moving
+      if (tutTimer !== null) window.clearTimeout(tutTimer);
+      tutTimer = window.setTimeout(dismissTutorial, 1200);
+    }
+  },
+});
+
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game-root',
+  width: W,
+  height: H,
+  backgroundColor: '#141c2b',
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+  },
+  scene: [battleScene],
+});
+
+function buyKey(k: UpgradeKey): void {
+  const cost = upgCost(S, k);
+  if (S.gold >= cost) {
+    S.gold -= cost;
+    S.upg[k]++;
+    save();
+    syncUI();
+  }
+}
+
+function shareToast(msg: string): void {
+  const el = $id('shareMsg');
+  if (el) {
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+}
+
+const actions: Record<string, () => void> = {
+  tabHome: () => {
+    resetArm = false;
+    setText('btnReset', '초기화');
+    $id('screenHome')?.classList.remove('hidden');
+    $id('screenUpgrade')?.classList.add('hidden');
+    const bH = $id('btnTabHome');
+    const bU = $id('btnTabUpg');
+    if (bH) bH.className = 'b-gold';
+    if (bU) bU.className = 'b-off';
+    syncUI();
+  },
+  tabUpg: () => {
+    resetArm = false;
+    setText('btnReset', '초기화');
+    $id('screenHome')?.classList.add('hidden');
+    $id('screenUpgrade')?.classList.remove('hidden');
+    const bH = $id('btnTabHome');
+    const bU = $id('btnTabUpg');
+    if (bH) bH.className = 'b-off';
+    if (bU) bU.className = 'b-gold';
+    syncUI();
+  },
+  diffStd: () => {
+    S.mode = 'std';
+    S.hard = false;
+    save();
+    battleScene.startDemo(S.stage);
+    syncUI();
+  },
+  diffHard: () => {
+    S.mode = 'hard';
+    S.hard = true;
+    save();
+    battleScene.startDemo(S.stage);
+    syncUI();
+  },
+  diffEndless: () => {
+    S.mode = 'endless';
+    S.hard = false;
+    save();
+    battleScene.startDemo(S.stage);
+    syncUI();
+  },
+  toggleMute: () => {
+    S.muted = !S.muted;
+    sfx.setMuted(S.muted);
+    if (!S.muted) {
+      sfx.unlock();
+      sfx.uiClick();
+    }
+    save();
+    syncUI();
+  },
+  togglePause: () => {
+    const next = !battleScene.isPaused();
+    battleScene.setPaused(next);
+    setText('btnPause', next ? '▶️' : '⏸️');
+    $id('pauseModal')?.classList.toggle('hidden', !next);
+  },
+  pauseResume: () => {
+    battleScene.setPaused(false);
+    setText('btnPause', '⏸️');
+    $id('pauseModal')?.classList.add('hidden');
+  },
+  pauseRestart: () => {
+    $id('pauseModal')?.classList.add('hidden');
+    actions.startGame();
+  },
+  toggleSpeed: () => {
+    const next = battleScene.getSpeed() > 1.2 ? 1 : 1.5;
+    battleScene.setSpeed(next);
+    const btn = $id('btnSpeed');
+    if (btn) {
+      btn.textContent = next > 1.2 ? '1.5x' : '1x';
+      btn.className = next > 1.2 ? 'b-gold' : 'b-wood';
+    }
+  },
+  prevStage: () => {
+    if (S.stage > 1) {
+      S.stage--;
+      save();
+      battleScene.startDemo(S.stage);
+      syncUI();
+    }
+  },
+  nextStage: () => {
+    if (S.stage < S.unlocked) {
+      S.stage++;
+      save();
+      battleScene.startDemo(S.stage);
+      syncUI();
+    }
+  },
+  upgRate: () => buyKey('rate'),
+  upgMulti: () => buyKey('multi'),
+  upgRope: () => buyKey('rope'),
+  upgGold: () => buyKey('gold'),
+  resetSave: () => {
+    if (!resetArm) {
+      resetArm = true;
+      setText('btnReset', '한번 더 누르면 초기화');
+      return;
+    }
+    S = defaultSave();
+    sfx.setMuted(S.muted);
+    resetArm = false;
+    setText('btnReset', '초기화');
+    save();
+    battleScene.startDemo(1);
+    syncUI();
+  },
+  startGame: () => {
+    clearTimers();
+    hideBanner();
+    resetArm = false;
+    lastWin = false;
+    setText('btnReset', '초기화');
+    setText('btnPause', '⏸️');
+    const spdBtn = $id('btnSpeed');
+    if (spdBtn) {
+      const spd = battleScene.getSpeed();
+      spdBtn.textContent = spd > 1.2 ? '1.5x' : '1x';
+      spdBtn.className = spd > 1.2 ? 'b-gold' : 'b-wood';
+    }
+    $id('game-root')?.classList.remove('locked');
+    $id('mainShell')?.classList.add('hidden');
+    $id('resultModal')?.classList.add('hidden');
+    $id('pauseModal')?.classList.add('hidden');
+    $id('shareModal')?.classList.add('hidden');
+    $id('hudBar')?.classList.remove('hidden');
+    battleScene.startBattle(S.stage);
+    syncUI();
+
+    if (!S.tutDone) {
+      tutActive = true;
+      $id('tutOverlay')?.classList.remove('hidden');
+      tutTimer = window.setTimeout(dismissTutorial, 6000);
+    } else {
+      tutActive = false;
+      $id('tutOverlay')?.classList.add('hidden');
+    }
+  },
+  retreat: () => {
+    clearTimers();
+    hideBanner();
+    tutActive = false;
+    $id('tutOverlay')?.classList.add('hidden');
+    resetArm = false;
+    setText('btnReset', '초기화');
+    setText('btnPause', '⏸️');
+    $id('game-root')?.classList.add('locked');
+    save();
+    $id('hudBar')?.classList.add('hidden');
+    $id('pauseModal')?.classList.add('hidden');
+    $id('resultModal')?.classList.add('hidden');
+    $id('shareModal')?.classList.add('hidden');
+    $id('mainShell')?.classList.remove('hidden');
+    battleScene.startDemo(S.stage);
+    syncUI();
+  },
+  modalPrimary: () => {
+    const won = lastWin;
+    lastWin = false;
+    if (won) S.stage = Math.min(S.unlocked, S.stage + 1);
+    save();
+    actions.startGame();
+  },
+  modalUpgrade: () => {
+    lastWin = false;
+    $id('resultModal')?.classList.add('hidden');
+    $id('shareModal')?.classList.add('hidden');
+    $id('mainShell')?.classList.remove('hidden');
+    $id('game-root')?.classList.add('locked');
+    battleScene.startDemo(S.stage);
+    actions.tabUpg();
+  },
+  modalHome: () => {
+    lastWin = false;
+    $id('resultModal')?.classList.add('hidden');
+    $id('shareModal')?.classList.add('hidden');
+    $id('mainShell')?.classList.remove('hidden');
+    $id('game-root')?.classList.add('locked');
+    battleScene.startDemo(S.stage);
+    actions.tabHome();
+  },
+  openShare: () => {
+    resetArm = false;
+    setText('btnReset', '초기화');
+    $id('shareMsg')?.classList.add('hidden');
+    setText(
+      'envBadge',
+      typeof navigator.share === 'function'
+        ? '✅ 모바일 링크 바로 공유를 지원하는 브라우저입니다'
+        : 'ℹ️ 링크 복사 버튼으로 카카오톡·메신저에 공유하세요',
+    );
+    $id('shareModal')?.classList.remove('hidden');
+  },
+  closeShare: () => {
+    $id('shareModal')?.classList.add('hidden');
+  },
+  shareUrl: () => {
+    const url = window.location.href;
+    if (typeof navigator.share === 'function') {
+      navigator
+        .share({
+          title: '탑 로드: 크라우드 디펜스',
+          text: '왕실 군단 디펜스 같이 플레이해봐!',
+          url,
+        })
+        .catch(() => {});
+      return;
+    }
+    copyStr(url);
+    shareToast('🔗 게임 주소(URL)가 클립보드에 복사되었습니다!');
+  },
+  copyUrl: () => {
+    copyStr(window.location.href);
+    shareToast('🔗 게임 주소(URL)가 클립보드에 복사되었습니다!');
+  },
+  copyRecord: () => {
+    copyStr(
+      `🏰 [탑 로드: 크라우드 디펜스]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)} · 무한 최고 ${S.bestEndless.toFixed(1)}초\n업그레이드: 연사 Lv.${S.upg.rate} / 병력 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
+    );
+    shareToast('🏅 내 부대 전적과 게임 주소가 복사되었습니다!');
+  },
+};
+
+let lastTap = 0;
+document.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement | null;
+  if (target && target.id === 'shareModal') {
+    actions.closeShare();
+    return;
+  }
+  const btn = target?.closest?.('button[data-act]') as HTMLButtonElement | null;
+  if (!btn) return;
+  const act = btn.getAttribute('data-act');
+  if (!act || !actions[act]) return;
+  const now = Date.now();
+  if (now - lastTap < 120) return;
+  lastTap = now;
+  sfx.unlock();
+  if (act !== 'toggleMute') sfx.uiClick();
+  actions[act]();
+});
+
+syncUI();

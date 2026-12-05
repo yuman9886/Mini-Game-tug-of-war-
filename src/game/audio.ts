@@ -1,0 +1,155 @@
+// Lightweight procedural Web Audio synthesizer (zero external assets, crash-safe)
+class SoundFX {
+  private ctx: AudioContext | null = null;
+  private muted = false;
+  private lastAt: Record<string, number> = {};
+
+  public setMuted(m: boolean): void {
+    this.muted = m;
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public unlock(): void {
+    if (this.muted) return;
+    const c = this.ensureCtx();
+    if (c && c.state === 'suspended') {
+      c.resume().catch(() => {});
+    }
+  }
+
+  private ensureCtx(): AudioContext | null {
+    if (this.muted) return null;
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AC =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return null;
+      try {
+        this.ctx = new AC();
+      } catch {
+        return null;
+      }
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  private canPlay(key: string, minGapMs: number): boolean {
+    if (this.muted) return false;
+    const now = performance.now ? performance.now() : Date.now();
+    const prev = this.lastAt[key] ?? -1e9;
+    if (now - prev < minGapMs) return false;
+    this.lastAt[key] = now;
+    return true;
+  }
+
+  private tone(
+    freq: number,
+    endFreq: number,
+    dur: number,
+    type: OscillatorType,
+    vol: number,
+    delay = 0,
+  ): void {
+    const c = this.ensureCtx();
+    if (!c) return;
+    try {
+      const t0 = c.currentTime + delay;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(40, freq), t0);
+      if (endFreq !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t0 + dur);
+      }
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.012, dur * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    } catch {
+      // ignore audio scheduling glitches
+    }
+  }
+
+  public uiClick(): void {
+    if (!this.canPlay('ui', 40)) return;
+    this.tone(520, 680, 0.055, 'triangle', 0.08);
+  }
+
+  public fire(): void {
+    if (!this.canPlay('fire', 110)) return;
+    this.tone(210, 95, 0.075, 'triangle', 0.06);
+  }
+
+  public hit(): void {
+    if (!this.canPlay('hit', 95)) return;
+    this.tone(360 + Math.random() * 110, 180, 0.045, 'sine', 0.035);
+  }
+
+  public gate(): void {
+    if (!this.canPlay('gate', 150)) return;
+    this.tone(520, 780, 0.085, 'sine', 0.065);
+  }
+
+  public ropeBreak(): void {
+    if (!this.canPlay('rope', 120)) return;
+    this.tone(280, 560, 0.12, 'sawtooth', 0.08);
+    this.tone(560, 880, 0.16, 'triangle', 0.09, 0.06);
+  }
+
+  public artillery(): void {
+    if (!this.canPlay('artillery', 180)) return;
+    this.tone(150, 52, 0.22, 'sawtooth', 0.11);
+    this.tone(95, 42, 0.26, 'triangle', 0.1, 0.04);
+  }
+
+  public heroSpawn(): void {
+    if (!this.canPlay('heroSpawn', 250)) return;
+    this.tone(392, 392, 0.11, 'triangle', 0.1, 0);
+    this.tone(523, 523, 0.12, 'triangle', 0.1, 0.09);
+    this.tone(659, 784, 0.22, 'triangle', 0.11, 0.18);
+  }
+
+  public heroSwipe(): void {
+    if (!this.canPlay('heroSwipe', 160)) return;
+    this.tone(640, 210, 0.13, 'sawtooth', 0.075);
+  }
+
+  public bossWarn(): void {
+    if (!this.canPlay('bossWarn', 500)) return;
+    this.tone(220, 165, 0.24, 'sawtooth', 0.11, 0);
+    this.tone(220, 145, 0.3, 'sawtooth', 0.12, 0.26);
+  }
+
+  public bossKill(): void {
+    if (!this.canPlay('bossKill', 250)) return;
+    this.tone(330, 660, 0.14, 'triangle', 0.11, 0);
+    this.tone(494, 988, 0.22, 'triangle', 0.11, 0.1);
+  }
+
+  public win(): void {
+    if (!this.canPlay('win', 400)) return;
+    this.tone(523, 523, 0.12, 'triangle', 0.1, 0);
+    this.tone(659, 659, 0.12, 'triangle', 0.1, 0.1);
+    this.tone(784, 784, 0.14, 'triangle', 0.11, 0.2);
+    this.tone(1046, 1046, 0.3, 'triangle', 0.12, 0.32);
+  }
+
+  public lose(): void {
+    if (!this.canPlay('lose', 400)) return;
+    this.tone(330, 294, 0.16, 'sawtooth', 0.09, 0);
+    this.tone(277, 220, 0.2, 'sawtooth', 0.09, 0.16);
+    this.tone(196, 130, 0.34, 'triangle', 0.1, 0.34);
+  }
+}
+
+export const sfx = new SoundFX();

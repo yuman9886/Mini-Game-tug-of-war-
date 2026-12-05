@@ -1,0 +1,274 @@
+export const W = 420;
+export const H = 760;
+export const MAP_TOP = 118;
+export const NECK_Y = 368;
+export const DIV_TOP = 406;
+export const DIV_BOT = 505;
+export const DIV_L = 152;
+export const DIV_R = 268;
+export const BREACH_Y = 618;
+export const CAN_Y = 662;
+export const FONT = "'Pretendard Variable',Pretendard,-apple-system,sans-serif";
+
+export type UpgradeKey = 'rate' | 'multi' | 'rope' | 'gold';
+export type PlayMode = 'std' | 'hard' | 'endless';
+
+export interface SaveData {
+  gold: number;
+  unlocked: number;
+  stage: number;
+  hard: boolean;
+  mode: PlayMode;
+  muted: boolean;
+  tutDone: boolean;
+  stars: Record<string, number>;
+  bestEndless: number;
+  bestEndlessKills: number;
+  upg: Record<UpgradeKey, number>;
+}
+
+export interface ThemeInfo {
+  name: string;
+  badge: string;
+  tip: string;
+}
+
+export interface StageSpec {
+  ti: number;
+  neck: number;
+  van: number;
+  baseRate: number;
+  peakRate: number;
+  duration: number;
+  endless: boolean;
+  bossHp: number;
+  cHP: number;
+  lHP: number;
+  turHP: number;
+  shrineMax: number;
+  goldPerKill: number;
+}
+
+export const THEMES: ThemeInfo[] = [
+  {
+    name: '설원 협곡 요새',
+    badge: '병목 x3 · 좌측 x3 · 중앙 x6 · 우측 x2',
+    tip: '우측 <b>x2</b>로 선봉을 저지하며 중앙 밧줄을 끊어 <b>x6 → x3</b> 화력으로 후반 <b>3HP</b> 적군을 돌파하세요!',
+  },
+  {
+    name: '황금 다연장포 성채',
+    badge: '병목 x3 · 좌측 직통 x2 · 중앙 x6 · 우측 황금 화포(HP 28)',
+    tip: '좌측 <b>x2</b>로 버티며 우측 <b>황금 화포(HP 28)</b>를 점령하면 <b>병력 +6 지원</b>과 <b>광역 포격</b>으로 3HP 적군을 분쇄합니다!',
+  },
+  {
+    name: '심연의 성벽 대교',
+    badge: '대교 x3 · 3단 +1 계단 · 중앙 x6 · 성기사 성소 ⚡14',
+    tip: '좌측 <b>+1 계단</b>과 중앙 <b>x6</b>로 버티며 우측 성소(<b>⚡14</b>)로 <b>성기사 영웅</b>을 출격시키세요!',
+  },
+];
+
+const SAVE_KEY = 'top_lords_timber_v7';
+const mem: Record<string, string> = {};
+const UPG_BASE: Record<UpgradeKey, number> = { rate: 80, multi: 120, rope: 95, gold: 90 };
+
+export function defaultSave(): SaveData {
+  return {
+    gold: 0,
+    unlocked: 3,
+    stage: 1,
+    hard: false,
+    mode: 'std',
+    muted: false,
+    tutDone: false,
+    stars: {},
+    bestEndless: 0,
+    bestEndlessKills: 0,
+    upg: { rate: 1, multi: 1, rope: 1, gold: 1 },
+  };
+}
+
+export function starKey(stage: number, hard: boolean): string {
+  return hard ? `${stage}_h` : String(stage);
+}
+
+export function totalStars(s: SaveData): number {
+  let sum = 0;
+  for (const v of Object.values(s.stars)) {
+    if (Number.isFinite(v) && v > 0) sum += Math.min(3, Math.floor(v));
+  }
+  return sum;
+}
+
+export function loadSave(): SaveData {
+  const s = defaultSave();
+  try {
+    let rawStr: string | null = null;
+    try {
+      rawStr = localStorage.getItem(SAVE_KEY);
+    } catch {
+      rawStr = mem[SAVE_KEY] ?? null;
+    }
+    if (!rawStr) return s;
+    const raw = JSON.parse(rawStr);
+    if (raw && typeof raw === 'object') {
+      const goldNum = Number(raw.gold);
+      s.gold = Number.isFinite(goldNum) && goldNum >= 0 ? Math.floor(goldNum) : 0;
+      const unlNum = Number(raw.unlocked);
+      s.unlocked = Number.isFinite(unlNum) ? Math.max(3, Math.floor(unlNum)) : 3;
+      const stNum = Number(raw.stage);
+      s.stage = Number.isFinite(stNum) ? Math.max(1, Math.min(s.unlocked, Math.floor(stNum))) : 1;
+      s.hard = !!raw.hard;
+      if (raw.mode === 'std' || raw.mode === 'hard' || raw.mode === 'endless') {
+        s.mode = raw.mode;
+      } else {
+        s.mode = s.hard ? 'hard' : 'std';
+      }
+      s.hard = s.mode === 'hard';
+      s.muted = !!raw.muted;
+      s.tutDone = !!raw.tutDone;
+      const bestE = Number(raw.bestEndless);
+      s.bestEndless = Number.isFinite(bestE) && bestE >= 0 ? Math.round(bestE * 10) / 10 : 0;
+      const bestEK = Number(raw.bestEndlessKills);
+      s.bestEndlessKills = Number.isFinite(bestEK) && bestEK >= 0 ? Math.floor(bestEK) : 0;
+      if (raw.stars && typeof raw.stars === 'object') {
+        for (const [k, v] of Object.entries(raw.stars)) {
+          const n = Number(v);
+          if (Number.isFinite(n) && n >= 1) s.stars[k] = Math.min(3, Math.floor(n));
+        }
+      }
+      if (raw.upg && typeof raw.upg === 'object') {
+        (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
+          const lv = Number(raw.upg[k]);
+          s.upg[k] = Number.isFinite(lv) ? Math.max(1, Math.min(99, Math.floor(lv))) : 1;
+        });
+      }
+    }
+  } catch {
+    // ignore corrupted save
+  }
+  return s;
+}
+
+export function writeSave(s: SaveData): void {
+  const str = JSON.stringify(s);
+  mem[SAVE_KEY] = str;
+  try {
+    localStorage.setItem(SAVE_KEY, str);
+  } catch {
+    // memory fallback already updated
+  }
+}
+
+export function upgCost(s: SaveData, k: UpgradeKey): number {
+  const lv = Math.max(1, Math.min(99, Math.floor(s.upg[k] || 1)));
+  const cost = Math.round(UPG_BASE[k] * Math.pow(1.42, lv - 1));
+  return Number.isFinite(cost) ? cost : Number.MAX_SAFE_INTEGER;
+}
+
+export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = false): StageSpec {
+  const safeSt = Number.isFinite(st) ? Math.max(1, Math.floor(st)) : 1;
+  const safeGoldLv = Number.isFinite(goldUpgLv) ? Math.max(1, Math.floor(goldUpgLv)) : 1;
+  const ti = (safeSt - 1) % 3;
+  const sc = endless ? 1.0 : Math.pow(1.38, safeSt - 1) * (hard ? 1.25 : 1);
+  const rs = endless ? 1.0 : Math.pow(1.2, Math.floor((safeSt - 1) / 3));
+  const isStage1Theme = ti === 0;
+  return {
+    ti,
+    neck: 3,
+    van: Math.round(28 * sc),
+    baseRate: Math.round((endless ? 9 : isStage1Theme ? 9 : ti === 1 ? 9.5 : 11.5) * sc),
+    peakRate: Math.round((endless ? 40 : isStage1Theme ? 28 : ti === 1 ? 27 : 33) * sc),
+    duration: endless ? 99999 : isStage1Theme ? 24 : ti === 1 ? 32 : 34,
+    endless,
+    bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1)),
+    cHP: ti === 2 ? Math.round(20 * rs) : Math.round((ti === 1 ? 34 : 24) * rs),
+    lHP: ti === 0 ? Math.round(14 * rs) : 0,
+    turHP: Math.round(28 * rs),
+    shrineMax: 14,
+    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + (safeGoldLv - 1) * 0.18),
+  };
+}
+
+export function getEnemySpawnRate(sp: StageSpec, timeSec: number): number {
+  if (!Number.isFinite(timeSec) || timeSec < 0) return 0;
+  if (sp.endless) {
+    // Endless mode: continuous growth forever, crisp competitive escalation
+    const base = Math.max(1, sp.baseRate);
+    return base * Math.pow(1.045, timeSec);
+  }
+  if (timeSec >= sp.duration) return 0;
+  const progress = Math.min(1, timeSec / Math.max(1, sp.duration));
+  const base = Math.max(1, sp.baseRate);
+  const peak = Math.max(base, sp.peakRate);
+  return base * Math.pow(peak / base, progress);
+}
+
+/**
+ * Enemy HP scales gradually from 1 -> 2 -> 3 (max 3) over stage duration (or 45s in endless).
+ * - 0%..30%: 1 HP
+ * - 30%..65%: smooth ramp from 1 HP to 2 HP
+ * - 65%..100%: smooth ramp from 2 HP to 3 HP
+ */
+export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.random()): number {
+  if (!Number.isFinite(timeSec) || timeSec <= 0) return 1;
+  const rampDur = sp.endless ? 45 : Math.max(1, sp.duration);
+  const p = Math.min(1, timeSec / rampDur);
+  if (p < 0.3) return 1;
+  if (p < 0.65) {
+    const t = (p - 0.3) / 0.35;
+    return rng < t ? 2 : 1;
+  }
+  const t = (p - 0.65) / 0.35;
+  return rng < t ? 3 : 2;
+}
+
+export function wallBounds(ti: number, y: number): [number, number] {
+  if (ti === 2) {
+    if (y < 285) return [26, 394];
+    if (y < NECK_Y) {
+      const k = (y - 285) / (NECK_Y - 285);
+      const s = k * k * (3 - 2 * k);
+      return [26 + 76 * s, 394 - 126 * s];
+    }
+    if (y < 396) {
+      const t = (y - NECK_Y) / (396 - NECK_Y);
+      return [102 - 46 * t, DIV_R];
+    }
+    return [56, 364];
+  }
+  const topL = ti === 0 ? 18 : 46;
+  const topR = ti === 0 ? 402 : 374;
+  if (y < 265) return [topL, topR];
+  if (y < NECK_Y) {
+    const k = (y - 265) / (NECK_Y - 265);
+    const s = k * k * (3 - 2 * k);
+    return [topL + (142 - topL) * s, topR - (topR - 278) * s];
+  }
+  if (y < 432) {
+    const k2 = (y - NECK_Y) / 64;
+    const s2 = k2 * k2 * (3 - 2 * k2);
+    return [142 - 86 * s2, 278 + 96 * s2];
+  }
+  const k3 = (y - 432) / (H - 432);
+  return [56 - 14 * k3, 374 + 8 * k3];
+}
+
+export function rRect(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const sw = Math.max(0, w);
+  const sh = Math.max(0, h);
+  const rr = Math.max(0, Math.min(r, sw * 0.5, sh * 0.5));
+  c.beginPath();
+  c.moveTo(x + rr, y);
+  c.arcTo(x + sw, y, x + sw, y + sh, rr);
+  c.arcTo(x + sw, y + sh, x, y + sh, rr);
+  c.arcTo(x, y + sh, x, y, rr);
+  c.arcTo(x, y, x + sw, y, rr);
+  c.closePath();
+}

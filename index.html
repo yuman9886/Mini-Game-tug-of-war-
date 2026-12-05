@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>탑 로드: 크라우드 디펜스</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://yuman9886.github.io/Mini-Game-tug-of-war-/" />
+  <meta property="og:title" content="탑 로드: 크라우드 디펜스" />
+  <meta property="og:description" content="대포를 움직여 배수 게이트를 열고 공성 거인과 적 군단을 돌파하는 모바일 크라우드 디펜스!" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" media="print" onload="this.media='all'" />
+</head>
+<body>
+  <div id="errToast"></div>
+  <div id="app">
+    <div id="game-root" class="locked"></div>
+
+    <!-- Battle HUD -->
+    <div id="hudBar" class="hidden">
+      <div class="wood hud-in">
+        <div class="row">
+          <div style="display:flex;align-items:center;gap:4px">
+            <button type="button" data-act="retreat" class="b-red" style="padding:4px 7px;font-size:10.5px">🏳️</button>
+            <button type="button" id="btnPause" data-act="togglePause" class="b-wood" style="padding:4px 7px;font-size:10.5px">⏸️</button>
+            <button type="button" id="btnSpeed" data-act="toggleSpeed" class="b-wood" style="padding:4px 7px;font-size:10.5px">1x</button>
+            <button type="button" id="btnHudMute" data-act="toggleMute" class="b-wood" style="padding:4px 7px;font-size:10.5px">🔊</button>
+            <span id="hudStage" class="chip b-gold">ST 1</span>
+            <span id="hudWave" class="chip b-blue">0s · 9/s</span>
+          </div>
+          <div class="gold-pill">🪙 <span id="hudGold">0</span></div>
+        </div>
+        <div class="row" style="font-size:11px;font-weight:800;margin-top:5px">
+          <span style="color:#93c5fd">🔵 아군 <span id="hudBlue">0</span></span>
+          <span id="hudTheme" style="color:#fde68a;font-size:10.5px">설원 협곡 요새</span>
+          <span style="color:#fda4af"><span id="hudRed">0</span> 적군 🔴</span>
+        </div>
+        <div class="ptrack"><div id="barBlue"></div><div id="barRed"></div></div>
+      </div>
+    </div>
+
+    <!-- Warning Banner & First-Play Tutorial Overlay (non-blocking) -->
+    <div id="warnBanner" class="hidden">⚠️ 경고! 공성 거인 돌격!</div>
+    <div id="tutOverlay" class="hidden">
+      <div class="tut-pill">
+        <div style="font-size:12.5px;font-weight:900;color:#fde68a">◀ 좌우 드래그(또는 A/D)로 대포 이동 ▶</div>
+        <div style="font-size:10.5px;color:#e2e8f0;margin-top:2px">열린 통로로 방어하며 밧줄·기물을 공략하세요!</div>
+      </div>
+    </div>
+
+    <!-- Main Lobby & Upgrade Shell -->
+    <div id="mainShell">
+      <div class="wood top-bar row">
+        <div>
+          <div style="font-size:10px;color:#fcd34d;font-weight:800;letter-spacing:.4px">ROYAL CROWD DEFENSE</div>
+          <div style="font-size:16.5px;font-weight:900;text-shadow:0 2px 0 #261409">탑 로드: 크라우드 디펜스</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div class="gold-pill">🪙 <span id="lobbyGold">0</span></div>
+          <button type="button" id="btnLobbyMute" data-act="toggleMute" class="medallion" title="소리 켜기/끄기">🔊</button>
+          <button type="button" data-act="openShare" class="medallion" title="친구 공유">📲</button>
+        </div>
+      </div>
+
+      <div id="screenHome" class="screen">
+        <div class="wood card">
+          <div class="ribbon">전투 작전 사령부</div>
+          <div class="grid3" style="margin-bottom:8px">
+            <button type="button" id="btnDiffStd" data-act="diffStd" class="b-blue" style="padding:7px 4px;font-size:11px">🛡️ 표준</button>
+            <button type="button" id="btnDiffHard" data-act="diffHard" class="b-off" style="padding:7px 4px;font-size:11px">🔥 하드코어</button>
+            <button type="button" id="btnDiffEndless" data-act="diffEndless" class="b-off" style="padding:7px 4px;font-size:11px">♾️ 무한 생존</button>
+          </div>
+          <div class="row" style="gap:7px">
+            <button type="button" id="btnPrevStage" data-act="prevStage" class="b-wood" style="width:42px;height:62px;font-size:16px">◀</button>
+            <div class="well" style="flex:1;text-align:center;padding:7px 6px">
+              <div style="display:flex;align-items:center;justify-content:center;gap:6px">
+                <span id="stTitle" style="font-size:14px;font-weight:900;color:#fde68a">STAGE 1 · 설원 협곡 요새</span>
+                <span id="stStars" style="font-size:12px;letter-spacing:1px;color:#fbbf24">☆☆☆</span>
+              </div>
+              <div id="stBadge" style="font-size:10.5px;color:#93c5fd;font-weight:800;margin-top:3px">병목 x3 · 좌측 x3 · 중앙 x6 · 우측 x2</div>
+              <div id="stInfo" style="font-size:10.5px;color:#fda4af;font-weight:700;margin-top:3px">선봉 28 · 시간 증폭 9 → 28/초 (24초)</div>
+            </div>
+            <button type="button" id="btnNextStage" data-act="nextStage" class="b-wood" style="width:42px;height:62px;font-size:16px">▶</button>
+          </div>
+          <div id="recordStrip" class="row" style="margin-top:6px;font-size:10.5px;font-weight:800;color:#fde68a;padding:0 2px">
+            <span>⭐ 누적 별점 <span id="statTotalStars">0</span></span>
+            <span>♾️ 무한 최고 <span id="statEndlessBest">0.0초</span></span>
+          </div>
+          <div class="grid4" style="margin-top:8px">
+            <div class="well" style="padding:5px 2px"><div style="font-size:9.5px;color:#d6b28d">연사력</div><div id="statRate" style="font-size:11.5px;font-weight:800;color:#fef3c7">3.0/초</div></div>
+            <div class="well" style="padding:5px 2px"><div style="font-size:9.5px;color:#d6b28d">동시출격</div><div id="statMulti" style="font-size:11.5px;font-weight:800;color:#fef3c7">1.0명</div></div>
+            <div class="well" style="padding:5px 2px"><div style="font-size:9.5px;color:#d6b28d">타격력</div><div id="statRope" style="font-size:11.5px;font-weight:800;color:#fef3c7">1.00</div></div>
+            <div class="well" style="padding:5px 2px"><div style="font-size:9.5px;color:#d6b28d">전리품</div><div id="statGold" style="font-size:11.5px;font-weight:800;color:#fef3c7">100%</div></div>
+          </div>
+        </div>
+        <button type="button" data-act="startGame" class="b-gold" style="width:100%;padding:14px;font-size:18px;border-radius:16px">⚔️ 전투 시작</button>
+        <div id="stTip" class="wood" style="padding:8px 10px;font-size:11px;text-align:center;color:#f5dec3;line-height:1.42">우측 <b>x2</b>로 선봉을 저지하며 중앙 밧줄을 끊어 <b>x6 → x3</b> 화력으로 후반 <b>3HP</b> 적군을 돌파하세요!</div>
+      </div>
+
+      <div id="screenUpgrade" class="screen hidden">
+        <div class="wood card" style="display:flex;flex-direction:column;gap:7px">
+          <div class="ribbon">왕실 병기 강화소</div>
+          <div class="row" style="margin-bottom:2px">
+            <span style="font-size:11px;color:#fde68a;font-weight:800">영구 능력치 강화 (자동 저장)</span>
+            <button type="button" id="btnReset" data-act="resetSave" class="b-wood" style="padding:4px 8px;font-size:10px">초기화</button>
+          </div>
+          <div class="well row" style="padding:8px 9px">
+            <div><div style="font-size:12.5px;font-weight:800">⚡ 발사 속도 <span id="lv_rate" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">포신 연사 속도 +12% 증가</div></div>
+            <button type="button" id="buy_rate" data-act="upgRate" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 80</button>
+          </div>
+          <div class="well row" style="padding:8px 9px">
+            <div><div style="font-size:12.5px;font-weight:800">👥 연사 병력 <span id="lv_multi" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">포격당 추가 병사 출격</div></div>
+            <button type="button" id="buy_multi" data-act="upgMulti" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 120</button>
+          </div>
+          <div class="well row" style="padding:8px 9px">
+            <div><div style="font-size:12.5px;font-weight:800">🪓 기물 타격력 <span id="lv_rope" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">밧줄·화포·성소 타격 효율 증가</div></div>
+            <button type="button" id="buy_rope" data-act="upgRope" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 95</button>
+          </div>
+          <div class="well row" style="padding:8px 9px">
+            <div><div style="font-size:12.5px;font-weight:800">👑 전리품 보너스 <span id="lv_gold" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">적 처치 코인 획득량 +18%</div></div>
+            <button type="button" id="buy_gold" data-act="upgGold" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 90</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="bottomDock">
+        <button type="button" id="btnTabHome" data-act="tabHome" class="b-gold" style="padding:10px;font-size:13px">🏰 사령부</button>
+        <button type="button" id="btnTabUpg" data-act="tabUpg" class="b-off" style="padding:10px;font-size:13px">⚒️ 병기 강화</button>
+      </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="pauseModal" class="modal-bg hidden">
+      <div class="wood modal-box">
+        <div class="ribbon">⏸️ 전투 일시정지</div>
+        <div style="font-size:12px;color:#fef3c7;font-weight:700;margin-bottom:12px">전투가 잠시 멈췄습니다.</div>
+        <button type="button" data-act="pauseResume" class="b-gold" style="width:100%;padding:11px;font-size:14px;margin-bottom:8px">▶️ 전투 계속하기</button>
+        <div class="grid2">
+          <button type="button" data-act="pauseRestart" class="b-blue" style="padding:9px;font-size:12px">🔄 다시 시작</button>
+          <button type="button" data-act="retreat" class="b-wood" style="padding:9px;font-size:12px">🏰 사령부</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result Receipt Modal -->
+    <div id="resultModal" class="modal-bg hidden">
+      <div class="wood modal-box">
+        <div id="resSign" class="ribbon">🏆 전투 승리!</div>
+        <div id="resStars" style="font-size:24px;letter-spacing:4px;margin:-2px 0 4px;color:#fbbf24;text-shadow:0 2px 0 #261409">★★★</div>
+        <div id="resSub" style="font-size:12px;color:#fef3c7;font-weight:700;margin-bottom:8px">적 군단을 완벽히 섬멸했습니다!</div>
+        <div class="well" style="padding:10px 12px;margin-bottom:11px">
+          <div class="rc-row"><span>전투 시간</span><span id="rcTime">0.0초</span></div>
+          <div class="rc-row"><span>처치 적군</span><span id="rcKills">0명</span></div>
+          <div class="rc-row"><span>처치 비례 전리품</span><span id="rcKillGold">+0</span></div>
+          <div class="rc-row"><span>클리어 / 생존 보너스</span><span id="rcClearGold">+0</span></div>
+          <div class="rc-row" style="border-top:1.5px dashed rgba(255,255,255,.22);padding-top:6px;margin:0;color:#fde047;font-size:13.5px;font-weight:900"><span>총 획득 코인</span><span id="rcTotal">+0</span></div>
+        </div>
+        <button type="button" id="btnResMain" data-act="modalPrimary" class="b-gold" style="width:100%;padding:11px;font-size:14px;margin-bottom:8px">다음 스테이지 ▶</button>
+        <div class="grid2">
+          <button type="button" data-act="modalUpgrade" class="b-blue" style="padding:9px;font-size:12px">⚒️ 강화소</button>
+          <button type="button" data-act="modalHome" class="b-wood" style="padding:9px;font-size:12px">🏰 사령부</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Share Modal -->
+    <div id="shareModal" class="modal-bg hidden">
+      <div class="wood modal-box" style="position:relative">
+        <button type="button" data-act="closeShare" class="medallion" style="position:absolute;top:-13px;right:-11px">✕</button>
+        <div class="ribbon">모바일 친구 공유</div>
+        <div id="envBadge" class="well" style="padding:6px 8px;font-size:10.5px;color:#93c5fd;font-weight:700;margin-bottom:8px">웹 게임 링크로 친구를 초대하세요!</div>
+        <button type="button" data-act="shareUrl" class="b-gold" style="width:100%;padding:9.5px;font-size:12.5px;margin-bottom:6px">📲 카톡·메신저 링크 바로 공유</button>
+        <button type="button" data-act="copyUrl" class="b-blue" style="width:100%;padding:9.5px;font-size:12.5px;margin-bottom:6px">🔗 게임 주소(URL) 복사</button>
+        <button type="button" data-act="copyRecord" class="b-wood" style="width:100%;padding:9px;font-size:12px">🏅 내 부대 전적 복사</button>
+        <div id="shareMsg" class="hidden" style="margin-top:8px;padding:6px;border-radius:8px;background:#14532d;color:#bbf7d0;font-size:11px;font-weight:800"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
