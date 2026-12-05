@@ -130,6 +130,14 @@ class SoundFX {
     this.tone(220, 145, 0.3, 'sawtooth', 0.12, 0.26);
   }
 
+  public overlordWarn(): void {
+    if (!this.canPlay('overlordWarn', 500)) return;
+    this.tone(130, 92, 0.34, 'sawtooth', 0.13, 0);
+    this.tone(195, 138, 0.34, 'triangle', 0.11, 0.04);
+    this.tone(110, 74, 0.44, 'sawtooth', 0.14, 0.32);
+    this.tone(260, 185, 0.38, 'sawtooth', 0.1, 0.34);
+  }
+
   public bossKill(): void {
     if (!this.canPlay('bossKill', 250)) return;
     this.tone(330, 660, 0.14, 'triangle', 0.11, 0);

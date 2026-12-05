@@ -33,6 +33,37 @@ export interface ThemeInfo {
   tip: string;
 }
 
+export const PROJ_TOP_Y = 160;
+export const PROJ_BOT_Y = 835;
+export const PROJ_Z_NEAR = 1.0;
+export const PROJ_Z_FAR = 1.92;
+export const PROJ_SCALE_BOT = 1.15;
+
+export interface ProjectedPoint {
+  x: number;
+  y: number;
+  s: number;
+}
+
+export function projectPoint(wx: number, wy: number): ProjectedPoint {
+  const v = (wy - MAP_TOP) / (H - MAP_TOP);
+  const z = Math.max(0.4, PROJ_Z_FAR - (PROJ_Z_FAR - PROJ_Z_NEAR) * v);
+  const u = (PROJ_Z_NEAR * v) / z;
+  const s = PROJ_SCALE_BOT * (PROJ_Z_NEAR / z);
+  return {
+    x: W * 0.5 + (wx - W * 0.5) * s,
+    y: PROJ_TOP_Y + u * (PROJ_BOT_Y - PROJ_TOP_Y),
+    s,
+  };
+}
+
+export const UPG_STEP = {
+  rate: 0.09,
+  multi: 0.35,
+  rope: 0.25,
+  gold: 0.13,
+} as const;
+
 export interface StageSpec {
   ti: number;
   neck: number;
@@ -40,8 +71,10 @@ export interface StageSpec {
   baseRate: number;
   peakRate: number;
   duration: number;
+  hard: boolean;
   endless: boolean;
   bossHp: number;
+  overlordHp: number;
   cHP: number;
   lHP: number;
   turHP: number;
@@ -74,7 +107,7 @@ const UPG_BASE: Record<UpgradeKey, number> = { rate: 80, multi: 120, rope: 95, g
 export function defaultSave(): SaveData {
   return {
     gold: 0,
-    unlocked: 3,
+    unlocked: 1,
     stage: 1,
     hard: false,
     mode: 'std',
@@ -113,8 +146,17 @@ export function loadSave(): SaveData {
     if (raw && typeof raw === 'object') {
       const goldNum = Number(raw.gold);
       s.gold = Number.isFinite(goldNum) && goldNum >= 0 ? Math.floor(goldNum) : 0;
+      if (raw.stars && typeof raw.stars === 'object') {
+        for (const [k, v] of Object.entries(raw.stars)) {
+          const n = Number(v);
+          if (Number.isFinite(n) && n >= 1) s.stars[k] = Math.min(3, Math.floor(n));
+        }
+      }
       const unlNum = Number(raw.unlocked);
-      s.unlocked = Number.isFinite(unlNum) ? Math.max(3, Math.floor(unlNum)) : 3;
+      s.unlocked = Number.isFinite(unlNum) ? Math.max(1, Math.floor(unlNum)) : 1;
+      if (totalStars(s) === 0 && s.unlocked <= 3) {
+        s.unlocked = 1;
+      }
       const stNum = Number(raw.stage);
       s.stage = Number.isFinite(stNum) ? Math.max(1, Math.min(s.unlocked, Math.floor(stNum))) : 1;
       s.hard = !!raw.hard;
@@ -130,12 +172,6 @@ export function loadSave(): SaveData {
       s.bestEndless = Number.isFinite(bestE) && bestE >= 0 ? Math.round(bestE * 10) / 10 : 0;
       const bestEK = Number(raw.bestEndlessKills);
       s.bestEndlessKills = Number.isFinite(bestEK) && bestEK >= 0 ? Math.floor(bestEK) : 0;
-      if (raw.stars && typeof raw.stars === 'object') {
-        for (const [k, v] of Object.entries(raw.stars)) {
-          const n = Number(v);
-          if (Number.isFinite(n) && n >= 1) s.stars[k] = Math.min(3, Math.floor(n));
-        }
-      }
       if (raw.upg && typeof raw.upg === 'object') {
         (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
           const lv = Number(raw.upg[k]);
@@ -161,8 +197,13 @@ export function writeSave(s: SaveData): void {
 
 export function upgCost(s: SaveData, k: UpgradeKey): number {
   const lv = Math.max(1, Math.min(99, Math.floor(s.upg[k] || 1)));
-  const cost = Math.round(UPG_BASE[k] * Math.pow(1.42, lv - 1));
-  return Number.isFinite(cost) ? cost : Number.MAX_SAFE_INTEGER;
+  let cost = UPG_BASE[k];
+  for (let i = 1; i < lv; i++) {
+    const mult = Math.min(2.45, 1.45 + (i - 1) * 0.08);
+    cost *= mult;
+  }
+  const rounded = Math.round(cost);
+  return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
 export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = false): StageSpec {
@@ -179,13 +220,15 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     baseRate: Math.round((endless ? 9 : isStage1Theme ? 9 : ti === 1 ? 9.5 : 11.5) * sc),
     peakRate: Math.round((endless ? 40 : isStage1Theme ? 28 : ti === 1 ? 27 : 33) * sc),
     duration: endless ? 99999 : isStage1Theme ? 24 : ti === 1 ? 32 : 34,
+    hard: !endless && hard,
     endless,
     bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1)),
+    overlordHp: Math.round((20 + safeSt * 6) * 1.35),
     cHP: ti === 2 ? Math.round(20 * rs) : Math.round((ti === 1 ? 34 : 24) * rs),
     lHP: ti === 0 ? Math.round(14 * rs) : 0,
     turHP: Math.round(28 * rs),
     shrineMax: 14,
-    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + (safeGoldLv - 1) * 0.18),
+    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + (safeGoldLv - 1) * UPG_STEP.gold),
   };
 }
 

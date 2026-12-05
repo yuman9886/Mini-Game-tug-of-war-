@@ -4,6 +4,7 @@ import {
   W,
   H,
   THEMES,
+  UPG_STEP,
   defaultSave,
   loadSave,
   writeSave,
@@ -145,11 +146,12 @@ function syncUI(): void {
     }
   }
   setText('stBadge', th.badge);
+  const hardBossNote = S.hard ? ' · 최종 보스 추가' : '';
   setText(
     'stInfo',
     isEndless
       ? `무한 웨이브 · 25초마다 공성 거인 · 최고 ${S.bestEndless.toFixed(1)}초`
-      : `선봉 ${sp.van} · 시간 증폭 ${sp.baseRate} → ${sp.peakRate}/초 (${sp.duration}초)`,
+      : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${hardBossNote}`,
   );
   setText('statTotalStars', String(totalStars(S)));
   setText('statEndlessBest', `${S.bestEndless.toFixed(1)}초`);
@@ -172,10 +174,10 @@ function syncUI(): void {
   if (btnPrev) btnPrev.className = S.stage > 1 ? 'b-wood' : 'b-off';
   if (btnNext) btnNext.className = S.stage < S.unlocked ? 'b-wood' : 'b-off';
 
-  setText('statRate', `${(3.0 * (1 + (S.upg.rate - 1) * 0.12)).toFixed(1)}/초`);
-  setText('statMulti', `${(1 + (S.upg.multi - 1) * 0.5).toFixed(1)}명`);
-  setText('statRope', (1 + (S.upg.rope - 1) * 0.35).toFixed(2));
-  setText('statGold', `${Math.round(100 + (S.upg.gold - 1) * 18)}%`);
+  setText('statRate', `${(3.0 * (1 + (S.upg.rate - 1) * UPG_STEP.rate)).toFixed(1)}/초`);
+  setText('statMulti', `${(1 + (S.upg.multi - 1) * UPG_STEP.multi).toFixed(2)}명`);
+  setText('statRope', (1 + (S.upg.rope - 1) * UPG_STEP.rope).toFixed(2));
+  setText('statGold', `${Math.round(100 + (S.upg.gold - 1) * UPG_STEP.gold * 100)}%`);
 
   (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
     const cost = upgCost(S, k);
