@@ -278,8 +278,8 @@ export function defaultSave(): SaveData {
   };
 }
 
-export function starKey(stage: number, hard: boolean): string {
-  return hard ? `${stage}_h` : String(stage);
+export function starKey(stage: number, _hard?: boolean): string {
+  return String(stage);
 }
 
 export function totalStars(s: SaveData): number {
@@ -307,7 +307,10 @@ export function loadSave(): SaveData {
       if (raw.stars && typeof raw.stars === 'object') {
         for (const [k, v] of Object.entries(raw.stars)) {
           const n = Number(v);
-          if (Number.isFinite(n) && n >= 1) s.stars[k] = Math.min(3, Math.floor(n));
+          if (Number.isFinite(n) && n >= 1) {
+            const unified = k.endsWith('_h') ? k.slice(0, -2) : k;
+            s.stars[unified] = Math.max(s.stars[unified] ?? 0, Math.min(3, Math.floor(n)));
+          }
         }
       }
       const unlNum = Number(raw.unlocked);
@@ -528,11 +531,12 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
   const propScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.24 + post10 * 0.14) * (hard ? 1.15 : 1);
   const shrineScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const bombScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
-  const heroPowerScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
+  const ramPowerScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
+  const heroHpScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
   const isStage1Theme = ti === 0;
   const isSiege = !endless && ti === 4;
   const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 ? 30 : 32;
-  const heroHp = Math.round(65 * heroPowerScale);
+  const heroHp = Math.round(65 * heroHpScale);
   const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12));
   return {
     ti,
@@ -550,7 +554,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     catapultHp: Math.round(13 * bombScale),
     catapultCastleDmg: Math.max(30, Math.round(castleMaxHp * 0.09)),
     ramChargeMax: Math.round(16 * shrineScale),
-    ramHp: Math.round(52 * heroPowerScale),
+    ramHp: Math.round(52 * ramPowerScale),
     ramCastleDmg: Math.max(60, Math.round(castleMaxHp * 0.16)),
     eliteInterval: endless
       ? 9.0
@@ -574,14 +578,14 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     turShellDmg: 2 + Math.floor(cycle / 2),
     shrineMax: endless ? 14 : Math.round(12 * shrineScale),
     heroHp,
-    heroAwkHp: Math.round(heroHp * 1.6),
+    heroAwkHp: Math.round(heroHp * 1.45),
     heroCleave: 16 + cycle * 4,
     heroDmg: 2 + (cycle >= 1 ? 1 : 0),
     bombAHp: Math.round(10 * bombScale),
     bombDHp: Math.round(22 * bombScale),
     bombDmg: 3 + cycle,
     bombRadius: Math.min(68, 50 + cycle * 5),
-    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + post10 * 0.18) * getGoldMult(safeGoldLv),
+    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + post10 * 0.18) * getGoldMult(safeGoldLv) * (!endless && hard ? 1.5 : 1),
   };
 }
 

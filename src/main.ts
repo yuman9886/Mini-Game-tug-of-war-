@@ -25,7 +25,7 @@ import {
 } from './game/stages';
 import type { SaveData, UpgradeKey, SkillKey } from './game/stages';
 import { BattleScene } from './game/BattleScene';
-import type { HudSnapshot, HudSkillState, BattleResult } from './game/BattleScene';
+import type { HudSnapshot, HudSkillState, BattleResult, TacticalCardDef } from './game/BattleScene';
 import { sfx } from './game/audio';
 
 window.onerror = (msg, _src, ln) => {
@@ -200,13 +200,14 @@ function syncUI(): void {
   }
   setText('stBadge', th.badge);
   const bossNote = sp.hasOverlord ? ' · 최종 보스 추가' : '';
+  const cardNote = S.stage >= 10 || (isEndless && S.unlocked >= 10) ? ' · 🃏 전술 카드' : '';
   setText(
     'stInfo',
     isEndless
-      ? `무한 웨이브 · 25초마다 공성 거인 · 최고 ${S.bestEndless.toFixed(1)}초`
+      ? `무한 웨이브 · 25초마다 공성 거인 · 최고 ${S.bestEndless.toFixed(1)}초${cardNote}`
       : sp.isSiege
-        ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}`
-        : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}`,
+        ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}${cardNote}`
+        : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}${cardNote}`,
   );
   setText('statTotalStars', String(totalStars(S)));
   setText('statEndlessBest', `${S.bestEndless.toFixed(1)}초`);
@@ -358,11 +359,54 @@ function showHud(hud: HudSnapshot): void {
   syncSkillDock(hud.skills);
 }
 
+function resetHudCards(): void {
+  const el = $id('hudCards');
+  if (el) {
+    el.innerHTML = '';
+    el.classList.add('hidden');
+  }
+}
+
+function appendHudCardChip(card: TacticalCardDef): void {
+  const el = $id('hudCards');
+  if (!el) return;
+  const chip = document.createElement('span');
+  chip.className = 'hcard-chip';
+  chip.textContent = `${card.icon} ${card.name}`;
+  el.appendChild(chip);
+  el.classList.remove('hidden');
+}
+
+function showCardModal(cards: TacticalCardDef[]): void {
+  for (let i = 0; i < 3; i++) {
+    const btn = $id(`tCard${i}`);
+    const c = cards[i];
+    if (!btn) continue;
+    if (!c) {
+      btn.classList.add('hidden');
+      continue;
+    }
+    btn.className = `tcard tc-${c.tone}`;
+    btn.innerHTML = `<span class="tcard-ico">${c.icon}</span><div class="tcard-body"><div class="tcard-head"><span>${c.name}</span><span class="tcard-tag">${c.tag}</span></div><div class="tcard-desc">${c.desc}</div></div>`;
+  }
+  $id('game-root')?.classList.add('locked');
+  $id('cardModal')?.classList.remove('hidden');
+}
+
+function pickCardSlot(slotIdx: number): void {
+  const picked = battleScene.applyCard(slotIdx);
+  $id('cardModal')?.classList.add('hidden');
+  $id('game-root')?.classList.remove('locked');
+  if (picked) appendHudCardChip(picked);
+}
+
 function handleFinish(res: BattleResult): void {
   hideBanner();
   dismissTutorial();
   $id('pauseModal')?.classList.add('hidden');
+  $id('cardModal')?.classList.add('hidden');
   $id('skillDock')?.classList.add('hidden');
+  resetHudCards();
   lastWin = !res.endless && res.win;
   $id('game-root')?.classList.add('locked');
 
@@ -379,7 +423,7 @@ function handleFinish(res: BattleResult): void {
       S.bestEndlessKills = res.kills;
     }
   } else if (res.win) {
-    cBonus = Math.round((45 + S.stage * 25) * (S.hard ? 1.35 : 1));
+    cBonus = Math.round((45 + S.stage * 25) * (S.hard ? 2.0 : 1));
     if (S.stage >= S.unlocked) S.unlocked = S.stage + 1;
     const sk = starKey(S.stage, S.hard);
     S.stars[sk] = Math.max(S.stars[sk] ?? 0, res.stars);
@@ -412,15 +456,15 @@ function handleFinish(res: BattleResult): void {
     }
     const starMsg =
       res.stars === 3
-        ? '완벽한 방어선 수호! (★★★)'
+        ? '하드코어 병목 무실점 완벽 방어! (★★★)'
         : res.stars === 2
-          ? '안정적인 전선 돌파! (★★☆)'
-          : '아슬아슬한 역전 승리! (★☆☆)';
+          ? '하드코어 전선 돌파! (★★☆)'
+          : '표준 클리어 · 하드코어로 ★★~★★★ 도전! (★☆☆)';
     setText(
       'resSub',
       res.win
         ? res.isSiege
-          ? '적의 성채를 완벽히 무너뜨렸습니다!'
+          ? `적의 성채를 완벽히 무너뜨렸습니다! · ${starMsg}`
           : `STAGE ${S.stage} 클리어 · ${starMsg}`
         : '열린 통로 방어와 배수/기물 공략을 조합해 재도전하세요!',
     );
@@ -443,6 +487,7 @@ const battleScene = new BattleScene({
   onHud: showHud,
   onFinish: handleFinish,
   onBanner: showBanner,
+  onCardOffer: showCardModal,
   onPlayerMove: () => {
     if (tutActive) {
       if (tutTimer !== null) window.clearTimeout(tutTimer);
@@ -567,6 +612,9 @@ const actions: Record<string, () => void> = {
   castSkill1: () => {
     battleScene.castSkill(1);
   },
+  pickCard0: () => pickCardSlot(0),
+  pickCard1: () => pickCardSlot(1),
+  pickCard2: () => pickCardSlot(2),
   diffStd: () => {
     S.mode = 'std';
     S.hard = false;
@@ -673,7 +721,9 @@ const actions: Record<string, () => void> = {
     $id('mainShell')?.classList.add('hidden');
     $id('resultModal')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
+    $id('cardModal')?.classList.add('hidden');
     $id('shareModal')?.classList.add('hidden');
+    resetHudCards();
     $id('hudBar')?.classList.remove('hidden');
     syncSkillDock(
       S.equippedSkills.map((id) => ({ id, cd: 0, maxCd: SKILL_MAP[id].cd, active: 0 })),
@@ -696,6 +746,7 @@ const actions: Record<string, () => void> = {
     tutActive = false;
     $id('tutOverlay')?.classList.add('hidden');
     $id('skillDock')?.classList.add('hidden');
+    resetHudCards();
     resetArm = false;
     setText('btnReset', '초기화');
     setText('btnPause', '⏸️');
@@ -703,6 +754,7 @@ const actions: Record<string, () => void> = {
     save();
     $id('hudBar')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
+    $id('cardModal')?.classList.add('hidden');
     $id('resultModal')?.classList.add('hidden');
     $id('shareModal')?.classList.add('hidden');
     $id('mainShell')?.classList.remove('hidden');

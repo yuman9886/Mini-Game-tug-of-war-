@@ -163,6 +163,19 @@ class SoundFX {
     this.tone(180, 48, 0.36, 'triangle', 0.12, 0.08);
   }
 
+  public cardOffer(): void {
+    if (!this.canPlay('cardOffer', 220)) return;
+    this.tone(440, 554, 0.11, 'triangle', 0.09, 0);
+    this.tone(554, 659, 0.12, 'triangle', 0.09, 0.08);
+    this.tone(659, 880, 0.18, 'sine', 0.1, 0.16);
+  }
+
+  public cardPick(): void {
+    if (!this.canPlay('cardPick', 120)) return;
+    this.tone(587, 784, 0.09, 'triangle', 0.1, 0);
+    this.tone(880, 1175, 0.16, 'sine', 0.11, 0.07);
+  }
+
   public win(): void {
     if (!this.canPlay('win', 400)) return;
     this.tone(523, 523, 0.12, 'triangle', 0.1, 0);

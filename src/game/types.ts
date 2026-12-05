@@ -1,4 +1,6 @@
 import type { SaveData, SkillKey } from './stages';
+import type { CardKey, TacticalCardDef } from './cards';
+export type { CardKey, TacticalCardDef };
 
 export type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
 export type BossType = 'siege' | 'overlord';
@@ -160,6 +162,7 @@ export interface BattleCallbacks {
   onFinish: (result: BattleResult) => void;
   onBanner?: (text: string) => void;
   onPlayerMove?: () => void;
+  onCardOffer?: (cards: TacticalCardDef[]) => void;
 }
 
 export const CELL = 12;
