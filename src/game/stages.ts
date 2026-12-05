@@ -38,26 +38,26 @@ export interface SkillDef {
 
 export const SKILLS: readonly SkillDef[] = [
   {
-    id: 'freeze',
-    icon: '❄️',
-    name: '혹한의 동결',
-    short: '동결',
-    cost: 500,
-    cd: 14,
-    dur: 3.5,
-    theme: 'ice',
-    desc: '적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 쿨 14초',
-  },
-  {
     id: 'poison',
     icon: '☠️',
     name: '독가스 폭탄',
     short: '독가스',
-    cost: 3000,
+    cost: 500,
     cd: 16,
     dur: 4.0,
     theme: 'toxic',
     desc: '독가스 폭탄 투하 · 4초간 범위 지속 피해 · 쿨 16초',
+  },
+  {
+    id: 'freeze',
+    icon: '❄️',
+    name: '혹한의 동결',
+    short: '동결',
+    cost: 3000,
+    cd: 14,
+    dur: 3.5,
+    theme: 'ice',
+    desc: '적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 쿨 14초',
   },
   {
     id: 'meteor',
@@ -73,8 +73,8 @@ export const SKILLS: readonly SkillDef[] = [
 ];
 
 export const SKILL_MAP: Record<SkillKey, SkillDef> = {
-  freeze: SKILLS[0],
-  poison: SKILLS[1],
+  poison: SKILLS[0],
+  freeze: SKILLS[1],
   meteor: SKILLS[2],
 };
 
@@ -138,6 +138,50 @@ export const UPG_STEP = {
   gold: 0.13,
 } as const;
 
+export const UPG_MAX_LV: Record<UpgradeKey, number> = {
+  rate: 15,
+  multi: 12,
+  rope: 99,
+  gold: 99,
+};
+
+const UPG_DECAY: Record<UpgradeKey, number> = {
+  rate: 0.9,
+  multi: 0.89,
+  rope: 0.94,
+  gold: 0.94,
+};
+
+export function getUpgStepAt(k: UpgradeKey, currentLv: number): number {
+  const stepIdx = Math.max(0, Math.floor(currentLv || 1) - 1);
+  return UPG_STEP[k] * Math.pow(UPG_DECAY[k], stepIdx);
+}
+
+export function getUpgBonus(k: UpgradeKey, lv: number): number {
+  const clamped = Math.max(1, Math.min(UPG_MAX_LV[k], Math.floor(lv || 1)));
+  let sum = 0;
+  for (let i = 1; i < clamped; i++) {
+    sum += getUpgStepAt(k, i);
+  }
+  return sum;
+}
+
+export function getFireRate(lv: number): number {
+  return 3.0 * (1 + getUpgBonus('rate', lv));
+}
+
+export function getMultiCount(lv: number): number {
+  return 1 + getUpgBonus('multi', lv);
+}
+
+export function getRopeDmg(lv: number): number {
+  return 1 + getUpgBonus('rope', lv);
+}
+
+export function getGoldMult(lv: number): number {
+  return 1 + getUpgBonus('gold', lv);
+}
+
 export interface StageSpec {
   ti: number;
   neck: number;
@@ -149,6 +193,18 @@ export interface StageSpec {
   endless: boolean;
   hasOverlord: boolean;
   hasTier4: boolean;
+  isSiege: boolean;
+  castleMaxHp: number;
+  catapultHp: number;
+  catapultCastleDmg: number;
+  ramChargeMax: number;
+  ramHp: number;
+  ramCastleDmg: number;
+  eliteInterval: number;
+  eliteHp: number;
+  eliteCleaveMax: number;
+  enemyHpMult: number;
+  rampShift: number;
   bossHp: number;
   overlordHp: number;
   cHP: number;
@@ -191,12 +247,17 @@ export const THEMES: ThemeInfo[] = [
     badge: '4루트 · A 단발폭탄 · B x3 · C x6(밧줄) · D 3연발폭탄',
     tip: '<b>A 단발폭탄</b>·<b>D 3연발 시차폭탄</b>을 무한 재장전해 적 밀집군을 초토화하고, <b>B x3</b>와 <b>C x6</b>로 전선을 밀어붙이세요!',
   },
+  {
+    name: '황제 성채 공성전',
+    badge: '4루트 공성 · A 투석기 · B x3 · C x6(밧줄) · D 공성추',
+    tip: '적 수비군을 돌파해 상단 <b>적 성채</b>를 무너뜨리면 승리! <b>A 투석기</b>와 <b>D 공성추</b>를 적극 가동해 성벽을 파괴하세요!',
+  },
 ];
 
 const SAVE_KEY = 'top_lords_timber_v7';
 const mem: Record<string, string> = {};
 const UPG_BASE: Record<UpgradeKey, number> = { rate: 80, multi: 120, rope: 95, gold: 90 };
-const SKILL_UPG_BASE: Record<SkillKey, number> = { freeze: 90, poison: 110, meteor: 130 };
+const SKILL_UPG_BASE: Record<SkillKey, number> = { poison: 90, freeze: 110, meteor: 130 };
 
 export function defaultSave(): SaveData {
   return {
@@ -272,7 +333,7 @@ export function loadSave(): SaveData {
       if (raw.upg && typeof raw.upg === 'object') {
         (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
           const lv = Number(raw.upg[k]);
-          s.upg[k] = Number.isFinite(lv) ? Math.max(1, Math.min(99, Math.floor(lv))) : 1;
+          s.upg[k] = Number.isFinite(lv) ? Math.max(1, Math.min(UPG_MAX_LV[k], Math.floor(lv))) : 1;
         });
       }
       if (Array.isArray(raw.skills)) {
@@ -318,7 +379,7 @@ export function writeSave(s: SaveData): void {
 }
 
 export function upgCost(s: SaveData, k: UpgradeKey): number {
-  const lv = Math.max(1, Math.min(99, Math.floor(s.upg[k] || 1)));
+  const lv = Math.max(1, Math.min(UPG_MAX_LV[k], Math.floor(s.upg[k] || 1)));
   let cost = UPG_BASE[k];
   for (let i = 1; i < lv; i++) {
     const mult = Math.min(2.45, 1.45 + (i - 1) * 0.08);
@@ -339,6 +400,20 @@ export function skillUpgCost(s: SaveData, k: SkillKey): number {
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
+export function formatGold(amount: number): string {
+  if (!Number.isFinite(amount)) return '0';
+  const sign = amount < 0 ? '-' : '';
+  const abs = Math.floor(Math.abs(amount));
+  if (abs < 10_000) return `${sign}${abs.toLocaleString()}`;
+  if (abs >= 1_000_000) {
+    return `${sign}${Math.floor(abs / 1000).toLocaleString()}K`;
+  }
+  const tenths = Math.floor(abs / 100);
+  const whole = Math.floor(tenths / 10);
+  const dec = tenths % 10;
+  return `${sign}${dec === 0 ? whole : `${whole}.${dec}`}K`;
+}
+
 export interface SkillStats {
   dur: number;
   freezeDmg: number;
@@ -356,7 +431,7 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
   if (id === 'freeze') {
     return {
       dur: 3.5 + bonus * 0.15,
-      freezeDmg: 1 + Math.floor(bonus / 3),
+      freezeDmg: 1 + Math.floor(bonus / 6),
       freezeSlow: Math.min(0.86, 0.8 + bonus * 0.005),
       poisonRadius: 0,
       poisonTickDmg: 0,
@@ -428,6 +503,13 @@ export function getThemeCopy(sp: StageSpec): ThemeInfo {
       tip: `<b>A 단발폭탄(HP ${sp.bombAHp})</b>·<b>D 3연속 시차폭탄(HP ${sp.bombDHp})</b>은 무한 재장전되며 광역 <b>${sp.bombDmg}피해</b>로 적 밀집군을 초토화합니다!`,
     };
   }
+  if (sp.ti === 4) {
+    return {
+      name: THEMES[4].name,
+      badge: `공성전 · 성채 HP ${sp.castleMaxHp} · A 투석기(${sp.catapultHp}) · B x3 · C x6(${sp.cHP}) · D 공성추(${sp.ramChargeMax})`,
+      tip: `상단 <b>적 성채(HP ${sp.castleMaxHp})</b>를 무너뜨리면 승리! <b>A 투석기(-${sp.catapultCastleDmg})</b>와 <b>D 공성추(-${sp.ramCastleDmg})</b>로 성벽을 강타하고 <b>B x3 · C x6</b>로 진격하세요!`,
+    };
+  }
   return {
     name: THEMES[0].name,
     badge: `병목 x3 · 좌측 x4(HP ${sp.lHP}) · 중앙 x6(HP ${sp.cHP}) · 우측 x2`,
@@ -438,29 +520,51 @@ export function getThemeCopy(sp: StageSpec): ThemeInfo {
 export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = false): StageSpec {
   const safeSt = Number.isFinite(st) ? Math.max(1, Math.floor(st)) : 1;
   const safeGoldLv = Number.isFinite(goldUpgLv) ? Math.max(1, Math.floor(goldUpgLv)) : 1;
-  const ti = (safeSt - 1) % 4;
-  const cycle = endless ? 0 : Math.floor((safeSt - 1) / 4);
-  const sc = endless ? 1.0 : Math.pow(1.38, safeSt - 1) * (hard ? 1.25 : 1);
-  const propScale = endless ? 1.0 : Math.pow(1.22, safeSt - 1) * (hard ? 1.15 : 1);
-  const shrineScale = endless ? 1.0 : Math.pow(1.16, safeSt - 1) * (hard ? 1.12 : 1);
-  const bombScale = endless ? 1.0 : Math.pow(1.16, safeSt - 1) * (hard ? 1.12 : 1);
-  const heroPowerScale = endless ? 1.0 : Math.pow(1.15, safeSt - 1) * (hard ? 1.1 : 1);
+  const ti = (safeSt - 1) % 5;
+  const cycle = endless ? 0 : Math.floor((safeSt - 1) / 5);
+  const post10 = Math.max(0, safeSt - 10);
+  const effVolSt = Math.min(safeSt, 10);
+  const volScale = endless ? 1.0 : (1 + (effVolSt - 1) * 0.14) * (hard ? 1.12 : 1);
+  const propScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.24 + post10 * 0.14) * (hard ? 1.15 : 1);
+  const shrineScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
+  const bombScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
+  const heroPowerScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
   const isStage1Theme = ti === 0;
-  const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 ? 30 : 32;
+  const isSiege = !endless && ti === 4;
+  const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 ? 30 : 32;
   const heroHp = Math.round(65 * heroPowerScale);
+  const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12));
   return {
     ti,
     neck: 3,
-    van: Math.round(28 * sc),
-    baseRate: Math.round((endless ? 9 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : 11.0) * sc),
-    peakRate: Math.round((endless ? 40 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : 34) * sc),
-    duration: endless ? 99999 : isStage1Theme ? 24 : ti === 1 ? 32 : 34,
+    van: Math.round((ti === 4 ? 22 : 28) * volScale),
+    baseRate: Math.round((endless ? 9 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : ti === 3 ? 11.0 : 10.0) * volScale),
+    peakRate: Math.round((endless ? 40 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : ti === 3 ? 34 : 30) * volScale),
+    duration: endless ? 99999 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
     hard: !endless && hard,
     endless,
     hasOverlord: !endless && (hard || safeSt >= 10),
     hasTier4: !endless && safeSt >= 10,
-    bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1)),
-    overlordHp: Math.round((20 + safeSt * 6) * (hard ? 1.35 : 1.05)),
+    isSiege,
+    castleMaxHp,
+    catapultHp: Math.round(13 * bombScale),
+    catapultCastleDmg: Math.max(30, Math.round(castleMaxHp * 0.09)),
+    ramChargeMax: Math.round(16 * shrineScale),
+    ramHp: Math.round(52 * heroPowerScale),
+    ramCastleDmg: Math.max(60, Math.round(castleMaxHp * 0.16)),
+    eliteInterval: endless
+      ? 9.0
+      : safeSt < 4
+        ? 0
+        : safeSt < 10
+          ? Math.max(8.0, 12.5 - (safeSt - 4) * 0.75)
+          : Math.max(4.0, 6.8 - post10 * 0.28),
+    eliteHp: Math.round((8 + safeSt * 1.6) * (hard ? 1.25 : 1) * (1 + post10 * 0.22)),
+    eliteCleaveMax: Math.min(10, 4 + Math.floor(safeSt / 4)),
+    enemyHpMult: endless ? 1.0 : (1 + post10 * 0.25) * (hard ? 1.2 : 1.0),
+    rampShift: endless ? 0 : Math.min(0.16, (safeSt - 1) * 0.018),
+    bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1) * (1 + post10 * 0.18)),
+    overlordHp: Math.round((20 + safeSt * 6) * (hard ? 1.35 : 1.05) * (1 + post10 * 0.2)),
     cHP: Math.round(baseCenterHp * propScale),
     lHP: ti === 0 ? Math.round(14 * propScale) : 0,
     turHP: Math.round(26 * propScale),
@@ -477,7 +581,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     bombDHp: Math.round(22 * bombScale),
     bombDmg: 3 + cycle,
     bombRadius: Math.min(68, 50 + cycle * 5),
-    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + (safeGoldLv - 1) * UPG_STEP.gold),
+    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + post10 * 0.18) * getGoldMult(safeGoldLv),
   };
 }
 
@@ -485,9 +589,9 @@ export function getEnemySpawnRate(sp: StageSpec, timeSec: number): number {
   if (!Number.isFinite(timeSec) || timeSec < 0) return 0;
   if (sp.endless) {
     const base = Math.max(1, sp.baseRate);
-    return base * Math.pow(1.045, timeSec);
+    return Math.min(68, base * Math.pow(1.045, timeSec));
   }
-  if (timeSec >= sp.duration) return 0;
+  if (!sp.isSiege && timeSec >= sp.duration) return 0;
   const progress = Math.min(1, timeSec / Math.max(1, sp.duration));
   const base = Math.max(1, sp.baseRate);
   const peak = Math.max(base, sp.peakRate);
@@ -497,31 +601,50 @@ export function getEnemySpawnRate(sp: StageSpec, timeSec: number): number {
 export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.random()): number {
   if (!Number.isFinite(timeSec) || timeSec <= 0) return 1;
   const rampDur = sp.endless ? 45 : Math.max(1, sp.duration);
-  const p = Math.min(1, timeSec / rampDur);
+  if (sp.endless) {
+    const p = Math.min(1, timeSec / rampDur);
+    let baseHp = 1;
+    if (p < 0.3) baseHp = 1;
+    else if (p < 0.65) {
+      const t = (p - 0.3) / 0.35;
+      baseHp = rng < t ? 2 : 1;
+    } else {
+      const t = (p - 0.65) / 0.35;
+      baseHp = rng < t ? 3 : 2;
+    }
+    const endlessMult = 1 + Math.max(0, timeSec - 45) * 0.035;
+    return Math.max(1, Math.round(baseHp * endlessMult));
+  }
+  const p = Math.min(1, timeSec / rampDur + sp.rampShift * 0.5);
   if (sp.hasTier4) {
-    if (p < 0.25) return 1;
-    if (p < 0.55) {
+    let baseHp = 1;
+    if (p < 0.25) baseHp = 1;
+    else if (p < 0.55) {
       const t = (p - 0.25) / 0.3;
-      return rng < t ? 2 : 1;
-    }
-    if (p < 0.78) {
+      baseHp = rng < t ? 2 : 1;
+    } else if (p < 0.78) {
       const t = (p - 0.55) / 0.23;
-      return rng < t ? 3 : 2;
+      baseHp = rng < t ? 3 : 2;
+    } else {
+      const t = (p - 0.78) / 0.22;
+      baseHp = rng < t * 0.5 ? 4 : 3;
     }
-    const t = (p - 0.78) / 0.22;
-    return rng < t * 0.5 ? 4 : 3;
+    return Math.max(1, Math.round(baseHp * sp.enemyHpMult));
   }
-  if (p < 0.3) return 1;
-  if (p < 0.65) {
+  let baseHp = 1;
+  if (p < 0.3) baseHp = 1;
+  else if (p < 0.65) {
     const t = (p - 0.3) / 0.35;
-    return rng < t ? 2 : 1;
+    baseHp = rng < t ? 2 : 1;
+  } else {
+    const t = (p - 0.65) / 0.35;
+    baseHp = rng < t ? 3 : 2;
   }
-  const t = (p - 0.65) / 0.35;
-  return rng < t ? 3 : 2;
+  return Math.max(1, Math.round(baseHp * (sp.hard ? 1.15 : 1.0)));
 }
 
 export function wallBounds(ti: number, y: number): [number, number] {
-  if (ti === 3) {
+  if (ti === 3 || ti === 4) {
     const funnelStart = NECK_Y - 94;
     const expandEnd = NECK_Y + 26;
     if (y < funnelStart) return [24, 396];

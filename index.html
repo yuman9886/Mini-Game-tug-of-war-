@@ -40,17 +40,17 @@
 
     <!-- In-Battle Circular Skill Buttons (Bottom-Right, Max 2) -->
     <div id="skillDock" class="hidden">
-      <button type="button" id="skillBtn0" data-act="castSkill0" class="skill-orb sk-ice hidden" aria-label="스킬 1">
+      <button type="button" id="skillBtn0" data-act="castSkill0" class="skill-orb sk-toxic hidden" aria-label="스킬 1">
         <span class="sk-sweep"></span>
-        <span class="sk-ico" id="skillIco0">❄️</span>
-        <span class="sk-lbl" id="skillLbl0">동결</span>
+        <span class="sk-ico" id="skillIco0">☠️</span>
+        <span class="sk-lbl" id="skillLbl0">독가스</span>
         <span class="sk-cd hidden" id="skillCd0"></span>
         <span class="sk-key">1</span>
       </button>
-      <button type="button" id="skillBtn1" data-act="castSkill1" class="skill-orb sk-toxic hidden" aria-label="스킬 2">
+      <button type="button" id="skillBtn1" data-act="castSkill1" class="skill-orb sk-ice hidden" aria-label="스킬 2">
         <span class="sk-sweep"></span>
-        <span class="sk-ico" id="skillIco1">☠️</span>
-        <span class="sk-lbl" id="skillLbl1">독가스</span>
+        <span class="sk-ico" id="skillIco1">❄️</span>
+        <span class="sk-lbl" id="skillLbl1">동결</span>
         <span class="sk-cd hidden" id="skillCd1"></span>
         <span class="sk-key">2</span>
       </button>
@@ -131,19 +131,19 @@
               <button type="button" id="btnReset" data-act="resetSave" class="b-wood" style="padding:4px 8px;font-size:10px">초기화</button>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">⚡ 발사 속도 <span id="lv_rate" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">포신 연사 속도 +9% 증가</div></div>
+              <div><div style="font-size:12.5px;font-weight:800">⚡ 발사 속도 <span id="lv_rate" style="color:#93c5fd">Lv.1</span></div><div id="desc_rate" style="font-size:10px;color:#d6b28d">포신 연사 속도 +9% 증가</div></div>
               <button type="button" id="buy_rate" data-act="upgRate" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 80</button>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">👥 연사 병력 <span id="lv_multi" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">포격당 병력 +0.35명 증가</div></div>
+              <div><div style="font-size:12.5px;font-weight:800">👥 연사 병력 <span id="lv_multi" style="color:#93c5fd">Lv.1</span></div><div id="desc_multi" style="font-size:10px;color:#d6b28d">포격당 병력 +0.35명 증가</div></div>
               <button type="button" id="buy_multi" data-act="upgMulti" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 120</button>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">🪓 기물 타격력 <span id="lv_rope" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">밧줄·화포·성소·폭탄 타격력 +25% 증가</div></div>
+              <div><div style="font-size:12.5px;font-weight:800">🪓 기물 타격력 <span id="lv_rope" style="color:#93c5fd">Lv.1</span></div><div id="desc_rope" style="font-size:10px;color:#d6b28d">밧줄·화포·성소·폭탄 타격력 +25% 증가</div></div>
               <button type="button" id="buy_rope" data-act="upgRope" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 95</button>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">👑 전리품 보너스 <span id="lv_gold" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">적 처치 코인 획득량 +13%</div></div>
+              <div><div style="font-size:12.5px;font-weight:800">👑 전리품 보너스 <span id="lv_gold" style="color:#93c5fd">Lv.1</span></div><div id="desc_gold" style="font-size:10px;color:#d6b28d">적 처치 코인 획득량 +13%</div></div>
               <button type="button" id="buy_gold" data-act="upgGold" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 90</button>
             </div>
           </div>
@@ -159,22 +159,22 @@
             </div>
             <div class="well row" style="padding:8px 9px">
               <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">❄️ 혹한의 동결 <span id="lvSkill_freeze" class="hidden" style="color:#93c5fd">Lv.1</span> <span id="stSkill_freeze" style="font-size:10px;color:#93c5fd">미보유</span></div>
-                <div id="descSkill_freeze" style="font-size:10px;color:#d6b28d;margin-top:1px">적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 쿨 14초</div>
-              </div>
-              <div style="display:flex;flex-direction:column;gap:4px;min-width:82px">
-                <button type="button" id="btnSkill_freeze" data-act="skill_freeze" class="b-gold" style="padding:6px 8px;font-size:11px">🪙 500</button>
-                <button type="button" id="upgSkill_freeze" data-act="upgSkill_freeze" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 90</button>
-              </div>
-            </div>
-            <div class="well row" style="padding:8px 9px">
-              <div style="flex:1;min-width:0">
                 <div style="font-size:12.5px;font-weight:800">☠️ 독가스 폭탄 <span id="lvSkill_poison" class="hidden" style="color:#93c5fd">Lv.1</span> <span id="stSkill_poison" style="font-size:10px;color:#93c5fd">미보유</span></div>
                 <div id="descSkill_poison" style="font-size:10px;color:#d6b28d;margin-top:1px">독가스 폭탄 투하 · 4초간 고정 범위 지속 피해 · 쿨 16초</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:4px;min-width:82px">
-                <button type="button" id="btnSkill_poison" data-act="skill_poison" class="b-gold" style="padding:6px 8px;font-size:11px">🪙 3,000</button>
-                <button type="button" id="upgSkill_poison" data-act="upgSkill_poison" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 110</button>
+                <button type="button" id="btnSkill_poison" data-act="skill_poison" class="b-gold" style="padding:6px 8px;font-size:11px">🪙 500</button>
+                <button type="button" id="upgSkill_poison" data-act="upgSkill_poison" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 90</button>
+              </div>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">❄️ 혹한의 동결 <span id="lvSkill_freeze" class="hidden" style="color:#93c5fd">Lv.1</span> <span id="stSkill_freeze" style="font-size:10px;color:#93c5fd">미보유</span></div>
+                <div id="descSkill_freeze" style="font-size:10px;color:#d6b28d;margin-top:1px">적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 쿨 14초</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:82px">
+                <button type="button" id="btnSkill_freeze" data-act="skill_freeze" class="b-gold" style="padding:6px 8px;font-size:11px">🪙 3,000</button>
+                <button type="button" id="upgSkill_freeze" data-act="upgSkill_freeze" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 110</button>
               </div>
             </div>
             <div class="well row" style="padding:8px 9px">

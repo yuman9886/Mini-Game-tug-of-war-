@@ -3,7 +3,12 @@ import * as Phaser from 'phaser';
 import {
   W,
   H,
-  UPG_STEP,
+  UPG_MAX_LV,
+  getUpgStepAt,
+  getFireRate,
+  getMultiCount,
+  getRopeDmg,
+  getGoldMult,
   SKILLS,
   SKILL_MAP,
   defaultSave,
@@ -11,6 +16,7 @@ import {
   writeSave,
   upgCost,
   skillUpgCost,
+  formatGold,
   getSkillDesc,
   getSpec,
   getThemeCopy,
@@ -179,8 +185,8 @@ function syncUI(): void {
   const isEndless = S.mode === 'endless';
   const sp = getSpec(S.stage, S.hard, S.upg.gold, isEndless);
   const th = getThemeCopy(sp);
-  setText('lobbyGold', S.gold.toLocaleString());
-  setText('hudGold', S.gold.toLocaleString());
+  setText('lobbyGold', formatGold(S.gold));
+  setText('hudGold', formatGold(S.gold));
   setText('hudTheme', th.name);
   setText('stTitle', isEndless ? `♾️ ${th.name}` : `STAGE ${S.stage} · ${th.name}`);
   const stStarEl = $id('stStars');
@@ -198,7 +204,9 @@ function syncUI(): void {
     'stInfo',
     isEndless
       ? `무한 웨이브 · 25초마다 공성 거인 · 최고 ${S.bestEndless.toFixed(1)}초`
-      : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}`,
+      : sp.isSiege
+        ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}`
+        : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}`,
   );
   setText('statTotalStars', String(totalStars(S)));
   setText('statEndlessBest', `${S.bestEndless.toFixed(1)}초`);
@@ -221,18 +229,36 @@ function syncUI(): void {
   if (btnPrev) btnPrev.className = S.stage > 1 ? 'b-wood' : 'b-off';
   if (btnNext) btnNext.className = S.stage < S.unlocked ? 'b-wood' : 'b-off';
 
-  setText('statRate', `${(3.0 * (1 + (S.upg.rate - 1) * UPG_STEP.rate)).toFixed(1)}/초`);
-  setText('statMulti', `${(1 + (S.upg.multi - 1) * UPG_STEP.multi).toFixed(2)}명`);
-  setText('statRope', (1 + (S.upg.rope - 1) * UPG_STEP.rope).toFixed(2));
-  setText('statGold', `${Math.round(100 + (S.upg.gold - 1) * UPG_STEP.gold * 100)}%`);
+  setText('statRate', `${getFireRate(S.upg.rate).toFixed(1)}/초`);
+  setText('statMulti', `${getMultiCount(S.upg.multi).toFixed(2)}명`);
+  setText('statRope', getRopeDmg(S.upg.rope).toFixed(2));
+  setText('statGold', `${Math.round(getGoldMult(S.upg.gold) * 100)}%`);
 
   (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
+    const lv = S.upg[k];
+    const maxLv = UPG_MAX_LV[k];
+    const isMax = lv >= maxLv;
     const cost = upgCost(S, k);
-    setText(`lv_${k}`, `Lv.${S.upg[k]}`);
+    const lvEl = $id(`lv_${k}`);
+    if (lvEl) {
+      lvEl.textContent = isMax ? `Lv.${lv} MAX` : maxLv < 99 ? `Lv.${lv}/${maxLv}` : `Lv.${lv}`;
+      lvEl.style.color = isMax ? '#fde047' : '#93c5fd';
+    }
+    const step = getUpgStepAt(k, lv);
+    const descMsg = isMax
+      ? '최대 레벨 도달'
+      : k === 'rate'
+        ? `포신 연사 속도 +${(step * 100).toFixed(1)}% (점감 · 최대 Lv.${maxLv})`
+        : k === 'multi'
+          ? `포격당 병력 +${step.toFixed(2)}명 (점감 · 최대 Lv.${maxLv})`
+          : k === 'rope'
+            ? `밧줄·화포·성소·폭탄 타격력 +${(step * 100).toFixed(1)}%`
+            : `적 처치 코인 획득량 +${(step * 100).toFixed(1)}%`;
+    setText(`desc_${k}`, descMsg);
     const btn = $id(`buy_${k}`);
     if (btn) {
-      btn.textContent = `🪙 ${cost.toLocaleString()}`;
-      btn.className = S.gold >= cost ? 'b-gold' : 'b-off';
+      btn.textContent = isMax ? 'MAX' : `🪙 ${formatGold(cost)}`;
+      btn.className = !isMax && S.gold >= cost ? 'b-gold' : 'b-off';
     }
   });
 
@@ -280,7 +306,7 @@ function syncUI(): void {
     }
     if (btn) {
       if (!owned) {
-        btn.textContent = `🪙 ${sk.cost.toLocaleString()}`;
+        btn.textContent = `🪙 ${formatGold(sk.cost)}`;
         btn.className = S.gold >= sk.cost ? 'b-gold' : 'b-off';
       } else if (eqIdx !== -1) {
         btn.textContent = '장착 해제';
@@ -295,7 +321,7 @@ function syncUI(): void {
         upgBtn.className = 'b-off hidden';
       } else {
         const uCost = skillUpgCost(S, sk.id);
-        upgBtn.textContent = `강화 🪙 ${uCost.toLocaleString()}`;
+        upgBtn.textContent = `강화 🪙 ${formatGold(uCost)}`;
         upgBtn.className = S.gold >= uCost ? 'b-gold' : 'b-off';
       }
     }
@@ -309,6 +335,9 @@ function showHud(hud: HudSnapshot): void {
     if (hud.endless) {
       waveEl.textContent = `${Math.floor(hud.timeSec)}s · ${Math.round(hud.spawnRate)}/s`;
       waveEl.className = hud.timeSec < 25 ? 'chip b-blue' : hud.timeSec < 50 ? 'chip b-gold' : 'chip b-red';
+    } else if (hud.castleMaxHp && hud.castleMaxHp > 0) {
+      waveEl.textContent = `🏰 성채 ${Math.ceil(hud.castleHp ?? 0)}/${hud.castleMaxHp}`;
+      waveEl.className = 'chip b-gold';
     } else if (hud.timeSec >= hud.duration) {
       waveEl.textContent = '🔥 섬멸전';
       waveEl.className = 'chip b-red';
@@ -318,7 +347,7 @@ function showHud(hud: HudSnapshot): void {
       waveEl.className = progress < 0.45 ? 'chip b-blue' : progress < 0.78 ? 'chip b-gold' : 'chip b-red';
     }
   }
-  setText('hudGold', S.gold.toLocaleString());
+  setText('hudGold', formatGold(S.gold));
   setText('hudBlue', hud.blue.toLocaleString());
   setText('hudRed', hud.red.toLocaleString());
   const pct = hud.blue + hud.red > 0 ? Math.round((hud.blue / (hud.blue + hud.red)) * 100) : 50;
@@ -376,7 +405,7 @@ function handleFinish(res: BattleResult): void {
     );
     setText('btnResMain', '♾️ 다시 도전');
   } else {
-    setText('resSign', res.win ? '🏆 전투 승리!' : '💀 방어선 돌파됨');
+    setText('resSign', res.win ? (res.isSiege ? '🏰 적 성채 함락!' : '🏆 전투 승리!') : '💀 방어선 돌파됨');
     if (resStarsEl) {
       resStarsEl.textContent = res.win ? renderStarsText(res.stars) : '☆☆☆';
       resStarsEl.style.fontSize = '24px';
@@ -389,16 +418,20 @@ function handleFinish(res: BattleResult): void {
           : '아슬아슬한 역전 승리! (★☆☆)';
     setText(
       'resSub',
-      res.win ? `STAGE ${S.stage} 클리어 · ${starMsg}` : '열린 통로 방어와 배수/기물 공략을 조합해 재도전하세요!',
+      res.win
+        ? res.isSiege
+          ? '적의 성채를 완벽히 무너뜨렸습니다!'
+          : `STAGE ${S.stage} 클리어 · ${starMsg}`
+        : '열린 통로 방어와 배수/기물 공략을 조합해 재도전하세요!',
     );
     setText('btnResMain', res.win ? '다음 스테이지 ▶' : '⚔️ 다시 도전');
   }
 
   setText('rcTime', `${res.timeSec.toFixed(1)}초`);
   setText('rcKills', `${res.kills.toLocaleString()}명`);
-  setText('rcKillGold', `+${res.killGold.toLocaleString()}`);
-  setText('rcClearGold', `+${cBonus.toLocaleString()}`);
-  setText('rcTotal', `+${(res.killGold + cBonus).toLocaleString()} 🪙`);
+  setText('rcKillGold', `+${formatGold(res.killGold)}`);
+  setText('rcClearGold', `+${formatGold(cBonus)}`);
+  setText('rcTotal', `+${formatGold(res.killGold + cBonus)} 🪙`);
   $id('resultModal')?.classList.remove('hidden');
 }
 
@@ -432,6 +465,7 @@ new Phaser.Game({
 });
 
 function buyKey(k: UpgradeKey): void {
+  if (S.upg[k] >= UPG_MAX_LV[k]) return;
   const cost = upgCost(S, k);
   if (S.gold >= cost) {
     S.gold -= cost;
