@@ -22,6 +22,7 @@ import {
   CAN_Y,
   FONT,
   UPG_STEP,
+  SKILL_MAP,
   projectPoint,
   getSpec,
   getEnemySpawnRate,
@@ -29,7 +30,7 @@ import {
   wallBounds,
   rRect,
 } from './stages';
-import type { SaveData, StageSpec } from './stages';
+import type { SaveData, StageSpec, SkillKey } from './stages';
 import { sfx } from './audio';
 
 type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
