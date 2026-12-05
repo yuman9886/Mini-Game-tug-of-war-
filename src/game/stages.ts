@@ -42,7 +42,7 @@ export const SKILLS: readonly SkillDef[] = [
     icon: '❄️',
     name: '혹한의 동결',
     short: '동결',
-    cost: 220,
+    cost: 500,
     cd: 14,
     dur: 3.5,
     theme: 'ice',
@@ -53,7 +53,7 @@ export const SKILLS: readonly SkillDef[] = [
     icon: '⚡',
     name: '광폭 연사',
     short: '광폭',
-    cost: 480,
+    cost: 3000,
     cd: 16,
     dur: 5.0,
     theme: 'gold',
@@ -64,7 +64,7 @@ export const SKILLS: readonly SkillDef[] = [
     icon: '☄️',
     name: '왕실 운석 폭격',
     short: '운석',
-    cost: 850,
+    cost: 5000,
     cd: 20,
     dur: 0,
     theme: 'fire',
@@ -96,6 +96,7 @@ export interface SaveData {
   upg: Record<UpgradeKey, number>;
   skills: SkillKey[];
   equippedSkills: SkillKey[];
+  skillLv: Record<SkillKey, number>;
 }
 
 export interface ThemeInfo {
@@ -144,6 +145,7 @@ export interface StageSpec {
   duration: number;
   hard: boolean;
   endless: boolean;
+  hasOverlord: boolean;
   bossHp: number;
   overlordHp: number;
   cHP: number;
@@ -191,6 +193,7 @@ export const THEMES: ThemeInfo[] = [
 const SAVE_KEY = 'top_lords_timber_v7';
 const mem: Record<string, string> = {};
 const UPG_BASE: Record<UpgradeKey, number> = { rate: 80, multi: 120, rope: 95, gold: 90 };
+const SKILL_UPG_BASE: Record<SkillKey, number> = { freeze: 90, overdrive: 110, meteor: 130 };
 
 export function defaultSave(): SaveData {
   return {
@@ -207,6 +210,7 @@ export function defaultSave(): SaveData {
     upg: { rate: 1, multi: 1, rope: 1, gold: 1 },
     skills: [],
     equippedSkills: [],
+    skillLv: { freeze: 1, overdrive: 1, meteor: 1 },
   };
 }
 
@@ -284,6 +288,12 @@ export function loadSave(): SaveData {
         }
         s.equippedSkills = eq;
       }
+      if (raw.skillLv && typeof raw.skillLv === 'object') {
+        (['freeze', 'overdrive', 'meteor'] as SkillKey[]).forEach((k) => {
+          const lv = Number(raw.skillLv[k]);
+          s.skillLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(99, Math.floor(lv))) : 1;
+        });
+      }
     }
   } catch {
     // ignore corrupted save
@@ -310,6 +320,84 @@ export function upgCost(s: SaveData, k: UpgradeKey): number {
   }
   const rounded = Math.round(cost);
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
+
+export function skillUpgCost(s: SaveData, k: SkillKey): number {
+  const lv = Math.max(1, Math.min(99, Math.floor(s.skillLv[k] || 1)));
+  let cost = SKILL_UPG_BASE[k];
+  for (let i = 1; i < lv; i++) {
+    const mult = Math.min(1.85, 1.25 + (i - 1) * 0.03);
+    cost *= mult;
+  }
+  const rounded = Math.round(cost);
+  return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
+
+export interface SkillStats {
+  dur: number;
+  freezeDmg: number;
+  freezeSlow: number;
+  overdriveRateMult: number;
+  overdriveBonusMulti: number;
+  meteorBonusDmg: number;
+  meteorRadius: number;
+  meteorCount: number;
+}
+
+export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
+  const lv = Math.max(1, Math.min(99, Math.floor(rawLv || 1)));
+  const bonus = lv - 1;
+  if (id === 'freeze') {
+    return {
+      dur: 3.5 + bonus * 0.25,
+      freezeDmg: 1 + Math.floor(bonus / 2),
+      freezeSlow: Math.min(0.88, 0.8 + bonus * 0.01),
+      overdriveRateMult: 1,
+      overdriveBonusMulti: 0,
+      meteorBonusDmg: 0,
+      meteorRadius: 0,
+      meteorCount: 0,
+    };
+  }
+  if (id === 'overdrive') {
+    return {
+      dur: 5.0 + bonus * 0.3,
+      freezeDmg: 0,
+      freezeSlow: 0,
+      overdriveRateMult: 2.0 + bonus * 0.08,
+      overdriveBonusMulti: 2 + Math.floor(bonus / 3),
+      meteorBonusDmg: 0,
+      meteorRadius: 0,
+      meteorCount: 0,
+    };
+  }
+  return {
+    dur: 0,
+    freezeDmg: 0,
+    freezeSlow: 0,
+    overdriveRateMult: 1,
+    overdriveBonusMulti: 0,
+    meteorBonusDmg: bonus,
+    meteorRadius: Math.min(96, 72 + bonus * 3),
+    meteorCount: Math.min(7, 4 + Math.floor(bonus / 4)),
+  };
+}
+
+function fmtNum(v: number): string {
+  return v.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+}
+
+export function getSkillDesc(id: SkillKey, lv: number): string {
+  const def = SKILL_MAP[id];
+  const st = getSkillStats(id, lv);
+  if (id === 'freeze') {
+    return `적 전체 ${fmtNum(st.dur)}초 빙결(속도 -${Math.round(st.freezeSlow * 100)}%) + 전방 ${st.freezeDmg}피해 · 쿨 ${def.cd}초`;
+  }
+  if (id === 'overdrive') {
+    return `${fmtNum(st.dur)}초간 대포 연사력 ${fmtNum(st.overdriveRateMult)}배 + 포격당 병력 +${st.overdriveBonusMulti}명 · 쿨 ${def.cd}초`;
+  }
+  const dmgNote = st.meteorBonusDmg > 0 ? `추가 피해 +${st.meteorBonusDmg}, ` : '';
+  return `적 밀집군에 초대형 운석 ${st.meteorCount}연발 (${dmgNote}보스 2배 피해) · 쿨 ${def.cd}초`;
 }
 
 export function getThemeCopy(sp: StageSpec): ThemeInfo {
@@ -363,8 +451,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     duration: endless ? 99999 : isStage1Theme ? 24 : ti === 1 ? 32 : 34,
     hard: !endless && hard,
     endless,
+    hasOverlord: !endless && (hard || safeSt >= 10),
     bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1)),
-    overlordHp: Math.round((20 + safeSt * 6) * 1.35),
+    overlordHp: Math.round((20 + safeSt * 6) * (hard ? 1.35 : 1.05)),
     cHP: Math.round(baseCenterHp * propScale),
     lHP: ti === 0 ? Math.round(14 * propScale) : 0,
     turHP: Math.round(26 * propScale),

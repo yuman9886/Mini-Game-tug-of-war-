@@ -23,6 +23,7 @@ import {
   FONT,
   UPG_STEP,
   SKILL_MAP,
+  getSkillStats,
   projectPoint,
   getSpec,
   getEnemySpawnRate,
@@ -399,18 +400,19 @@ export class BattleScene extends Phaser.Scene {
     const id = s.equippedSkills[slotIdx];
     if (!id || this.skillCDs[id] > 0) return false;
     const def = SKILL_MAP[id];
+    const sk = getSkillStats(id, s.skillLv[id] ?? 1);
     const sp = this.spec;
     this.skillCDs[id] = def.cd;
     this.hudAcc = 1;
 
     if (id === 'freeze') {
-      this.freezeTimer = def.dur;
+      this.freezeTimer = sk.dur;
       let fKills = 0;
       for (let i = 0; i < this.red.length; i++) {
         const rr = this.red[i];
         if (rr.dead) continue;
-        if (!rr.isBoss || rr.hp <= 1) {
-          rr.hp -= 1;
+        if (!rr.isBoss || rr.hp <= sk.freezeDmg) {
+          rr.hp -= sk.freezeDmg;
           if (rr.hp <= 0) {
             rr.dead = true;
             fKills++;
@@ -437,32 +439,39 @@ export class BattleScene extends Phaser.Scene {
       this.addPop(W * 0.5, NECK_Y - 70, fKills > 0 ? `❄️ 빙결! ${fKills}처치` : '❄️ 전장 동결!', '#7dd3fc');
       sfx.skillFreeze();
       this.addShake(3.2);
-      this.cb.onBanner?.('❄️ 혹한의 동결! 적군 3.5초 빙결!');
+      const durTxt = sk.dur.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+      this.cb.onBanner?.(`❄️ 혹한의 동결! 적군 ${durTxt}초 빙결!`);
       return true;
     }
 
     if (id === 'overdrive') {
-      this.overdriveTimer = def.dur;
+      this.overdriveTimer = sk.dur;
       this.rings.push({ x: this.canX, y: CAN_Y - 12, r: 8, max: 62, col: '#fde047' });
       this.addPop(this.canX, CAN_Y - 40, '⚡ 광폭 연사 발동!', '#fde047');
       sfx.skillOverdrive();
       this.addShake(2.8);
-      this.cb.onBanner?.('⚡ 광폭 연사! 5초간 화력 폭주!');
+      const durTxt = sk.dur.toFixed(1).replace(/\.0$/, '');
+      this.cb.onBanner?.(`⚡ 광폭 연사! ${durTxt}초간 화력 폭주!`);
       return true;
     }
 
     const cycle = sp.endless ? 0 : Math.floor((s.stage - 1) / 4);
-    const mDmg = 5 + cycle;
-    const mRad = 72;
+    const mDmg = 5 + cycle + sk.meteorBonusDmg;
+    const mRad = sk.meteorRadius;
     this.launchBomb(mDmg, mRad, true, true);
-    this.pendingBombs.push(
-      { delay: 0.26, dmg: mDmg, radius: mRad, triple: true, seq: 2, meteor: true },
-      { delay: 0.52, dmg: mDmg, radius: mRad, triple: true, seq: 3, meteor: true },
-      { delay: 0.78, dmg: mDmg, radius: mRad, triple: true, seq: 4, meteor: true },
-    );
+    for (let mi = 1; mi < sk.meteorCount; mi++) {
+      this.pendingBombs.push({
+        delay: 0.26 * mi,
+        dmg: mDmg,
+        radius: mRad,
+        triple: true,
+        seq: mi + 1,
+        meteor: true,
+      });
+    }
     sfx.skillMeteor();
     this.addShake(5.0);
-    this.cb.onBanner?.('☄️ 왕실 운석 폭격 개시!');
+    this.cb.onBanner?.(`☄️ 왕실 운석 폭격 ${sk.meteorCount}연발!`);
     return true;
   }
 
@@ -1417,8 +1426,8 @@ export class BattleScene extends Phaser.Scene {
     this.curSpawnRate = sp.baseRate;
     this.redSpawnSeq = 0;
     this.bossCount = 0;
-    this.nextBossSec = sp.endless ? 25 : Math.round(sp.duration * (sp.hard ? 0.64 : 0.7));
-    this.overlordSec = !sp.endless && sp.hard ? Math.max(sp.duration - 2.5, sp.duration * 0.9) : 999999;
+    this.nextBossSec = sp.endless ? 25 : Math.round(sp.duration * (sp.hasOverlord ? 0.64 : 0.7));
+    this.overlordSec = sp.hasOverlord ? Math.max(sp.duration - 2.5, sp.duration * 0.9) : 999999;
     this.overlordSpawned = false;
     this.deepestRedY = 122;
     this.shakeAmt = 0;
@@ -1973,7 +1982,8 @@ export class BattleScene extends Phaser.Scene {
     }
 
     const ovActive = !demo && this.overdriveTimer > 0;
-    const fRate = 3.0 * (1 + (s.upg.rate - 1) * UPG_STEP.rate) * (ovActive ? 2.0 : 1.0);
+    const ovStats = ovActive ? getSkillStats('overdrive', s.skillLv.overdrive) : null;
+    const fRate = 3.0 * (1 + (s.upg.rate - 1) * UPG_STEP.rate) * (ovStats ? ovStats.overdriveRateMult : 1.0);
     this.fireCD -= dt;
     for (let bi = 0; bi < 3; bi++) {
       this.barrels[bi] = Math.max(0, this.barrels[bi] - dt * 5);
@@ -1982,7 +1992,7 @@ export class BattleScene extends Phaser.Scene {
       this.fireCD = 1 / fRate;
       const avgMulti = 1 + (s.upg.multi - 1) * UPG_STEP.multi;
       const baseCnt = Math.floor(avgMulti);
-      const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0) + (ovActive ? 2 : 0);
+      const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0) + (ovStats ? ovStats.overdriveBonusMulti : 0);
       for (let c = 0; c < cnt; c++) {
         const sx = Math.max(58, Math.min(362, this.canX + (c - (cnt - 1) * 0.5) * 9));
         let ln: Lane;
@@ -2688,7 +2698,7 @@ export class BattleScene extends Phaser.Scene {
       r.vx += (wantVx - r.vx) * steerRate;
       r.vy += (wantVy - r.vy) * steerRate;
       const bossSpdScale = r.isBoss ? (r.bossType === 'overlord' ? 0.6 : 0.68) : 1.0;
-      const freezeSlow = !demo && this.freezeTimer > 0 ? 0.2 : 1.0;
+      const freezeSlow = !demo && this.freezeTimer > 0 ? 1 - getSkillStats('freeze', s.skillLv.freeze).freezeSlow : 1.0;
       r.x += r.vx * bossSpdScale * freezeSlow * dt;
       r.y += r.vy * bossSpdScale * freezeSlow * dt;
       const wb4 = wallBounds(ti, r.y);

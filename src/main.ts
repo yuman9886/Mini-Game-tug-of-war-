@@ -10,6 +10,8 @@ import {
   loadSave,
   writeSave,
   upgCost,
+  skillUpgCost,
+  getSkillDesc,
   getSpec,
   getThemeCopy,
   starKey,
@@ -191,12 +193,12 @@ function syncUI(): void {
     }
   }
   setText('stBadge', th.badge);
-  const hardBossNote = S.hard ? ' · 최종 보스 추가' : '';
+  const bossNote = sp.hasOverlord ? ' · 최종 보스 추가' : '';
   setText(
     'stInfo',
     isEndless
       ? `무한 웨이브 · 25초마다 공성 거인 · 최고 ${S.bestEndless.toFixed(1)}초`
-      : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${hardBossNote}`,
+      : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}`,
   );
   setText('statTotalStars', String(totalStars(S)));
   setText('statEndlessBest', `${S.bestEndless.toFixed(1)}초`);
@@ -250,9 +252,20 @@ function syncUI(): void {
   }
   for (const sk of SKILLS) {
     const owned = S.skills.includes(sk.id);
+    const lv = S.skillLv[sk.id] || 1;
     const eqIdx = S.equippedSkills.indexOf(sk.id);
+    const lvEl = $id(`lvSkill_${sk.id}`);
+    const descEl = $id(`descSkill_${sk.id}`);
     const stEl = $id(`stSkill_${sk.id}`);
     const btn = $id(`btnSkill_${sk.id}`);
+    const upgBtn = $id(`upgSkill_${sk.id}`);
+    if (lvEl) {
+      lvEl.textContent = `Lv.${lv}`;
+      lvEl.classList.toggle('hidden', !owned);
+    }
+    if (descEl) {
+      descEl.textContent = getSkillDesc(sk.id, owned ? lv : 1);
+    }
     if (stEl) {
       if (eqIdx !== -1) {
         stEl.textContent = `슬롯 ${eqIdx + 1} 장착중`;
@@ -275,6 +288,15 @@ function syncUI(): void {
       } else {
         btn.textContent = S.equippedSkills.length >= 2 ? '슬롯 교체' : '장착하기';
         btn.className = 'b-wood';
+      }
+    }
+    if (upgBtn) {
+      if (!owned) {
+        upgBtn.className = 'b-off hidden';
+      } else {
+        const uCost = skillUpgCost(S, sk.id);
+        upgBtn.textContent = `강화 🪙 ${uCost.toLocaleString()}`;
+        upgBtn.className = S.gold >= uCost ? 'b-gold' : 'b-off';
       }
     }
   }
@@ -445,6 +467,16 @@ function handleSkillAction(id: SkillKey): void {
   syncUI();
 }
 
+function upgradeSkill(id: SkillKey): void {
+  if (!S.skills.includes(id)) return;
+  const cost = skillUpgCost(S, id);
+  if (S.gold < cost) return;
+  S.gold -= cost;
+  S.skillLv[id] = Math.min(99, (S.skillLv[id] || 1) + 1);
+  save();
+  syncUI();
+}
+
 function shareToast(msg: string): void {
   const el = $id('shareMsg');
   if (el) {
@@ -487,6 +519,9 @@ const actions: Record<string, () => void> = {
   skill_freeze: () => handleSkillAction('freeze'),
   skill_overdrive: () => handleSkillAction('overdrive'),
   skill_meteor: () => handleSkillAction('meteor'),
+  upgSkill_freeze: () => upgradeSkill('freeze'),
+  upgSkill_overdrive: () => upgradeSkill('overdrive'),
+  upgSkill_meteor: () => upgradeSkill('meteor'),
   castSkill0: () => {
     battleScene.castSkill(0);
   },
