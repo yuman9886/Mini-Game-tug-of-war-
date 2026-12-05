@@ -4,10 +4,20 @@ import {
   H,
   MAP_TOP,
   NECK_Y,
+  SEAL_TOP,
+  SEAL_BOT,
   DIV_TOP,
+  GATE_MID_Y,
+  PROP_Y,
+  GATE_SIDE_Y,
+  STAIR_Y,
+  ROPE_Y,
   DIV_BOT,
   DIV_L,
   DIV_R,
+  DIV4_1,
+  DIV4_2,
+  DIV4_3,
   BREACH_Y,
   CAN_Y,
   FONT,
@@ -22,7 +32,7 @@ import {
 import type { SaveData, StageSpec } from './stages';
 import { sfx } from './audio';
 
-type Lane = 'LEFT' | 'CENTER' | 'RIGHT';
+type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
 type BossType = 'siege' | 'overlord';
 
 interface BlueUnit {
@@ -88,6 +98,24 @@ interface TracerFx {
   y2: number;
   t: number;
   maxT: number;
+}
+
+interface BombDropFx {
+  tx: number;
+  ty: number;
+  t: number;
+  dur: number;
+  dmg: number;
+  radius: number;
+  triple: boolean;
+}
+
+interface PendingBomb {
+  delay: number;
+  dmg: number;
+  radius: number;
+  triple: boolean;
+  seq: number;
 }
 
 export interface HudSnapshot {
@@ -177,6 +205,8 @@ export class BattleScene extends Phaser.Scene {
   private rings: RingFx[] = [];
   private pops: PopFx[] = [];
   private tracers: TracerFx[] = [];
+  private bombs: BombDropFx[] = [];
+  private pendingBombs: PendingBomb[] = [];
 
   private spAcc = 0;
 
@@ -187,6 +217,10 @@ export class BattleScene extends Phaser.Scene {
   private turCD = 0;
   private turShellCD = 0;
   private shrine = 14;
+  private bombAHP = 10;
+  private bombAMax = 10;
+  private bombDHP = 22;
+  private bombDMax = 22;
 
   private kills = 0;
   private goldAcc = 0;
@@ -254,6 +288,7 @@ export class BattleScene extends Phaser.Scene {
     this.bakeBgTexture(0);
     this.bakeBgTexture(1);
     this.bakeBgTexture(2);
+    this.bakeBgTexture(3);
 
     this.bgImg = this.add.image(W * 0.5, H * 0.5, `bg-${this.spec.ti}`).setDepth(0);
 
@@ -693,17 +728,24 @@ export class BattleScene extends Phaser.Scene {
       skyGrad.addColorStop(0.28, '#f59e0b');
       skyGrad.addColorStop(0.45, '#334155');
       skyGrad.addColorStop(1, '#0f172a');
-    } else {
+    } else if (ti === 2) {
       skyGrad.addColorStop(0, '#02040a');
       skyGrad.addColorStop(0.15, '#1e1b4b');
       skyGrad.addColorStop(0.25, '#312e81');
       skyGrad.addColorStop(0.36, '#0f172a');
       skyGrad.addColorStop(1, '#020617');
+    } else {
+      skyGrad.addColorStop(0, '#120408');
+      skyGrad.addColorStop(0.14, '#450a0a');
+      skyGrad.addColorStop(0.24, '#9a3412');
+      skyGrad.addColorStop(0.34, '#291512');
+      skyGrad.addColorStop(0.7, '#1c0c0a');
+      skyGrad.addColorStop(1, '#0c0505');
     }
     bgCtx.fillStyle = skyGrad;
     bgCtx.fillRect(0, 0, W, H);
 
-    // Distant horizon landscape silhouettes (mountains / citadel spires / abyssal moon & rift)
+    // Distant horizon landscape silhouettes (mountains / citadel spires / abyssal moon / volcanic caldera)
     if (ti === 0) {
       bgCtx.fillStyle = '#334155';
       bgCtx.beginPath();
@@ -762,7 +804,7 @@ export class BattleScene extends Phaser.Scene {
       bgCtx.lineTo(0, 182);
       bgCtx.closePath();
       bgCtx.fill();
-    } else {
+    } else if (ti === 2) {
       // Abyssal night moon & glowing arcane chasm mist
       const moonGrad = bgCtx.createRadialGradient(W * 0.5, 116, 4, W * 0.5, 116, 95);
       moonGrad.addColorStop(0, 'rgba(196,181,253,0.75)');
@@ -786,6 +828,49 @@ export class BattleScene extends Phaser.Scene {
       chasmL.addColorStop(1, 'rgba(15,23,42,0)');
       bgCtx.fillStyle = chasmL;
       bgCtx.fillRect(0, 200, W, H - 200);
+    } else {
+      // Volcanic ember glow + jagged obsidian volcanoes + lava fissures in chasm
+      const caldera = bgCtx.createRadialGradient(W * 0.5, 130, 8, W * 0.5, 130, 150);
+      caldera.addColorStop(0, 'rgba(251,146,60,0.55)');
+      caldera.addColorStop(0.45, 'rgba(220,38,38,0.26)');
+      caldera.addColorStop(1, 'rgba(0,0,0,0)');
+      bgCtx.fillStyle = caldera;
+      bgCtx.fillRect(0, 20, W, 180);
+
+      bgCtx.fillStyle = '#271210';
+      bgCtx.beginPath();
+      bgCtx.moveTo(0, 172);
+      bgCtx.lineTo(38, 108);
+      bgCtx.lineTo(74, 142);
+      bgCtx.lineTo(130, 102);
+      bgCtx.lineTo(166, 102);
+      bgCtx.lineTo(205, 146);
+      bgCtx.lineTo(266, 98);
+      bgCtx.lineTo(298, 98);
+      bgCtx.lineTo(346, 138);
+      bgCtx.lineTo(386, 112);
+      bgCtx.lineTo(W, 162);
+      bgCtx.lineTo(W, 184);
+      bgCtx.lineTo(0, 184);
+      bgCtx.closePath();
+      bgCtx.fill();
+
+      // Glowing magma veins along chasm flanks
+      bgCtx.strokeStyle = 'rgba(249,115,22,0.45)';
+      bgCtx.lineWidth = 3;
+      const veins = [
+        [18, 220, 44, 340, 16, 480],
+        [402, 230, 376, 360, 404, 510],
+        [14, 520, 34, 640, 10, 740],
+        [406, 540, 386, 650, 410, 745],
+      ];
+      for (const [x1, y1, x2, y2, x3, y3] of veins) {
+        bgCtx.beginPath();
+        bgCtx.moveTo(x1, y1);
+        bgCtx.lineTo(x2, y2);
+        bgCtx.lineTo(x3, y3);
+        bgCtx.stroke();
+      }
     }
 
     // 2. Sample projected road edges along Y
@@ -828,7 +913,7 @@ export class BattleScene extends Phaser.Scene {
 
     // Theme 2 bridge support piers plunging into the abyss
     if (ti === 2) {
-      for (const py of [240, 355, 480, 610]) {
+      for (const py of [235, 345, 455, 585]) {
         const b = wallBounds(ti, py);
         const pL = projectPoint(b[0] - 4, py);
         const pR = projectPoint(b[1] + 4, py);
@@ -846,12 +931,12 @@ export class BattleScene extends Phaser.Scene {
       const trees = [
         [32, 224, 0.72],
         [388, 236, 0.72],
-        [44, 308, 0.82],
-        [374, 320, 0.82],
-        [26, 392, 0.92],
-        [394, 404, 0.92],
-        [20, 524, 1.02],
-        [400, 536, 1.02],
+        [28, 312, 0.8],
+        [392, 322, 0.8],
+        [48, 396, 0.9],
+        [372, 408, 0.9],
+        [22, 530, 1.02],
+        [398, 540, 1.02],
       ];
       for (const [tx, ty, ts] of trees) {
         // Ground shadow
@@ -914,11 +999,16 @@ export class BattleScene extends Phaser.Scene {
       floorGrad.addColorStop(0.35, '#b69b75');
       floorGrad.addColorStop(0.75, '#cfb38a');
       floorGrad.addColorStop(1, '#dcc29a');
-    } else {
+    } else if (ti === 2) {
       floorGrad.addColorStop(0, '#4b5563');
       floorGrad.addColorStop(0.35, '#6b7280');
       floorGrad.addColorStop(0.75, '#9ca3af');
       floorGrad.addColorStop(1, '#aeb6c2');
+    } else {
+      floorGrad.addColorStop(0, '#443330');
+      floorGrad.addColorStop(0.35, '#5c433c');
+      floorGrad.addColorStop(0.75, '#78574c');
+      floorGrad.addColorStop(1, '#8c6658');
     }
     traceRoad();
     bgCtx.fillStyle = floorGrad;
@@ -930,7 +1020,7 @@ export class BattleScene extends Phaser.Scene {
     bgCtx.clip();
 
     // Perspective horizontal stone/plank courses (spacing compresses toward top!)
-    bgCtx.strokeStyle = ti === 2 ? 'rgba(15,23,42,0.22)' : 'rgba(69,36,12,0.16)';
+    bgCtx.strokeStyle = ti === 2 ? 'rgba(15,23,42,0.22)' : ti === 3 ? 'rgba(24,10,8,0.28)' : 'rgba(69,36,12,0.16)';
     bgCtx.lineWidth = 1.2;
     for (let wy = MAP_TOP + 22; wy < H; wy += 28) {
       const b = wallBounds(ti, wy);
@@ -943,8 +1033,8 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Converging perspective longitudinal lane seams
-    const laneXs = [95, DIV_L, 210, DIV_R, 325];
-    bgCtx.strokeStyle = ti === 2 ? 'rgba(30,41,59,0.24)' : 'rgba(80,44,16,0.13)';
+    const laneXs = ti === 3 ? [DIV4_1, DIV4_2, DIV4_3] : [95, DIV_L, 210, DIV_R, 325];
+    bgCtx.strokeStyle = ti === 2 ? 'rgba(30,41,59,0.24)' : ti === 3 ? 'rgba(249,115,22,0.18)' : 'rgba(80,44,16,0.13)';
     bgCtx.lineWidth = 1.3;
     for (const lx of laneXs) {
       const pTop = projectPoint(lx, MAP_TOP);
@@ -979,7 +1069,16 @@ export class BattleScene extends Phaser.Scene {
 
     // Distant atmospheric haze gradient near enemy fortress
     const hazeGrad = bgCtx.createLinearGradient(0, leftPts[0].y, 0, leftPts[0].y + 85);
-    hazeGrad.addColorStop(0, ti === 0 ? 'rgba(186,230,253,0.24)' : ti === 1 ? 'rgba(251,191,36,0.18)' : 'rgba(99,102,241,0.22)');
+    hazeGrad.addColorStop(
+      0,
+      ti === 0
+        ? 'rgba(186,230,253,0.24)'
+        : ti === 1
+          ? 'rgba(251,191,36,0.18)'
+          : ti === 2
+            ? 'rgba(99,102,241,0.22)'
+            : 'rgba(249,115,22,0.24)',
+    );
     hazeGrad.addColorStop(1, 'rgba(0,0,0,0)');
     bgCtx.fillStyle = hazeGrad;
     bgCtx.fillRect(0, leftPts[0].y, W, 90);
@@ -987,9 +1086,9 @@ export class BattleScene extends Phaser.Scene {
     bgCtx.restore();
 
     // 5. Raised 3D Left & Right Parapet Walls
-    const wallDark = ti === 0 ? '#4a2e18' : ti === 1 ? '#334155' : '#1f2937';
-    const wallMid = ti === 0 ? '#7c4e2a' : ti === 1 ? '#64748b' : '#4b5563';
-    const wallTop = ti === 0 ? '#c79968' : ti === 1 ? '#cbd5e1' : '#94a3b8';
+    const wallDark = ti === 0 ? '#4a2e18' : ti === 1 ? '#334155' : ti === 2 ? '#1f2937' : '#291512';
+    const wallMid = ti === 0 ? '#7c4e2a' : ti === 1 ? '#64748b' : ti === 2 ? '#4b5563' : '#572820';
+    const wallTop = ti === 0 ? '#c79968' : ti === 1 ? '#cbd5e1' : ti === 2 ? '#94a3b8' : '#ea580c';
 
     const drawSideParapet = (pts: Array<{ x: number; y: number; s: number }>, dir: -1 | 1) => {
       // Base wall body
@@ -1125,23 +1224,40 @@ export class BattleScene extends Phaser.Scene {
       bgCtx.stroke();
     }
 
-    // 7. Sealed Right Bay 3D Bastion Wall (Stage 2 & 3)
-    if (ti === 1 || ti === 2) {
-      const wallRight = ti === 1 ? 376 : 366;
-      this.draw3DWallStrip(bgCtx, DIV_R, 388, wallRight, 408, 2, 16, '#64748b', '#1e293b', '#334155');
-      // Crenellations on sealed wall
-      for (let bx = DIV_R + 6; bx < wallRight - 8; bx += 18) {
-        const bp = projectPoint(bx, 396);
-        bgCtx.fillStyle = '#94a3b8';
+    // 7. Sealed Bay 3D Bastion Walls & 8. 3D Extruded Lane Dividers
+    if (ti === 3) {
+      // Seal both Bay A (left bomb bay) and Bay D (right 3x bomb bay) from bottleneck
+      this.draw3DWallStrip(bgCtx, 54, SEAL_TOP, DIV4_1, SEAL_BOT, 2, 16, '#9a3412', '#1c0c0a', '#451a03');
+      this.draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, 366, SEAL_BOT, 2, 16, '#9a3412', '#1c0c0a', '#451a03');
+      for (let bx = 62; bx < DIV4_1 - 6; bx += 18) {
+        const bp = projectPoint(bx, SEAL_TOP + 8);
+        bgCtx.fillStyle = '#ea580c';
         bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
       }
-      this.draw3DWallStrip(bgCtx, DIV_R, 388, DIV_R, DIV_BOT, 3.5, 11, '#64748b', '#1e293b', '#334155');
-    }
-
-    // 8. 3D Extruded Lane Dividers (DIV_L & DIV_R)
-    this.draw3DWallStrip(bgCtx, DIV_L, DIV_TOP, DIV_L, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
-    if (ti === 0) {
-      this.draw3DWallStrip(bgCtx, DIV_R, DIV_TOP, DIV_R, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
+      for (let bx = DIV4_3 + 6; bx < 360; bx += 18) {
+        const bp = projectPoint(bx, SEAL_TOP + 8);
+        bgCtx.fillStyle = '#ea580c';
+        bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+      }
+      // 3 inner dividers separating 4 routes: A | B | C | D
+      this.draw3DWallStrip(bgCtx, DIV4_1, SEAL_TOP, DIV4_1, DIV_BOT, 3.2, 11, '#ea580c', '#1c0c0a', '#572820');
+      this.draw3DWallStrip(bgCtx, DIV4_2, DIV_TOP, DIV4_2, DIV_BOT, 3.2, 11, '#94a3b8', '#1e293b', '#475569');
+      this.draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, DIV4_3, DIV_BOT, 3.2, 11, '#ea580c', '#1c0c0a', '#572820');
+    } else {
+      if (ti === 1 || ti === 2) {
+        const wallRight = ti === 1 ? 376 : 366;
+        this.draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, wallRight, SEAL_BOT, 2, 16, '#64748b', '#1e293b', '#334155');
+        for (let bx = DIV_R + 6; bx < wallRight - 8; bx += 18) {
+          const bp = projectPoint(bx, SEAL_TOP + 8);
+          bgCtx.fillStyle = '#94a3b8';
+          bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+        }
+        this.draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, DIV_R, DIV_BOT, 3.5, 11, '#64748b', '#1e293b', '#334155');
+      }
+      this.draw3DWallStrip(bgCtx, DIV_L, DIV_TOP, DIV_L, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
+      if (ti === 0) {
+        this.draw3DWallStrip(bgCtx, DIV_R, DIV_TOP, DIV_R, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
+      }
     }
 
     // 9. Perspective Breach Line (BREACH_Y)
@@ -1224,6 +1340,8 @@ export class BattleScene extends Phaser.Scene {
     this.rings = [];
     this.pops = [];
     this.tracers = [];
+    this.bombs = [];
+    this.pendingBombs = [];
     this.spAcc = 0;
     this.lRope = sp.lHP;
     this.cRope = sp.cHP;
@@ -1232,13 +1350,17 @@ export class BattleScene extends Phaser.Scene {
     this.turCD = 0.5;
     this.turShellCD = 0.8;
     this.shrine = sp.shrineMax;
+    this.bombAHP = sp.bombAHp;
+    this.bombAMax = sp.bombAHp;
+    this.bombDHP = sp.bombDHp;
+    this.bombDMax = sp.bombDHp;
     this.kills = 0;
     this.goldAcc = 0;
     this.goldPaid = 0;
     this.hudAcc = 1;
     this.underlayDirty = true;
 
-    const vanDepth = sp.ti === 0 ? 115 : 90;
+    const vanDepth = sp.ti === 0 ? 150 : 125;
     for (let i = 0; i < sp.van; i++) {
       const ry = 124 + Math.random() * vanDepth;
       const wb = wallBounds(sp.ti, ry);
@@ -1350,13 +1472,22 @@ export class BattleScene extends Phaser.Scene {
   private consumeShrineSoldier(b: BlueUnit, sp: StageSpec): void {
     b.dead = true;
     this.underlayDirty = true;
-    this.rings.push({ x: 316, y: 426, r: 4, max: 18, col: '#93c5fd' });
+    this.rings.push({ x: 316, y: PROP_Y - 8, r: 4, max: 18, col: '#93c5fd' });
     if (--this.shrine <= 0) {
       this.shrine = sp.shrineMax;
       // Spawn aligned toward the open soldier route (LEFT if center rope is still up, else CENTER)
       const hx = this.cRope > 0 ? 116 : 210;
-      this.heroes.push({ x: hx, y: CAN_Y - 16, hp: 65, max: 65, awk: false, cd: 0.25, sw: 0, dead: false });
-      this.addPop(hx, CAN_Y - 36, '⚡ 왕실 성기사 출격!', '#fde047');
+      this.heroes.push({
+        x: hx,
+        y: CAN_Y - 16,
+        hp: sp.heroHp,
+        max: sp.heroHp,
+        awk: false,
+        cd: 0.25,
+        sw: 0,
+        dead: false,
+      });
+      this.addPop(hx, CAN_Y - 36, `⚡ 성기사 출격 HP ${sp.heroHp}!`, '#fde047');
       if (this.mode === 'PLAYING') {
         sfx.heroSpawn();
         this.addShake(3.8);
@@ -1364,7 +1495,108 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private pickBombTarget(radius: number): { x: number; y: number } {
+    if (this.red.length === 0) return { x: 210, y: Math.min(NECK_Y - 40, 260) };
+    const r2 = radius * radius;
+    const step = Math.max(1, Math.floor(this.red.length / 42));
+    let bestX = 210;
+    let bestY = 260;
+    let bestScore = -1e9;
+    for (let i = 0; i < this.red.length; i += step) {
+      const cand = this.red[i];
+      if (cand.dead) continue;
+      let clusterVal = 0;
+      for (let j = 0; j < this.red.length; j++) {
+        const o = this.red[j];
+        if (o.dead) continue;
+        const dx = o.x - cand.x;
+        const dy = o.y - cand.y;
+        if (dx * dx + dy * dy <= r2) {
+          clusterVal += o.isBoss ? 12 : o.hp;
+        }
+      }
+      // Slightly avoid stacking directly onto another in-flight bomb target
+      let overlapPenalty = 0;
+      for (let k = 0; k < this.bombs.length; k++) {
+        const ob = this.bombs[k];
+        const dx = ob.tx - cand.x;
+        const dy = ob.ty - cand.y;
+        if (dx * dx + dy * dy < radius * radius * 0.65) overlapPenalty += 10;
+      }
+      const urgency = Math.max(0, (cand.y - MAP_TOP) * 0.06);
+      const score = clusterVal * 3 + urgency - overlapPenalty;
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = cand.x;
+        bestY = cand.y;
+      }
+    }
+    return { x: bestX, y: Math.min(BREACH_Y - 12, bestY + 12) };
+  }
+
+  private launchBomb(dmg: number, radius: number, triple: boolean): void {
+    const target = this.pickBombTarget(radius);
+    this.bombs.push({
+      tx: target.x,
+      ty: target.y,
+      t: 0,
+      dur: 0.44,
+      dmg,
+      radius,
+      triple,
+    });
+    const srcX = triple ? 325.5 : 94.5;
+    if (this.tracers.length < 18) {
+      this.tracers.push({ x1: srcX, y1: PROP_Y - 16, x2: target.x, y2: target.y, t: 0.24, maxT: 0.24 });
+    }
+  }
+
+  private hitBombPropA(b: BlueUnit, rDmg: number, sp: StageSpec): void {
+    b.dead = true;
+    this.underlayDirty = true;
+    this.rings.push({ x: 94.5, y: PROP_Y, r: 4, max: 16, col: '#fb923c' });
+    this.bombAHP = Math.max(0, this.bombAHP - rDmg);
+    if (this.bombAHP <= 0) {
+      // Infinite refill!
+      this.bombAHP = sp.bombAHp;
+      this.bombAMax = sp.bombAHp;
+      this.launchBomb(sp.bombDmg, sp.bombRadius + 4, false);
+      this.addPop(94.5, PROP_Y - 28, '💣 화염 폭탄 투하!', '#fb923c');
+      if (this.mode === 'PLAYING') {
+        sfx.ropeBreak();
+        this.addShake(2.8);
+      }
+    }
+  }
+
+  private hitBombPropD(b: BlueUnit, rDmg: number, sp: StageSpec): void {
+    b.dead = true;
+    this.underlayDirty = true;
+    this.rings.push({ x: 325.5, y: PROP_Y, r: 4, max: 16, col: '#f43f5e' });
+    this.bombDHP = Math.max(0, this.bombDHP - rDmg);
+    if (this.bombDHP <= 0) {
+      // Infinite refill + 3 staggered bombs (0s, 0.38s, 0.76s)
+      this.bombDHP = sp.bombDHp;
+      this.bombDMax = sp.bombDHp;
+      this.launchBomb(sp.bombDmg, sp.bombRadius, true);
+      this.pendingBombs.push(
+        { delay: 0.38, dmg: sp.bombDmg, radius: sp.bombRadius, triple: true, seq: 2 },
+        { delay: 0.76, dmg: sp.bombDmg, radius: sp.bombRadius, triple: true, seq: 3 },
+      );
+      this.addPop(325.5, PROP_Y - 28, '🔥 3연발 시차 폭격!', '#fda4af');
+      if (this.mode === 'PLAYING') {
+        sfx.ropeBreak();
+        this.addShake(3.6);
+      }
+    }
+  }
+
   private isLaneBlockedForRed(ti: number, x: number): boolean {
+    if (ti === 3) {
+      if (x < DIV4_1 + 3 || x > DIV4_3 - 4) return true;
+      if (this.cRope > 0 && x >= DIV4_2 - 3 && x <= DIV4_3 + 3) return true;
+      return false;
+    }
     if (this.lRope > 0 && x < DIV_L + 3) return true;
     if (this.cRope > 0 && x >= DIV_L - 3 && x <= DIV_R + 3) return true;
     if ((ti === 1 || ti === 2) && x > DIV_R - 4) return true;
@@ -1372,17 +1604,28 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private enforceRedRopeBlock(ti: number, r: RedUnit): void {
-    if ((ti === 1 || ti === 2) && r.y >= 390 && r.x > DIV_R - RED_WALL_PAD) {
+    if (ti === 3) {
+      if (r.y >= SEAL_TOP + 2) {
+        if (r.x < DIV4_1 + RED_WALL_PAD) r.x = DIV4_1 + RED_WALL_PAD;
+        if (r.x > DIV4_3 - RED_WALL_PAD) r.x = DIV4_3 - RED_WALL_PAD;
+      }
+      if (r.y > ROPE_Y - 12 && this.isLaneBlockedForRed(ti, r.x)) {
+        r.y = ROPE_Y - 12;
+      }
+      return;
+    }
+    if ((ti === 1 || ti === 2) && r.y >= SEAL_TOP + 2 && r.x > DIV_R - RED_WALL_PAD) {
       r.x = DIV_R - RED_WALL_PAD;
     }
-    if (r.y > 474 && this.isLaneBlockedForRed(ti, r.x)) {
-      r.y = 474;
+    if (r.y > ROPE_Y - 12 && this.isLaneBlockedForRed(ti, r.x)) {
+      r.y = ROPE_Y - 12;
     }
   }
 
   private multBlue(b: BlueUnit, m: number, lbl: string, col: string, cloneSt?: number): void {
     if (b.dead) return;
     if (this.spec.ti === 2 && b.originLane === 'RIGHT') return;
+    if (this.spec.ti === 3 && (b.originLane === 'A' || b.originLane === 'D')) return;
     const add = m - 1;
     this.addPop(b.x, b.y - 8, lbl, col);
     if (this.mode === 'PLAYING') sfx.gate();
@@ -1391,8 +1634,11 @@ export class BattleScene extends Phaser.Scene {
       const oy = Math.floor(i / 5) * 4.5;
       const sp = (i % 9) / 4 - 1 + (Math.random() - 0.5) * 0.2;
       let cx = b.x + ox;
-      if (this.spec.ti === 2 && b.originLane === 'CENTER' && b.y >= 392) {
+      if (this.spec.ti === 2 && b.originLane === 'CENTER' && b.y >= SEAL_TOP + 4) {
         cx = Math.max(DIV_L + 5, Math.min(DIV_R - 5, cx));
+      } else if (this.spec.ti === 3 && b.y >= SEAL_TOP + 4) {
+        if (b.originLane === 'B') cx = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, cx));
+        else if (b.originLane === 'C') cx = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, cx));
       }
       this.blue.push({
         x: cx,
@@ -1489,7 +1735,7 @@ export class BattleScene extends Phaser.Scene {
     this.dragging = false;
     const killGold = Math.ceil(this.goldAcc);
     const unpaidGold = Math.max(0, killGold - this.goldPaid);
-    const stars = win ? (this.deepestRedY < 475 ? 3 : this.deepestRedY < 555 ? 2 : 1) : 0;
+    const stars = win ? (this.deepestRedY < ROPE_Y - 15 ? 3 : this.deepestRedY < BREACH_Y - 30 ? 2 : 1) : 0;
     if (win) {
       sfx.win();
     } else {
@@ -1550,23 +1796,31 @@ export class BattleScene extends Phaser.Scene {
 
     if (demo) {
       const tx =
-        ti === 2
-          ? Math.sin(this.timeSec * 1.3) > 0.25
-            ? 314
-            : this.cRope > 0
-              ? 210
-              : 104
-          : ti === 1
-            ? this.turHP > 0
-              ? Math.sin(this.timeSec * 1.5) > 0
-                ? 316
-                : 104
-              : 210
-            : this.cRope > 0
-              ? Math.sin(this.timeSec * 1.6) > 0.1
+        ti === 3
+          ? Math.sin(this.timeSec * 1.2) > 0.45
+            ? 325
+            : Math.sin(this.timeSec * 1.2) < -0.45
+              ? 95
+              : this.cRope > 0
+                ? 248
+                : 171
+          : ti === 2
+            ? Math.sin(this.timeSec * 1.3) > 0.25
+              ? 314
+              : this.cRope > 0
                 ? 210
-                : 312
-              : 210;
+                : 104
+            : ti === 1
+              ? this.turHP > 0
+                ? Math.sin(this.timeSec * 1.5) > 0
+                  ? 316
+                  : 104
+                : 210
+              : this.cRope > 0
+                ? Math.sin(this.timeSec * 1.6) > 0.1
+                  ? 210
+                  : 312
+                : 210;
       const pc = this.canX;
       this.canX += (tx - this.canX) * dt * 3.5;
       this.wheelRot += (this.canX - pc) * 0.08;
@@ -1624,39 +1878,115 @@ export class BattleScene extends Phaser.Scene {
       const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0);
       for (let c = 0; c < cnt; c++) {
         const sx = Math.max(58, Math.min(362, this.canX + (c - (cnt - 1) * 0.5) * 9));
-        const ln: Lane = sx < DIV_L ? 'LEFT' : sx > DIV_R ? 'RIGHT' : 'CENTER';
+        let ln: Lane;
+        if (ti === 3) {
+          ln = sx < DIV4_1 ? 'A' : sx < DIV4_2 ? 'B' : sx < DIV4_3 ? 'C' : 'D';
+        } else {
+          ln = sx < DIV_L ? 'LEFT' : sx > DIV_R ? 'RIGHT' : 'CENTER';
+        }
         this.spawnBlue(sx, CAN_Y - 24, ln, false, false);
       }
       this.barrels[(Math.random() * 3) | 0] = 1;
       if (!demo) sfx.fire();
     }
 
+    // Staggered bomb drop queue (Lane D triple bomber)
+    for (let i = this.pendingBombs.length - 1; i >= 0; i--) {
+      const pb = this.pendingBombs[i];
+      pb.delay -= dt;
+      if (pb.delay <= 0) {
+        this.launchBomb(pb.dmg, pb.radius, pb.triple);
+        swapPop(this.pendingBombs, i);
+      }
+    }
+
+    // Falling bombs & AoE detonation
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const bm = this.bombs[i];
+      bm.t += dt;
+      if (bm.t >= bm.dur) {
+        const br2 = bm.radius * bm.radius;
+        let bKills = 0;
+        for (let j = 0; j < this.red.length; j++) {
+          const rr = this.red[j];
+          if (rr.dead) continue;
+          const dx = rr.x - bm.tx;
+          const dy = rr.y - bm.ty;
+          if (dx * dx + dy * dy <= br2) {
+            rr.hp -= rr.isBoss ? Math.max(bm.dmg * 2, 5) : bm.dmg;
+            if (rr.hp <= 0) {
+              rr.dead = true;
+              bKills++;
+              if (rr.isBoss) {
+                const isOverlord = rr.bossType === 'overlord';
+                this.goldAcc += isOverlord ? 30 : 15;
+                this.addPop(
+                  rr.x,
+                  rr.y - 16,
+                  isOverlord ? '👑 폭격 패왕 격파 +30🪙!' : '👑 폭격 거인 처치 +15🪙!',
+                  isOverlord ? '#e9d5ff' : '#fde047',
+                );
+                if (!demo) {
+                  sfx.bossKill();
+                  this.addShake(isOverlord ? 6.5 : 5.0);
+                }
+              }
+            }
+          }
+        }
+        if (this.rings.length < 36) {
+          this.rings.push({ x: bm.tx, y: bm.ty, r: 8, max: bm.radius, col: bm.triple ? '#f43f5e' : '#fb923c' });
+          this.rings.push({ x: bm.tx, y: bm.ty, r: 4, max: bm.radius * 0.62, col: '#fde047' });
+        }
+        if (bKills > 0) {
+          this.kills += bKills;
+          this.goldAcc += bKills * sp.goldPerKill;
+          this.addPop(bm.tx, bm.ty - 14, `💥 ${bKills}처치!`, '#fde047');
+        } else {
+          this.addPop(bm.tx, bm.ty - 12, '💥 폭격!', '#fb923c');
+        }
+        if (!demo) {
+          sfx.artillery();
+          this.addShake(bm.triple ? 3.8 : 4.4);
+        }
+        swapPop(this.bombs, i);
+      }
+    }
+
     if (ti === 1 && this.turHP <= 0) {
       if ((this.turCD -= dt) <= 0) {
-        this.turCD = 1.7;
-        // Spawn turret reinforcements right before the bottleneck (NECK_Y = 368)
+        this.turCD = sp.turInterval;
+        // Spawn turret reinforcements right before the bottleneck
         const nbT = wallBounds(ti, NECK_Y + 12);
         const spanT = Math.max(40, nbT[1] - nbT[0] - 28);
-        this.addPop((nbT[0] + nbT[1]) * 0.5, NECK_Y + 8, '🔥 다연장 지원 +6', '#fde047');
+        this.addPop((nbT[0] + nbT[1]) * 0.5, NECK_Y + 8, `🔥 다연장 지원 +${sp.turReinforce}`, '#fde047');
         if (this.tracers.length < 18) {
-          this.tracers.push({ x1: 318, y1: 416, x2: (nbT[0] + nbT[1]) * 0.5, y2: NECK_Y + 12, t: 0.2, maxT: 0.2 });
+          this.tracers.push({
+            x1: 318,
+            y1: PROP_Y - 18,
+            x2: (nbT[0] + nbT[1]) * 0.5,
+            y2: NECK_Y + 12,
+            t: 0.2,
+            maxT: 0.2,
+          });
         }
-        for (let m = 0; m < 6; m++) {
-          const tx = nbT[0] + 14 + ((m % 3) / 2) * spanT + (Math.random() - 0.5) * 6;
-          const ty = NECK_Y + 8 + Math.floor(m / 3) * 8;
+        const cols = 3;
+        for (let m = 0; m < sp.turReinforce; m++) {
+          const tx = nbT[0] + 14 + ((m % cols) / (cols - 1)) * spanT + (Math.random() - 0.5) * 6;
+          const ty = NECK_Y + 8 + Math.floor(m / cols) * 7;
           this.spawnBlue(tx, ty, 'CENTER', true, false);
         }
       }
       if ((this.turShellCD -= dt) <= 0 && this.red.length > 0) {
-        this.turShellCD = 2.7;
-        // Fire 2 strategic anti-armor AoE shells at highest-priority threats (lowest Y / high HP)
+        this.turShellCD = Math.max(2.0, 2.7 - Math.floor((s.stage - 1) / 3) * 0.15);
+        // Fire strategic anti-armor AoE shells at highest-priority threats (lowest Y / high HP)
         const picks: RedUnit[] = [];
-        for (let sIdx = 0; sIdx < 2; sIdx++) {
+        for (let sIdx = 0; sIdx < sp.turShells; sIdx++) {
           let best: RedUnit | null = null;
           let bestScore = -1e9;
           for (let j = 0; j < this.red.length; j++) {
             const cand = this.red[j];
-            if (cand.dead || cand.y > 430) continue;
+            if (cand.dead || cand.y > NECK_Y + 62) continue;
             let tooClose = false;
             for (let p = 0; p < picks.length; p++) {
               const dxp = cand.x - picks[p].x;
@@ -1676,15 +2006,15 @@ export class BattleScene extends Phaser.Scene {
           if (best) picks.push(best);
         }
         let blastKills = 0;
-        const blastR2 = 28 * 28;
+        const blastR2 = 30 * 30;
         for (let p = 0; p < picks.length; p++) {
           const tx = picks[p].x;
           const ty = picks[p].y;
           if (this.tracers.length < 18) {
-            this.tracers.push({ x1: 318, y1: 418, x2: tx, y2: ty, t: 0.24, maxT: 0.24 });
+            this.tracers.push({ x1: 318, y1: PROP_Y - 16, x2: tx, y2: ty, t: 0.24, maxT: 0.24 });
           }
           if (this.rings.length < 36) {
-            this.rings.push({ x: tx, y: ty, r: 6, max: 28, col: '#fbbf24' });
+            this.rings.push({ x: tx, y: ty, r: 6, max: 30, col: '#fbbf24' });
           }
           for (let j = 0; j < this.red.length; j++) {
             const rr = this.red[j];
@@ -1692,7 +2022,7 @@ export class BattleScene extends Phaser.Scene {
             const dxb = rr.x - tx;
             const dyb = rr.y - ty;
             if (dxb * dxb + dyb * dyb <= blastR2) {
-              rr.hp -= 2;
+              rr.hp -= sp.turShellDmg;
               if (rr.hp <= 0) {
                 rr.dead = true;
                 blastKills++;
@@ -1707,7 +2037,7 @@ export class BattleScene extends Phaser.Scene {
         if (blastKills > 0) {
           this.kills += blastKills;
           this.goldAcc += blastKills * sp.goldPerKill;
-          this.addPop(318, 366, `💥 화포 포격 ${blastKills}처치`, '#fde047');
+          this.addPop(318, NECK_Y - 2, `💥 화포 포격 ${blastKills}처치`, '#fde047');
         }
       }
     }
@@ -1734,7 +2064,7 @@ export class BattleScene extends Phaser.Scene {
       const r0 = this.red[i];
       if (r0.dead) continue;
       if (r0.y > maxRY) maxRY = r0.y;
-      if (r0.y > 356) {
+      if (r0.y > NECK_Y - 12) {
         lkCnt++;
         lkX += r0.x;
         lkY += r0.y;
@@ -1777,13 +2107,13 @@ export class BattleScene extends Phaser.Scene {
       const b = this.blue[i];
       if (b.dead) continue;
       b.prevY = b.y;
-      if (b.originLane === 'LEFT' && this.lRope > 0 && b.y <= 492 && b.prevY >= 480) {
+      if (b.originLane === 'LEFT' && this.lRope > 0 && b.y <= ROPE_Y + 6 && b.prevY >= ROPE_Y - 6) {
         this.lRope = Math.max(0, this.lRope - rDmg);
         this.underlayDirty = true;
         b.dead = true;
-        this.rings.push({ x: b.x, y: 486, r: 3, max: 14, col: '#fde047' });
+        this.rings.push({ x: b.x, y: ROPE_Y, r: 3, max: 14, col: '#fde047' });
         if (this.lRope <= 0) {
-          this.addPop(104, 468, '좌측 개방!', '#60a5fa');
+          this.addPop(104, ROPE_Y - 18, '좌측 개방!', '#60a5fa');
           if (!demo) {
             sfx.ropeBreak();
             this.addShake(3.5);
@@ -1791,13 +2121,18 @@ export class BattleScene extends Phaser.Scene {
         }
         continue;
       }
-      if (b.originLane === 'CENTER' && this.cRope > 0 && b.y <= 492 && b.prevY >= 480) {
+      if (
+        (b.originLane === 'CENTER' || b.originLane === 'C') &&
+        this.cRope > 0 &&
+        b.y <= ROPE_Y + 6 &&
+        b.prevY >= ROPE_Y - 6
+      ) {
         this.cRope = Math.max(0, this.cRope - rDmg);
         this.underlayDirty = true;
         b.dead = true;
-        this.rings.push({ x: b.x, y: 486, r: 3, max: 15, col: '#fde047' });
+        this.rings.push({ x: b.x, y: ROPE_Y, r: 3, max: 15, col: '#fde047' });
         if (this.cRope <= 0) {
-          this.addPop(210, 468, '⚡ 중앙 돌파!', '#c084fc');
+          this.addPop(ti === 3 ? 248.5 : 210, ROPE_Y - 18, ti === 3 ? '⚡ C루트 돌파!' : '⚡ 중앙 돌파!', '#c084fc');
           if (!demo) {
             sfx.ropeBreak();
             this.addShake(4.2);
@@ -1805,14 +2140,18 @@ export class BattleScene extends Phaser.Scene {
         }
         continue;
       }
-      if (ti === 1 && ((b.originLane === 'RIGHT' && b.y <= 456) || (b.y <= 456 && b.y >= 390 && b.x >= DIV_R))) {
+      if (
+        ti === 1 &&
+        ((b.originLane === 'RIGHT' && b.y <= PROP_Y + 22) ||
+          (b.y <= PROP_Y + 22 && b.y >= SEAL_TOP + 2 && b.x >= DIV_R))
+      ) {
         b.dead = true;
-        this.rings.push({ x: 318, y: 434, r: 4, max: 16, col: '#fde047' });
+        this.rings.push({ x: 318, y: PROP_Y, r: 4, max: 16, col: '#fde047' });
         if (this.turHP > 0) {
           this.turHP = Math.max(0, this.turHP - rDmg);
           this.underlayDirty = true;
           if (this.turHP <= 0) {
-            this.addPop(318, 404, '⚡ 황금 화포 점령!', '#fde047');
+            this.addPop(318, PROP_Y - 30, '⚡ 황금 화포 점령!', '#fde047');
             if (!demo) {
               sfx.ropeBreak();
               this.addShake(4.8);
@@ -1825,18 +2164,45 @@ export class BattleScene extends Phaser.Scene {
         }
         continue;
       }
-      if (ti === 2 && ((b.originLane === 'RIGHT' && b.y <= 452) || (b.y <= 452 && b.y >= 390 && b.x >= DIV_R))) {
+      if (
+        ti === 2 &&
+        ((b.originLane === 'RIGHT' && b.y <= PROP_Y + 18) ||
+          (b.y <= PROP_Y + 18 && b.y >= SEAL_TOP + 2 && b.x >= DIV_R))
+      ) {
         this.consumeShrineSoldier(b, sp);
         continue;
       }
+      if (
+        ti === 3 &&
+        ((b.originLane === 'A' && b.y <= PROP_Y + 20) ||
+          (b.y <= PROP_Y + 20 && b.y >= SEAL_TOP + 2 && b.x <= DIV4_1))
+      ) {
+        this.hitBombPropA(b, rDmg, sp);
+        continue;
+      }
+      if (
+        ti === 3 &&
+        ((b.originLane === 'D' && b.y <= PROP_Y + 20) ||
+          (b.y <= PROP_Y + 20 && b.y >= SEAL_TOP + 2 && b.x >= DIV4_3))
+      ) {
+        this.hitBombPropD(b, rDmg, sp);
+        continue;
+      }
 
-      const bSpd = b.y > 520 ? 162.8 : 58.0;
+      const bSpd = b.y > DIV_BOT + 10 ? 162.8 : 58.0;
       let vx = 0;
       let vy = -bSpd;
       if (b.y > DIV_TOP) {
-        if (b.originLane === 'LEFT') b.x = Math.max(58, Math.min(DIV_L - 5, b.x));
-        else if (b.originLane === 'CENTER') b.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, b.x));
-        else b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
+        if (ti === 3) {
+          if (b.originLane === 'A') b.x = Math.max(58, Math.min(DIV4_1 - 5, b.x));
+          else if (b.originLane === 'B') b.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, b.x));
+          else if (b.originLane === 'C') b.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, b.x));
+          else b.x = Math.max(DIV4_3 + 5, Math.min(362, b.x));
+        } else {
+          if (b.originLane === 'LEFT') b.x = Math.max(58, Math.min(DIV_L - 5, b.x));
+          else if (b.originLane === 'CENTER') b.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, b.x));
+          else b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
+        }
       } else if (b.y > NECK_Y) {
         vx = (pMid + b.spread * pHalf - b.x) * 4.2;
         if (lkCnt > 0 && Math.abs(lkY - b.y) < 48) {
@@ -1890,14 +2256,14 @@ export class BattleScene extends Phaser.Scene {
 
       if (ti === 1 && b.originLane === 'RIGHT') {
         b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
-        if (b.y <= 456) {
+        if (b.y <= PROP_Y + 22) {
           b.dead = true;
-          this.rings.push({ x: 318, y: 434, r: 4, max: 16, col: '#fde047' });
+          this.rings.push({ x: 318, y: PROP_Y, r: 4, max: 16, col: '#fde047' });
           if (this.turHP > 0) {
             this.turHP = Math.max(0, this.turHP - rDmg);
             this.underlayDirty = true;
             if (this.turHP <= 0) {
-              this.addPop(318, 404, '⚡ 황금 화포 점령!', '#fde047');
+              this.addPop(318, PROP_Y - 30, '⚡ 황금 화포 점령!', '#fde047');
               if (!demo) {
                 sfx.ropeBreak();
                 this.addShake(4.8);
@@ -1912,29 +2278,46 @@ export class BattleScene extends Phaser.Scene {
       }
       if (ti === 2 && b.originLane === 'RIGHT') {
         b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
-        if (b.y <= 452) {
+        if (b.y <= PROP_Y + 18) {
           this.consumeShrineSoldier(b, sp);
         }
         continue;
       }
+      if (ti === 3 && b.originLane === 'A') {
+        b.x = Math.max(58, Math.min(DIV4_1 - 5, b.x));
+        if (b.y <= PROP_Y + 20) this.hitBombPropA(b, rDmg, sp);
+        continue;
+      }
+      if (ti === 3 && b.originLane === 'D') {
+        b.x = Math.max(DIV4_3 + 5, Math.min(362, b.x));
+        if (b.y <= PROP_Y + 20) this.hitBombPropD(b, rDmg, sp);
+        continue;
+      }
 
       if (ti === 2 && b.originLane === 'LEFT') {
-        const stp = [482, 448, 414];
         for (let si = 0; si < 3; si++) {
-          if (!(b.st & (1 << si)) && b.prevY >= stp[si] && b.y < stp[si]) {
+          if (!(b.st & (1 << si)) && b.prevY >= STAIR_Y[si] && b.y < STAIR_Y[si]) {
             b.st |= 1 << si;
             this.multBlue(b, 2, '+1', '#60a5fa', 7);
           }
         }
       } else if (!b.tier1Used) {
-        if (b.originLane === 'LEFT' && this.lRope <= 0 && b.prevY >= 442 && b.y < 442) {
+        if (ti === 3) {
+          if (b.originLane === 'B' && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
+            b.tier1Used = true;
+            this.multBlue(b, 3, 'x3', '#38bdf8');
+          } else if (b.originLane === 'C' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
+            b.tier1Used = true;
+            this.multBlue(b, 6, 'x6', '#c084fc');
+          }
+        } else if (b.originLane === 'LEFT' && this.lRope <= 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
           const lm = ti === 1 ? 2 : 4;
           this.multBlue(b, lm, 'x' + lm, ti === 1 ? '#38bdf8' : '#60a5fa');
-        } else if (b.originLane === 'CENTER' && this.cRope <= 0 && b.prevY >= 422 && b.y < 422) {
+        } else if (b.originLane === 'CENTER' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
           b.tier1Used = true;
           this.multBlue(b, 6, 'x6', '#c084fc');
-        } else if (b.originLane === 'RIGHT' && ti === 0 && b.prevY >= 442 && b.y < 442) {
+        } else if (b.originLane === 'RIGHT' && ti === 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
           this.multBlue(b, 2, 'x2', '#38bdf8');
         }
@@ -1946,14 +2329,28 @@ export class BattleScene extends Phaser.Scene {
       }
       const wbb = wallBounds(ti, b.y);
       b.x = Math.max(wbb[0] + 5, Math.min(wbb[1] - 5, b.x));
-      if ((ti === 1 || ti === 2) && b.originLane === 'CENTER' && b.y >= 392) {
+      if ((ti === 1 || ti === 2) && b.originLane === 'CENTER' && b.y >= SEAL_TOP + 4) {
         b.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, b.x));
+      } else if (ti === 3 && b.y >= SEAL_TOP + 4) {
+        if (b.originLane === 'B') b.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, b.x));
+        else if (b.originLane === 'C') b.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, b.x));
       }
       b.y = Math.max(122, b.y);
     }
 
     const slow = !demo && this.timeSec < 3.0 ? 0.8 : 1.0;
-    const hidLane = this.canX < DIV_L ? 0 : this.canX > DIV_R ? (ti === 0 ? 2 : 1) : 1;
+    const hidLane =
+      ti === 3
+        ? this.canX < DIV4_2
+          ? 0
+          : 1
+        : this.canX < DIV_L
+          ? 0
+          : this.canX > DIV_R
+            ? ti === 0
+              ? 2
+              : 1
+            : 1;
 
     let blueUpperCnt = 0;
     let blueUpperX = 0;
@@ -1970,6 +2367,9 @@ export class BattleScene extends Phaser.Scene {
         blueUpperY += bu.y;
         if (bu.x < blueUpperMinX) blueUpperMinX = bu.x;
         if (bu.x > blueUpperMaxX) blueUpperMaxX = bu.x;
+      } else if (ti === 3) {
+        if (bu.x >= DIV4_1 && bu.x < DIV4_2) blueLaneCnt[0]++;
+        else if (bu.x >= DIV4_2 && bu.x <= DIV4_3) blueLaneCnt[1]++;
       } else {
         const li = bu.x < DIV_L ? 0 : bu.x > DIV_R ? 2 : 1;
         blueLaneCnt[li]++;
@@ -1980,13 +2380,18 @@ export class BattleScene extends Phaser.Scene {
       blueUpperY /= blueUpperCnt;
     }
 
-    const cs = ti === 0 ? [104, 210, 316] : [104, 210, 210];
-    const sps = [34, 44, 36];
+    const cs = ti === 3 ? [171.5, 248.5, 248.5] : ti === 0 ? [104, 210, 316] : [104, 210, 210];
+    const sps = ti === 3 ? [26, 26, 26] : [34, 44, 36];
     const openLanes: number[] = [];
-    if (this.lRope <= 0) openLanes.push(0);
-    if (this.cRope <= 0) openLanes.push(1);
-    if (ti === 0) openLanes.push(2);
-    if (openLanes.length === 0) openLanes.push(ti === 0 ? 2 : 0);
+    if (ti === 3) {
+      openLanes.push(0); // Route B (open x3)
+      if (this.cRope <= 0) openLanes.push(1); // Route C (x6 behind rope)
+    } else {
+      if (this.lRope <= 0) openLanes.push(0);
+      if (this.cRope <= 0) openLanes.push(1);
+      if (ti === 0) openLanes.push(2);
+      if (openLanes.length === 0) openLanes.push(ti === 0 ? 2 : 0);
+    }
 
     let weakLane = openLanes[0];
     let bestLaneScore = 1e9;
@@ -2020,7 +2425,7 @@ export class BattleScene extends Phaser.Scene {
             const cb = this.blue[bj];
             if (cb.dead) continue;
             // Don't chase blue units across an intact blocking rope
-            if (r.y < 480 && cb.y > 480 && this.isLaneBlockedForRed(ti, cb.x)) continue;
+            if (r.y < ROPE_Y - 6 && cb.y > ROPE_Y - 6 && this.isLaneBlockedForRed(ti, cb.x)) continue;
             const qx = cb.x - r.x;
             const qy = cb.y - r.y;
             const qd2 = qx * qx + qy * qy;
@@ -2051,7 +2456,7 @@ export class BattleScene extends Phaser.Scene {
       let wantVy = 25.5 * slow;
       let spd = 25.5 * upperRush * slow;
 
-      const inBlockedPocket = r.y > DIV_TOP - 6 && r.y <= 478 && this.isLaneBlockedForRed(ti, r.x);
+      const inBlockedPocket = r.y > DIV_TOP - 6 && r.y <= ROPE_Y - 8 && this.isLaneBlockedForRed(ti, r.x);
 
       if (inBlockedPocket) {
         // Blocked by an intact rope/turret: back out above DIV_TOP and detour to an open lane
@@ -2061,7 +2466,7 @@ export class BattleScene extends Phaser.Scene {
         const ad = Math.hypot(aimX - r.x, aimY - r.y) || 1;
         wantVx = ((aimX - r.x) / ad) * spd;
         wantVy = ((aimY - r.y) / ad) * spd;
-      } else if (nH !== -1 && (nB === -1 || nHD2 < nBD2) && (r.y < BREACH_Y - 75 || nHD2 < 48 * 48)) {
+      } else if (nH !== -1 && (nB === -1 || nHD2 < nBD2) && (r.y < BREACH_Y - 52 || nHD2 < 48 * 48)) {
         const th = this.heroes[nH];
         const dx = th.x - r.x;
         const dy = th.y - r.y;
@@ -2069,7 +2474,7 @@ export class BattleScene extends Phaser.Scene {
         spd = (dist < 42 ? 33.5 : 31.0) * upperRush * slow;
         wantVx = (dx / dist) * spd;
         wantVy = (dy / dist) * spd;
-      } else if (nB !== -1 && (r.y < BREACH_Y - 75 || nBD2 < 44 * 44)) {
+      } else if (nB !== -1 && (r.y < BREACH_Y - 52 || nBD2 < 44 * 44)) {
         const tb = this.blue[nB];
         const dx = tb.x - r.x;
         const dy = tb.y - r.y;
@@ -2133,7 +2538,7 @@ export class BattleScene extends Phaser.Scene {
       } else {
         // Open advance: catch-up pack above neck, multi-lane split below neck
         let desX: number;
-        if (r.y < 340) {
+        if (r.y < NECK_Y - 28) {
           const wbr = wallBounds(ti, Math.min(NECK_Y, r.y + 22));
           desX = (wbr[0] + wbr[1]) * 0.5 + r.slot * (wbr[1] - wbr[0]) * 0.44;
           const catchUp = maxRY > 0 && r.y < maxRY - 30 ? 1.2 : 1.0;
@@ -2181,9 +2586,9 @@ export class BattleScene extends Phaser.Scene {
       if (hr.dead) continue;
       if (!hr.awk && hr.y <= NECK_Y) {
         hr.awk = true;
-        hr.hp = 105;
-        hr.max = 105;
-        this.addPop(hr.x, hr.y - 18, '⚡ 대교 각성 HP 105!', '#fde047');
+        hr.hp = sp.heroAwkHp;
+        hr.max = sp.heroAwkHp;
+        this.addPop(hr.x, hr.y - 18, `⚡ 대교 각성 HP ${sp.heroAwkHp}!`, '#fde047');
       }
 
       // Physical collision detection: hero stops when blocked by enemies (no strange passive push)
@@ -2207,8 +2612,9 @@ export class BattleScene extends Phaser.Scene {
 
       // Follow regular soldiers' open route; hero cannot bypass intact ropes
       const openHeroLaneX = this.cRope <= 0 ? 210 : this.lRope <= 0 ? 104 : 316;
-      const hitCenterRope = this.cRope > 0 && hr.x >= DIV_L - 8 && hr.x <= DIV_R + 8 && hr.y <= 502 && hr.y >= 468;
-      const hitLeftRope = this.lRope > 0 && hr.x < DIV_L + 8 && hr.y <= 502 && hr.y >= 468;
+      const hitCenterRope =
+        this.cRope > 0 && hr.x >= DIV_L - 8 && hr.x <= DIV_R + 8 && hr.y <= ROPE_Y + 16 && hr.y >= ROPE_Y - 18;
+      const hitLeftRope = this.lRope > 0 && hr.x < DIV_L + 8 && hr.y <= ROPE_Y + 16 && hr.y >= ROPE_Y - 18;
 
       let targetX: number;
       if (hr.y > DIV_BOT) {
@@ -2244,16 +2650,16 @@ export class BattleScene extends Phaser.Scene {
       }
 
       // Hard clamp against intact ropes and lane dividers
-      if (this.cRope > 0 && hr.x >= DIV_L - 6 && hr.x <= DIV_R + 6 && hr.y < 498 && hr.y >= 460) {
-        hr.y = 498;
+      if (this.cRope > 0 && hr.x >= DIV_L - 6 && hr.x <= DIV_R + 6 && hr.y < ROPE_Y + 12 && hr.y >= ROPE_Y - 26) {
+        hr.y = ROPE_Y + 12;
       }
-      if (this.lRope > 0 && hr.x < DIV_L + 6 && hr.y < 498 && hr.y >= 460) {
-        hr.y = 498;
+      if (this.lRope > 0 && hr.x < DIV_L + 6 && hr.y < ROPE_Y + 12 && hr.y >= ROPE_Y - 26) {
+        hr.y = ROPE_Y + 12;
       }
 
       const wbH = wallBounds(ti, hr.y);
       let minHX = wbH[0] + HERO_BODY_RAD + 1;
-      let maxHX = ti === 2 && hr.y >= 392 ? DIV_R - HERO_BODY_RAD + 2 : wbH[1] - HERO_BODY_RAD - 1;
+      let maxHX = ti === 2 && hr.y >= SEAL_TOP + 4 ? DIV_R - HERO_BODY_RAD + 2 : wbH[1] - HERO_BODY_RAD - 1;
       if (hr.y >= DIV_TOP && hr.y <= DIV_BOT) {
         if (hr.x < DIV_L) {
           minHX = Math.max(minHX, 58 + HERO_BODY_RAD * 0.7);
@@ -2279,14 +2685,14 @@ export class BattleScene extends Phaser.Scene {
       if ((hr.cd -= dt) <= 0) {
         let hits = 0;
         let kl = 0;
-        const mk = hr.awk ? 24 : 16;
+        const mk = hr.awk ? Math.round(sp.heroCleave * 1.5) : sp.heroCleave;
         for (let j = 0; j < this.red.length && hits < mk; j++) {
           const r2 = this.red[j];
           const dxH = r2.x - hr.x;
           const dyH = r2.y - hr.y;
           const d2H = dxH * dxH + dyH * dyH;
           if (!r2.dead && dyH < 24 && d2H < HERO_CLEAVE_DIST * HERO_CLEAVE_DIST) {
-            r2.hp -= 2;
+            r2.hp -= sp.heroDmg;
             hits++;
             if (r2.hp <= 0) {
               r2.dead = true;
@@ -2418,9 +2824,14 @@ export class BattleScene extends Phaser.Scene {
       const u = this.blue[i];
       const w1 = wallBounds(ti, u.y);
       u.x = Math.max(w1[0] + 5, Math.min(w1[1] - 5, u.x));
-      if ((ti === 1 || ti === 2) && u.y >= 392) {
+      if ((ti === 1 || ti === 2) && u.y >= SEAL_TOP + 4) {
         if (u.originLane === 'CENTER') u.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, u.x));
         else if (u.originLane === 'RIGHT') u.x = Math.max(DIV_R + 5, Math.min(362, u.x));
+      } else if (ti === 3 && u.y >= SEAL_TOP + 4) {
+        if (u.originLane === 'A') u.x = Math.max(58, Math.min(DIV4_1 - 5, u.x));
+        else if (u.originLane === 'B') u.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, u.x));
+        else if (u.originLane === 'C') u.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, u.x));
+        else if (u.originLane === 'D') u.x = Math.max(DIV4_3 + 5, Math.min(362, u.x));
       }
       u.y = Math.max(122, u.y);
     }
@@ -3290,7 +3701,7 @@ export class BattleScene extends Phaser.Scene {
       if (ti === 1) {
         const cap = this.turHP <= 0;
         const rt = 1 - this.turHP / Math.max(1, this.turMax);
-        const pt = projectPoint(318, 434);
+        const pt = projectPoint(318, PROP_Y);
         const s = pt.s;
 
         uCtx.save();
@@ -3331,7 +3742,7 @@ export class BattleScene extends Phaser.Scene {
         uCtx.fillText(tt, 0, 26);
         uCtx.restore();
       } else if (ti === 2) {
-        const ps = projectPoint(316, 434);
+        const ps = projectPoint(316, PROP_Y);
         const s = ps.s;
 
         uCtx.save();
@@ -3378,9 +3789,110 @@ export class BattleScene extends Phaser.Scene {
         uCtx.textAlign = 'center';
         uCtx.fillText('⚡ ' + this.shrine, 0, 20);
         uCtx.restore();
+      } else if (ti === 3) {
+        // Bay A: 2.5D Single Heavy Bomb Mortar (infinite refill)
+        const pA = projectPoint(94.5, PROP_Y);
+        const sA = pA.s;
+        const pctA = 1 - this.bombAHP / Math.max(1, this.bombAMax);
+        uCtx.save();
+        uCtx.translate(pA.x, pA.y);
+        uCtx.scale(sA, sA);
+        uCtx.fillStyle = 'rgba(0,0,0,0.4)';
+        rRect(uCtx, -28, -10, 58, 36, 7);
+        uCtx.fill();
+        uCtx.fillStyle = '#291512';
+        rRect(uCtx, -28, -14, 56, 36, 8);
+        uCtx.fill();
+        const aGrad = uCtx.createLinearGradient(0, -24, 0, 10);
+        aGrad.addColorStop(0, '#fb923c');
+        aGrad.addColorStop(1, '#9a3412');
+        uCtx.fillStyle = aGrad;
+        rRect(uCtx, -24, -22, 48, 32, 7);
+        uCtx.fill();
+        uCtx.strokeStyle = '#fde047';
+        uCtx.lineWidth = 1.6;
+        uCtx.stroke();
+        // Big dark iron bomb orb + lit fuse
+        uCtx.fillStyle = '#0f172a';
+        uCtx.beginPath();
+        uCtx.arc(0, -8, 10, 0, Math.PI * 2);
+        uCtx.fill();
+        uCtx.fillStyle = '#fb923c';
+        uCtx.beginPath();
+        uCtx.arc(-3, -11, 3, 0, Math.PI * 2);
+        uCtx.fill();
+        uCtx.fillStyle = '#fde047';
+        uCtx.beginPath();
+        uCtx.arc(4, -20, 3.2, 0, Math.PI * 2);
+        uCtx.fill();
+        // Refill charge bar + HP label
+        uCtx.fillStyle = '#0f172a';
+        rRect(uCtx, -22, 6, 44, 18, 5);
+        uCtx.fill();
+        if (pctA > 0.01) {
+          uCtx.fillStyle = 'rgba(251,146,60,0.45)';
+          rRect(uCtx, -21, 7, 42 * Math.min(1, pctA), 16, 4);
+          uCtx.fill();
+        }
+        uCtx.fillStyle = '#fde047';
+        uCtx.font = '900 11.5px ' + FONT;
+        uCtx.textAlign = 'center';
+        uCtx.fillText('💣 ' + Math.ceil(this.bombAHP), 0, 19);
+        uCtx.restore();
+
+        // Bay D: 2.5D Triple Staggered Bomb Battery (infinite refill)
+        const pD = projectPoint(325.5, PROP_Y);
+        const sD = pD.s;
+        const pctD = 1 - this.bombDHP / Math.max(1, this.bombDMax);
+        uCtx.save();
+        uCtx.translate(pD.x, pD.y);
+        uCtx.scale(sD, sD);
+        uCtx.fillStyle = 'rgba(0,0,0,0.4)';
+        rRect(uCtx, -28, -10, 58, 36, 7);
+        uCtx.fill();
+        uCtx.fillStyle = '#3b0712';
+        rRect(uCtx, -28, -14, 56, 36, 8);
+        uCtx.fill();
+        const dGrad = uCtx.createLinearGradient(0, -24, 0, 10);
+        dGrad.addColorStop(0, '#fb7185');
+        dGrad.addColorStop(1, '#9f1239');
+        uCtx.fillStyle = dGrad;
+        rRect(uCtx, -24, -22, 48, 32, 7);
+        uCtx.fill();
+        uCtx.strokeStyle = '#fde047';
+        uCtx.lineWidth = 1.6;
+        uCtx.stroke();
+        // 3 mini bomb warheads
+        for (const ox of [-11, 0, 11]) {
+          uCtx.fillStyle = '#0f172a';
+          uCtx.beginPath();
+          uCtx.arc(ox, -8, 6.2, 0, Math.PI * 2);
+          uCtx.fill();
+          uCtx.fillStyle = '#fde047';
+          uCtx.beginPath();
+          uCtx.arc(ox + 1.5, -15.5, 2.2, 0, Math.PI * 2);
+          uCtx.fill();
+        }
+        uCtx.fillStyle = '#0f172a';
+        rRect(uCtx, -23, 6, 46, 18, 5);
+        uCtx.fill();
+        if (pctD > 0.01) {
+          uCtx.fillStyle = 'rgba(244,63,94,0.5)';
+          rRect(uCtx, -22, 7, 44 * Math.min(1, pctD), 16, 4);
+          uCtx.fill();
+        }
+        uCtx.fillStyle = '#fef08a';
+        uCtx.font = '900 11px ' + FONT;
+        uCtx.textAlign = 'center';
+        uCtx.fillText('🔥x3 ' + Math.ceil(this.bombDHP), 0, 19);
+        uCtx.restore();
       }
-      if (ti !== 2) this.drawRope(uCtx, 56, DIV_L - 3, 486, this.lRope);
-      this.drawRope(uCtx, DIV_L + 3, DIV_R - 3, 486, this.cRope);
+      if (ti === 3) {
+        this.drawRope(uCtx, DIV4_2 + 3, DIV4_3 - 3, ROPE_Y, this.cRope);
+      } else {
+        if (ti !== 2) this.drawRope(uCtx, 56, DIV_L - 3, ROPE_Y, this.lRope);
+        this.drawRope(uCtx, DIV_L + 3, DIV_R - 3, ROPE_Y, this.cRope);
+      }
       this.underlayTex.refresh();
     }
 
@@ -3432,25 +3944,28 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // 3. 3D 게이트, 보스(공성 거인·심연의 패왕), 성기사 영웅, 원근 이펙트, 2.5D 대포 레이어
+    // 3. 3D 게이트, 보스(공성 거인·심연의 패왕), 성기사 영웅, 낙하 폭탄, 원근 이펙트, 2.5D 대포 레이어
     const ctx = this.overlayTex.getContext();
     ctx.clearRect(0, 0, W, H);
 
     // Overhead 3D portal gates (drawn back-to-front by Y)
     const nbG = wallBounds(ti, NECK_Y);
     this.drawGate(ctx, nbG[0], nbG[1], NECK_Y, 'x' + sp.neck, '#a855f7', '#6b21a8');
-    if (ti === 2) {
-      this.drawGate(ctx, 58, DIV_L - 4, 414, '+1', '#3b82f6', '#1d4ed8');
-      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, 422, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, 58, DIV_L - 4, 448, '+1', '#3b82f6', '#1d4ed8');
-      this.drawGate(ctx, 58, DIV_L - 4, 482, '+1', '#3b82f6', '#1d4ed8');
+    if (ti === 3) {
+      this.drawGate(ctx, DIV4_2 + 4, DIV4_3 - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+      this.drawGate(ctx, DIV4_1 + 4, DIV4_2 - 4, GATE_SIDE_Y, 'x3', '#38bdf8', '#0284c7');
+    } else if (ti === 2) {
+      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[2], '+1', '#3b82f6', '#1d4ed8');
+      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[1], '+1', '#3b82f6', '#1d4ed8');
+      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[0], '+1', '#3b82f6', '#1d4ed8');
     } else if (ti === 1) {
-      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, 422, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, 58, DIV_L - 4, 442, 'x2', '#38bdf8', '#0284c7');
+      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+      this.drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
     } else {
-      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, 422, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, 58, DIV_L - 4, 442, 'x4', '#3b82f6', '#1d4ed8');
-      this.drawGate(ctx, DIV_R + 4, 366, 442, 'x2', '#38bdf8', '#0284c7');
+      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+      this.drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x4', '#3b82f6', '#1d4ed8');
+      this.drawGate(ctx, DIV_R + 4, 366, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
     }
 
     // Collect & depth-sort bosses and paladin heroes by Y (back-to-front painter's order)
@@ -3472,6 +3987,69 @@ export class BattleScene extends Phaser.Scene {
       } else if (a.kind === 'hero' && a.hero) {
         this.drawPaladinHero(ctx, a.hero);
       }
+    }
+
+    // Falling 2.5D Bombs (target danger reticle + shrinking shadow + descending glowing bomb)
+    for (let i = 0; i < this.bombs.length; i++) {
+      const bm = this.bombs[i];
+      const prog = Math.max(0, Math.min(1, bm.t / Math.max(0.01, bm.dur)));
+      const p = projectPoint(bm.tx, bm.ty);
+      const s = p.s;
+      const rad = bm.radius * s;
+
+      // Ground danger zone blast preview
+      ctx.save();
+      ctx.fillStyle = bm.triple ? 'rgba(244,63,94,0.18)' : 'rgba(251,146,60,0.18)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rad, rad * 0.52, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = bm.triple ? '#fb7185' : '#fb923c';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Shrinking ground shadow as bomb approaches
+      const shR = (16 - 9 * prog) * s;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, shR, shR * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Descending 2.5D heavy bomb body
+      const alt = (1 - prog * prog) * 165 * s;
+      const by = p.y - alt;
+      const bRad = (10.5 + 3 * (1 - prog)) * s;
+      // Fire trail behind bomb
+      const trailGrad = ctx.createLinearGradient(p.x, by - bRad * 3.2, p.x, by);
+      trailGrad.addColorStop(0, 'rgba(254,240,138,0)');
+      trailGrad.addColorStop(1, bm.triple ? 'rgba(244,63,94,0.75)' : 'rgba(251,146,60,0.75)');
+      ctx.fillStyle = trailGrad;
+      ctx.beginPath();
+      ctx.moveTo(p.x - bRad * 0.7, by);
+      ctx.lineTo(p.x, by - bRad * 3.4);
+      ctx.lineTo(p.x + bRad * 0.7, by);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bomb casing
+      const orbGrad = ctx.createRadialGradient(p.x - bRad * 0.3, by - bRad * 0.3, bRad * 0.15, p.x, by, bRad);
+      orbGrad.addColorStop(0, '#64748b');
+      orbGrad.addColorStop(0.55, '#1e293b');
+      orbGrad.addColorStop(1, '#020617');
+      ctx.fillStyle = orbGrad;
+      ctx.beginPath();
+      ctx.arc(p.x, by, bRad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = bm.triple ? '#fb7185' : '#fb923c';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // Glowing spark fuse
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(p.x, by - bRad * 1.15, 3.6 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Perspective parabolic artillery tracers

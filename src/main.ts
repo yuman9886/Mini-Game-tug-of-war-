@@ -3,13 +3,13 @@ import * as Phaser from 'phaser';
 import {
   W,
   H,
-  THEMES,
   UPG_STEP,
   defaultSave,
   loadSave,
   writeSave,
   upgCost,
   getSpec,
+  getThemeCopy,
   starKey,
   totalStars,
 } from './game/stages';
@@ -131,7 +131,7 @@ function copyStrFallback(text: string): void {
 function syncUI(): void {
   const isEndless = S.mode === 'endless';
   const sp = getSpec(S.stage, S.hard, S.upg.gold, isEndless);
-  const th = THEMES[sp.ti];
+  const th = getThemeCopy(sp);
   setText('lobbyGold', S.gold.toLocaleString());
   setText('hudGold', S.gold.toLocaleString());
   setText('hudTheme', th.name);

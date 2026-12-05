@@ -1,13 +1,23 @@
 export const W = 420;
 export const H = 760;
 export const MAP_TOP = 118;
-export const NECK_Y = 368;
-export const DIV_TOP = 406;
-export const DIV_BOT = 505;
+export const NECK_Y = 452;
+export const SEAL_TOP = 472;
+export const SEAL_BOT = 492;
+export const DIV_TOP = 490;
+export const GATE_MID_Y = 506;
+export const PROP_Y = 518;
+export const GATE_SIDE_Y = 526;
+export const STAIR_Y: readonly [number, number, number] = [564, 530, 496];
+export const ROPE_Y = 570;
+export const DIV_BOT = 586;
 export const DIV_L = 152;
 export const DIV_R = 268;
-export const BREACH_Y = 618;
-export const CAN_Y = 662;
+export const DIV4_1 = 133;
+export const DIV4_2 = 210;
+export const DIV4_3 = 287;
+export const BREACH_Y = 628;
+export const CAN_Y = 668;
 export const FONT = "'Pretendard Variable',Pretendard,-apple-system,sans-serif";
 
 export type UpgradeKey = 'rate' | 'multi' | 'rope' | 'gold';
@@ -78,7 +88,19 @@ export interface StageSpec {
   cHP: number;
   lHP: number;
   turHP: number;
+  turReinforce: number;
+  turInterval: number;
+  turShells: number;
+  turShellDmg: number;
   shrineMax: number;
+  heroHp: number;
+  heroAwkHp: number;
+  heroCleave: number;
+  heroDmg: number;
+  bombAHp: number;
+  bombDHp: number;
+  bombDmg: number;
+  bombRadius: number;
   goldPerKill: number;
 }
 
@@ -97,6 +119,11 @@ export const THEMES: ThemeInfo[] = [
     name: '심연의 성벽 대교',
     badge: '대교 x3 · 3단 +1 계단 · 중앙 x6 · 성기사 성소 ⚡14',
     tip: '좌측 <b>+1 계단</b>과 중앙 <b>x6</b>로 버티며 우측 성소(<b>⚡14</b>)로 <b>성기사 영웅</b>을 출격시키세요!',
+  },
+  {
+    name: '화산 요새 폭격로',
+    badge: '4루트 · A 단발폭탄 · B x3 · C x6(밧줄) · D 3연발폭탄',
+    tip: '<b>A 단발폭탄</b>·<b>D 3연발 시차폭탄</b>을 무한 재장전해 적 밀집군을 초토화하고, <b>B x3</b>와 <b>C x6</b>로 전선을 밀어붙이세요!',
   },
 ];
 
@@ -206,28 +233,75 @@ export function upgCost(s: SaveData, k: UpgradeKey): number {
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
+export function getThemeCopy(sp: StageSpec): ThemeInfo {
+  if (sp.ti === 1) {
+    return {
+      name: THEMES[1].name,
+      badge: `병목 x3 · 좌측 직통 x2 · 중앙 x6(HP ${sp.cHP}) · 황금 화포(HP ${sp.turHP})`,
+      tip: `좌측 <b>x2</b>로 버티며 우측 <b>황금 화포(HP ${sp.turHP})</b>를 점령하면 <b>병력 +${sp.turReinforce} 지원</b>과 <b>${sp.turShells}발 광역 포격(피해 ${sp.turShellDmg})</b>으로 적군을 분쇄합니다!`,
+    };
+  }
+  if (sp.ti === 2) {
+    return {
+      name: THEMES[2].name,
+      badge: `대교 x3 · 3단 +1 계단 · 중앙 x6(HP ${sp.cHP}) · 성기사 성소 ⚡${sp.shrineMax}`,
+      tip: `좌측 <b>+1 계단</b>과 중앙 <b>x6(HP ${sp.cHP})</b>로 버티며 우측 성소(<b>⚡${sp.shrineMax}</b>)로 <b>성기사 영웅(HP ${sp.heroHp}→${sp.heroAwkHp})</b>을 출격시키세요!`,
+    };
+  }
+  if (sp.ti === 3) {
+    return {
+      name: THEMES[3].name,
+      badge: `병목 x3 · A 폭탄(${sp.bombAHp}) · B x3 · C x6(${sp.cHP}) · D 3연폭탄(${sp.bombDHp})`,
+      tip: `<b>A 단발폭탄(HP ${sp.bombAHp})</b>·<b>D 3연속 시차폭탄(HP ${sp.bombDHp})</b>은 무한 재장전되며 광역 <b>${sp.bombDmg}피해</b>로 적 밀집군을 초토화합니다!`,
+    };
+  }
+  return {
+    name: THEMES[0].name,
+    badge: `병목 x3 · 좌측 x4(HP ${sp.lHP}) · 중앙 x6(HP ${sp.cHP}) · 우측 x2`,
+    tip: `우측 <b>x2</b>로 선봉을 저지하며 중앙 밧줄(<b>HP ${sp.cHP}</b>)을 끊어 <b>x6 → x3</b> 화력으로 후반 <b>3HP</b> 적군을 돌파하세요!`,
+  };
+}
+
 export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = false): StageSpec {
   const safeSt = Number.isFinite(st) ? Math.max(1, Math.floor(st)) : 1;
   const safeGoldLv = Number.isFinite(goldUpgLv) ? Math.max(1, Math.floor(goldUpgLv)) : 1;
-  const ti = (safeSt - 1) % 3;
+  const ti = (safeSt - 1) % 4;
+  const cycle = endless ? 0 : Math.floor((safeSt - 1) / 4);
   const sc = endless ? 1.0 : Math.pow(1.38, safeSt - 1) * (hard ? 1.25 : 1);
-  const rs = endless ? 1.0 : Math.pow(1.2, Math.floor((safeSt - 1) / 3));
+  const propScale = endless ? 1.0 : Math.pow(1.22, safeSt - 1) * (hard ? 1.15 : 1);
+  const shrineScale = endless ? 1.0 : Math.pow(1.16, safeSt - 1) * (hard ? 1.12 : 1);
+  const bombScale = endless ? 1.0 : Math.pow(1.16, safeSt - 1) * (hard ? 1.12 : 1);
+  const heroPowerScale = endless ? 1.0 : Math.pow(1.15, safeSt - 1) * (hard ? 1.1 : 1);
   const isStage1Theme = ti === 0;
+  const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 ? 30 : 32;
+  const heroHp = Math.round(65 * heroPowerScale);
   return {
     ti,
     neck: 3,
     van: Math.round(28 * sc),
-    baseRate: Math.round((endless ? 9 : isStage1Theme ? 9 : ti === 1 ? 9.5 : 11.5) * sc),
-    peakRate: Math.round((endless ? 40 : isStage1Theme ? 28 : ti === 1 ? 27 : 33) * sc),
+    baseRate: Math.round((endless ? 9 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : 11.0) * sc),
+    peakRate: Math.round((endless ? 40 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : 34) * sc),
     duration: endless ? 99999 : isStage1Theme ? 24 : ti === 1 ? 32 : 34,
     hard: !endless && hard,
     endless,
     bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1)),
     overlordHp: Math.round((20 + safeSt * 6) * 1.35),
-    cHP: ti === 2 ? Math.round(20 * rs) : Math.round((ti === 1 ? 34 : 24) * rs),
-    lHP: ti === 0 ? Math.round(14 * rs) : 0,
-    turHP: Math.round(28 * rs),
-    shrineMax: 14,
+    cHP: Math.round(baseCenterHp * propScale),
+    lHP: ti === 0 ? Math.round(14 * propScale) : 0,
+    turHP: Math.round(26 * propScale),
+    turReinforce: 6 + cycle * 2 + (hard && !endless ? 1 : 0),
+    turInterval: Math.max(1.2, 1.7 - cycle * 0.14),
+    turShells: 2 + cycle,
+    turShellDmg: 2 + Math.floor(cycle / 2),
+    shrineMax: endless ? 14 : Math.round(12 * shrineScale),
+    heroHp,
+    heroAwkHp: Math.round(heroHp * 1.6),
+    heroCleave: 16 + cycle * 4,
+    heroDmg: 2 + (cycle >= 1 ? 1 : 0),
+    bombAHp: Math.round(10 * bombScale),
+    bombDHp: Math.round(22 * bombScale),
+    bombDmg: 3 + cycle,
+    bombRadius: Math.min(68, 50 + cycle * 5),
     goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + (safeGoldLv - 1) * UPG_STEP.gold),
   };
 }
@@ -266,47 +340,68 @@ export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.ran
 }
 
 export function wallBounds(ti: number, y: number): [number, number] {
-  if (ti === 2) {
-    if (y < 285) return [26, 394];
+  if (ti === 3) {
+    const funnelStart = NECK_Y - 94;
+    const expandEnd = NECK_Y + 26;
+    if (y < funnelStart) return [24, 396];
     if (y < NECK_Y) {
-      const k = (y - 285) / (NECK_Y - 285);
+      const k = (y - funnelStart) / (NECK_Y - funnelStart);
+      const s = k * k * (3 - 2 * k);
+      return [24 + (DIV4_1 - 24) * s, 396 - (396 - DIV4_3) * s];
+    }
+    if (y < expandEnd) {
+      return [DIV4_1, DIV4_3];
+    }
+    return [56, 364];
+  }
+  if (ti === 2) {
+    const funnelStart = NECK_Y - 84;
+    const expandEnd = NECK_Y + 28;
+    if (y < funnelStart) return [26, 394];
+    if (y < NECK_Y) {
+      const k = (y - funnelStart) / (NECK_Y - funnelStart);
       const s = k * k * (3 - 2 * k);
       return [26 + 76 * s, 394 - 126 * s];
     }
-    if (y < 396) {
-      const t = (y - NECK_Y) / (396 - NECK_Y);
+    if (y < expandEnd) {
+      const t = (y - NECK_Y) / (expandEnd - NECK_Y);
       return [102 - 46 * t, DIV_R];
     }
     return [56, 364];
   }
   if (ti === 1) {
-    if (y < 265) return [46, 374];
+    const funnelStart = NECK_Y - 103;
+    const expandEnd = NECK_Y + 28;
+    const flareStart = NECK_Y + 64;
+    if (y < funnelStart) return [46, 374];
     if (y < NECK_Y) {
-      const k = (y - 265) / (NECK_Y - 265);
+      const k = (y - funnelStart) / (NECK_Y - funnelStart);
       const s = k * k * (3 - 2 * k);
       return [46 + 86 * s, 374 - (374 - DIV_R) * s];
     }
-    if (y < 396) {
-      const t = (y - NECK_Y) / (396 - NECK_Y);
+    if (y < expandEnd) {
+      const t = (y - NECK_Y) / (expandEnd - NECK_Y);
       return [132 - 76 * t, DIV_R];
     }
-    const k3 = Math.max(0, (y - 432) / (H - 432));
+    const k3 = Math.max(0, (y - flareStart) / (H - flareStart));
     return [56 - 14 * k3, 374 + 8 * k3];
   }
   const topL = 18;
   const topR = 402;
-  if (y < 265) return [topL, topR];
+  const funnelStart = NECK_Y - 103;
+  const flareStart = NECK_Y + 64;
+  if (y < funnelStart) return [topL, topR];
   if (y < NECK_Y) {
-    const k = (y - 265) / (NECK_Y - 265);
+    const k = (y - funnelStart) / (NECK_Y - funnelStart);
     const s = k * k * (3 - 2 * k);
     return [topL + (142 - topL) * s, topR - (topR - 278) * s];
   }
-  if (y < 432) {
-    const k2 = (y - NECK_Y) / 64;
+  if (y < flareStart) {
+    const k2 = (y - NECK_Y) / (flareStart - NECK_Y);
     const s2 = k2 * k2 * (3 - 2 * k2);
     return [142 - 86 * s2, 278 + 96 * s2];
   }
-  const k3 = (y - 432) / (H - 432);
+  const k3 = (y - flareStart) / (H - flareStart);
   return [56 - 14 * k3, 374 + 8 * k3];
 }
 
