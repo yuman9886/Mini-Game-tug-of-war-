@@ -1,4101 +1,498 @@
-import * as Phaser from 'phaser';
-import {
-  W,
-  H,
-  MAP_TOP,
-  NECK_Y,
-  SEAL_TOP,
-  SEAL_BOT,
-  DIV_TOP,
-  GATE_MID_Y,
-  PROP_Y,
-  GATE_SIDE_Y,
-  STAIR_Y,
-  ROPE_Y,
-  DIV_BOT,
-  DIV_L,
-  DIV_R,
-  DIV4_1,
-  DIV4_2,
-  DIV4_3,
-  BREACH_Y,
-  CAN_Y,
-  FONT,
-  UPG_STEP,
-  projectPoint,
-  getSpec,
-  getEnemySpawnRate,
-  getEnemyHpForTime,
-  wallBounds,
-  rRect,
-} from './stages';
-import type { SaveData, StageSpec } from './stages';
-import { sfx } from './audio';
+export const W = 420;
+export const H = 760;
+export const MAP_TOP = 118;
+export const NECK_Y = 452;
+export const SEAL_TOP = 472;
+export const SEAL_BOT = 492;
+export const DIV_TOP = 490;
+export const GATE_MID_Y = 506;
+export const PROP_Y = 518;
+export const GATE_SIDE_Y = 526;
+export const STAIR_Y: readonly [number, number, number] = [564, 530, 496];
+export const ROPE_Y = 570;
+export const DIV_BOT = 586;
+export const DIV_L = 152;
+export const DIV_R = 268;
+export const DIV4_1 = 133;
+export const DIV4_2 = 210;
+export const DIV4_3 = 287;
+export const BREACH_Y = 628;
+export const CAN_Y = 668;
+export const FONT = "'Pretendard Variable',Pretendard,-apple-system,sans-serif";
 
-type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
-type BossType = 'siege' | 'overlord';
+export type UpgradeKey = 'rate' | 'multi' | 'rope' | 'gold';
+export type PlayMode = 'std' | 'hard' | 'endless';
+export type SkillKey = 'freeze' | 'overdrive' | 'meteor';
 
-interface BlueUnit {
-  x: number;
-  y: number;
-  prevY: number;
-  originLane: Lane;
-  tier1Used: boolean;
-  neckUsed: boolean;
-  st: number;
-  spread: number;
-  animPhase: number;
-  dead: boolean;
-}
-
-interface RedUnit {
-  x: number;
-  y: number;
-  prevY: number;
-  slot: number;
-  flank: number;
-  vx: number;
-  vy: number;
-  hp: number;
-  maxHp: number;
-  isBoss?: boolean;
-  bossType?: BossType;
-  animPhase: number;
-  dead: boolean;
-}
-
-interface HeroUnit {
-  x: number;
-  y: number;
-  hp: number;
-  max: number;
-  awk: boolean;
+export interface SkillDef {
+  id: SkillKey;
+  icon: string;
+  name: string;
+  short: string;
+  cost: number;
   cd: number;
-  sw: number;
-  dead: boolean;
-}
-
-interface RingFx {
-  x: number;
-  y: number;
-  r: number;
-  max: number;
-  col: string;
-}
-
-interface PopFx {
-  x: number;
-  y: number;
-  txt: string;
-  col: string;
-  t: number;
-}
-
-interface TracerFx {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  t: number;
-  maxT: number;
-}
-
-interface BombDropFx {
-  tx: number;
-  ty: number;
-  t: number;
   dur: number;
-  dmg: number;
-  radius: number;
-  triple: boolean;
+  theme: 'ice' | 'gold' | 'fire';
+  desc: string;
 }
 
-interface PendingBomb {
-  delay: number;
-  dmg: number;
-  radius: number;
-  triple: boolean;
-  seq: number;
+export const SKILLS: readonly SkillDef[] = [
+  {
+    id: 'freeze',
+    icon: '❄️',
+    name: '혹한의 동결',
+    short: '동결',
+    cost: 220,
+    cd: 14,
+    dur: 3.5,
+    theme: 'ice',
+    desc: '적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 쿨 14초',
+  },
+  {
+    id: 'overdrive',
+    icon: '⚡',
+    name: '광폭 연사',
+    short: '광폭',
+    cost: 480,
+    cd: 16,
+    dur: 5.0,
+    theme: 'gold',
+    desc: '5초간 대포 연사력 2배 + 포격당 병력 +2명 · 쿨 16초',
+  },
+  {
+    id: 'meteor',
+    icon: '☄️',
+    name: '왕실 운석 폭격',
+    short: '운석',
+    cost: 850,
+    cd: 20,
+    dur: 0,
+    theme: 'fire',
+    desc: '적 밀집군에 초대형 운석 4연발 (보스 2배 피해) · 쿨 20초',
+  },
+];
+
+export const SKILL_MAP: Record<SkillKey, SkillDef> = {
+  freeze: SKILLS[0],
+  overdrive: SKILLS[1],
+  meteor: SKILLS[2],
+};
+
+function isSkillKey(v: unknown): v is SkillKey {
+  return v === 'freeze' || v === 'overdrive' || v === 'meteor';
 }
 
-export interface HudSnapshot {
+export interface SaveData {
+  gold: number;
+  unlocked: number;
   stage: number;
-  endless: boolean;
-  timeSec: number;
+  hard: boolean;
+  mode: PlayMode;
+  muted: boolean;
+  tutDone: boolean;
+  stars: Record<string, number>;
+  bestEndless: number;
+  bestEndlessKills: number;
+  upg: Record<UpgradeKey, number>;
+  skills: SkillKey[];
+  equippedSkills: SkillKey[];
+}
+
+export interface ThemeInfo {
+  name: string;
+  badge: string;
+  tip: string;
+}
+
+export const PROJ_TOP_Y = 160;
+export const PROJ_BOT_Y = 835;
+export const PROJ_Z_NEAR = 1.0;
+export const PROJ_Z_FAR = 1.92;
+export const PROJ_SCALE_BOT = 1.15;
+
+export interface ProjectedPoint {
+  x: number;
+  y: number;
+  s: number;
+}
+
+export function projectPoint(wx: number, wy: number): ProjectedPoint {
+  const v = (wy - MAP_TOP) / (H - MAP_TOP);
+  const z = Math.max(0.4, PROJ_Z_FAR - (PROJ_Z_FAR - PROJ_Z_NEAR) * v);
+  const u = (PROJ_Z_NEAR * v) / z;
+  const s = PROJ_SCALE_BOT * (PROJ_Z_NEAR / z);
+  return {
+    x: W * 0.5 + (wx - W * 0.5) * s,
+    y: PROJ_TOP_Y + u * (PROJ_BOT_Y - PROJ_TOP_Y),
+    s,
+  };
+}
+
+export const UPG_STEP = {
+  rate: 0.09,
+  multi: 0.35,
+  rope: 0.25,
+  gold: 0.13,
+} as const;
+
+export interface StageSpec {
+  ti: number;
+  neck: number;
+  van: number;
+  baseRate: number;
+  peakRate: number;
   duration: number;
-  spawnRate: number;
-  blue: number;
-  red: number;
-}
-
-export interface BattleResult {
-  win: boolean;
+  hard: boolean;
   endless: boolean;
-  timeSec: number;
-  stars: number;
-  kills: number;
-  killGold: number;
-  unpaidGold: number;
+  bossHp: number;
+  overlordHp: number;
+  cHP: number;
+  lHP: number;
+  turHP: number;
+  turReinforce: number;
+  turInterval: number;
+  turShells: number;
+  turShellDmg: number;
+  shrineMax: number;
+  heroHp: number;
+  heroAwkHp: number;
+  heroCleave: number;
+  heroDmg: number;
+  bombAHp: number;
+  bombDHp: number;
+  bombDmg: number;
+  bombRadius: number;
+  goldPerKill: number;
 }
 
-export interface BattleCallbacks {
-  getSave: () => SaveData;
-  onGoldEarned: (delta: number) => void;
-  onHud: (hud: HudSnapshot) => void;
-  onFinish: (result: BattleResult) => void;
-  onBanner?: (text: string) => void;
-  onPlayerMove?: () => void;
+export const THEMES: ThemeInfo[] = [
+  {
+    name: '설원 협곡 요새',
+    badge: '병목 x3 · 좌측 x4 · 중앙 x6 · 우측 x2',
+    tip: '우측 <b>x2</b>로 선봉을 저지하며 중앙 밧줄을 끊어 <b>x6 → x3</b> 화력으로 후반 <b>3HP</b> 적군을 돌파하세요!',
+  },
+  {
+    name: '황금 다연장포 성채',
+    badge: '병목 x3 · 좌측 직통 x2 · 중앙 x6 · 우측 황금 화포(HP 28)',
+    tip: '좌측 <b>x2</b>로 버티며 우측 <b>황금 화포(HP 28)</b>를 점령하면 <b>병력 +6 지원</b>과 <b>광역 포격</b>으로 3HP 적군을 분쇄합니다!',
+  },
+  {
+    name: '심연의 성벽 대교',
+    badge: '대교 x3 · 3단 +1 계단 · 중앙 x6 · 성기사 성소 ⚡14',
+    tip: '좌측 <b>+1 계단</b>과 중앙 <b>x6</b>로 버티며 우측 성소(<b>⚡14</b>)로 <b>성기사 영웅</b>을 출격시키세요!',
+  },
+  {
+    name: '화산 요새 폭격로',
+    badge: '4루트 · A 단발폭탄 · B x3 · C x6(밧줄) · D 3연발폭탄',
+    tip: '<b>A 단발폭탄</b>·<b>D 3연발 시차폭탄</b>을 무한 재장전해 적 밀집군을 초토화하고, <b>B x3</b>와 <b>C x6</b>로 전선을 밀어붙이세요!',
+  },
+];
+
+const SAVE_KEY = 'top_lords_timber_v7';
+const mem: Record<string, string> = {};
+const UPG_BASE: Record<UpgradeKey, number> = { rate: 80, multi: 120, rope: 95, gold: 90 };
+
+export function defaultSave(): SaveData {
+  return {
+    gold: 0,
+    unlocked: 1,
+    stage: 1,
+    hard: false,
+    mode: 'std',
+    muted: false,
+    tutDone: false,
+    stars: {},
+    bestEndless: 0,
+    bestEndlessKills: 0,
+    upg: { rate: 1, multi: 1, rope: 1, gold: 1 },
+    skills: [],
+    equippedSkills: [],
+  };
 }
 
-const CELL = 12;
-const GW = 36;
-const GH = 65;
-const INIT_SPR_POOL = 300;
-const BLUE_SEP_DIST = 7.8;
-const RED_COLLISION_SCALE = 1.2;
-const RED_SEP_DIST = BLUE_SEP_DIST * RED_COLLISION_SCALE;
-const BLUE_HIT_RAD = 6.75;
-const RED_HIT_RAD = BLUE_HIT_RAD * RED_COLLISION_SCALE;
-const COMBAT_HIT_DIST = BLUE_HIT_RAD + RED_HIT_RAD;
-const RED_WALL_PAD = 5 * RED_COLLISION_SCALE;
-const HERO_CLEAVE_DIST = (48 + (RED_HIT_RAD - BLUE_HIT_RAD)) * 1.3 * 0.8;
-const HERO_BODY_RAD = 17;
-const HERO_COLLIDE_DIST = HERO_BODY_RAD + RED_HIT_RAD;
-const HERO_MIN_Y = 210;
-
-const BARREL_19: Array<[number, number]> = [[0, 0]];
-for (let a0 = 0; a0 < 6; a0++) {
-  BARREL_19.push([Math.cos(a0 * 1.047) * 8, Math.sin(a0 * 1.047) * 5.2]);
-}
-for (let a1 = 0; a1 < 12; a1++) {
-  BARREL_19.push([Math.cos(a1 * 0.5236) * 15, Math.sin(a1 * 0.5236) * 10.2]);
+export function starKey(stage: number, hard: boolean): string {
+  return hard ? `${stage}_h` : String(stage);
 }
 
-function swapPop<T>(arr: T[], i: number): void {
-  const last = arr.pop();
-  if (last !== undefined && i < arr.length) arr[i] = last;
+export function totalStars(s: SaveData): number {
+  let sum = 0;
+  for (const v of Object.values(s.stars)) {
+    if (Number.isFinite(v) && v > 0) sum += Math.min(3, Math.floor(v));
+  }
+  return sum;
 }
 
-export class BattleScene extends Phaser.Scene {
-  private cb: BattleCallbacks;
-  private ready = false;
-  private mode: 'DEMO' | 'PLAYING' | 'RESULT' = 'DEMO';
-  private activeStage = 1;
-  private paused = false;
-  private speedMult = 1;
-  private shakeAmt = 0;
-  private bossCount = 0;
-  private nextBossSec = 99999;
-  private overlordSec = 99999;
-  private overlordSpawned = false;
-  private deepestRedY = 122;
-
-  private spec: StageSpec;
-  private timeSec = 0;
-  private curSpawnRate = 0;
-  private redSpawnSeq = 0;
-  private canX = 210;
-  private wheelRot = 0;
-  private fireCD = 0;
-  private barrels: [number, number, number] = [0, 0, 0];
-
-  private blue: BlueUnit[] = [];
-  private red: RedUnit[] = [];
-  private heroes: HeroUnit[] = [];
-  private rings: RingFx[] = [];
-  private pops: PopFx[] = [];
-  private tracers: TracerFx[] = [];
-  private bombs: BombDropFx[] = [];
-  private pendingBombs: PendingBomb[] = [];
-
-  private spAcc = 0;
-
-  private lRope = 14;
-  private cRope = 30;
-  private turHP = 24;
-  private turMax = 24;
-  private turCD = 0;
-  private turShellCD = 0;
-  private shrine = 14;
-  private bombAHP = 10;
-  private bombAMax = 10;
-  private bombDHP = 22;
-  private bombDMax = 22;
-
-  private kills = 0;
-  private goldAcc = 0;
-  private goldPaid = 0;
-  private hudAcc = 0;
-
-  private keys: Record<string, boolean> = {};
-  private dragging = false;
-
-  private gridCap = 2048;
-  private hA = new Int32Array(GW * GH);
-  private nA = new Int32Array(2048);
-  private rH = new Int32Array(GW * GH);
-  private rN = new Int32Array(2048);
-  private bH = new Int32Array(GW * GH);
-  private bN = new Int32Array(2048);
-
-  private bgImg!: Phaser.GameObjects.Image;
-  private underlayTex!: Phaser.Textures.CanvasTexture;
-  private overlayTex!: Phaser.Textures.CanvasTexture;
-  private underlayDirty = true;
-
-  private bluePool: Phaser.GameObjects.Image[] = [];
-  private redPool: Phaser.GameObjects.Image[] = [];
-
-  private onKeyDown = (e: KeyboardEvent) => {
-    this.keys[e.code] = true;
-    sfx.unlock();
-  };
-  private onKeyUp = (e: KeyboardEvent) => {
-    this.keys[e.code] = false;
-  };
-  private onPointerDown = (e: PointerEvent) => {
-    if (this.mode !== 'PLAYING' || this.paused) return;
-    sfx.unlock();
-    this.dragging = true;
-    this.moveCannonClient(e.clientX);
-  };
-  private onPointerMove = (e: PointerEvent) => {
-    if (this.dragging && this.mode === 'PLAYING' && !this.paused) {
-      this.moveCannonClient(e.clientX);
+export function loadSave(): SaveData {
+  const s = defaultSave();
+  try {
+    let rawStr: string | null = null;
+    try {
+      rawStr = localStorage.getItem(SAVE_KEY);
+    } catch {
+      rawStr = mem[SAVE_KEY] ?? null;
     }
-  };
-  private onPointerUp = () => {
-    this.dragging = false;
-  };
-  private onBlur = () => {
-    this.keys = {};
-    this.dragging = false;
-  };
-
-  constructor(cb: BattleCallbacks) {
-    super('BattleScene');
-    this.cb = cb;
-    const s = cb.getSave();
-    this.activeStage = s.stage;
-    this.spec = getSpec(s.stage, s.hard, s.upg.gold, s.mode === 'endless');
-  }
-
-  create(): void {
-    this.createBlueSoldierTexture('unit-blue');
-    this.createRedSoldierTexture('unit-red', 1);
-    this.createRedSoldierTexture('unit-red-2', 2);
-    this.createRedSoldierTexture('unit-red-3', 3);
-    this.bakeBgTexture(0);
-    this.bakeBgTexture(1);
-    this.bakeBgTexture(2);
-    this.bakeBgTexture(3);
-
-    this.bgImg = this.add.image(W * 0.5, H * 0.5, `bg-${this.spec.ti}`).setDepth(0);
-
-    const uTex = this.textures.createCanvas('underlay', W, H);
-    const oTex = this.textures.createCanvas('overlay', W, H);
-    if (!uTex || !oTex) return;
-    this.underlayTex = uTex;
-    this.overlayTex = oTex;
-
-    this.add.image(W * 0.5, H * 0.5, 'underlay').setDepth(5);
-    this.add.image(W * 0.5, H * 0.5, 'overlay').setDepth(20);
-
-    for (let i = 0; i < INIT_SPR_POOL; i++) {
-      this.redPool.push(this.add.image(-50, -50, 'unit-red').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
-      this.bluePool.push(this.add.image(-50, -50, 'unit-blue').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
-    }
-
-    const canvas = this.game?.canvas;
-    if (canvas) canvas.addEventListener('pointerdown', this.onPointerDown);
-    window.addEventListener('pointermove', this.onPointerMove);
-    window.addEventListener('pointerup', this.onPointerUp);
-    window.addEventListener('pointercancel', this.onPointerUp);
-    window.addEventListener('keydown', this.onKeyDown);
-    window.addEventListener('keyup', this.onKeyUp);
-    window.addEventListener('blur', this.onBlur);
-
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      if (canvas) canvas.removeEventListener('pointerdown', this.onPointerDown);
-      window.removeEventListener('pointermove', this.onPointerMove);
-      window.removeEventListener('pointerup', this.onPointerUp);
-      window.removeEventListener('pointercancel', this.onPointerUp);
-      window.removeEventListener('keydown', this.onKeyDown);
-      window.removeEventListener('keyup', this.onKeyUp);
-      window.removeEventListener('blur', this.onBlur);
-    });
-
-    this.ready = true;
-    if (this.mode === 'PLAYING') {
-      this.setupBattle(this.activeStage, false);
-    } else {
-      this.startDemo(this.activeStage);
-    }
-  }
-
-  public startDemo(stage: number): void {
-    this.activeStage = stage;
-    this.mode = 'DEMO';
-    this.paused = false;
-    this.dragging = false;
-    this.keys = {};
-    this.setupBattle(stage, true);
-  }
-
-  public startBattle(stage: number): void {
-    this.activeStage = stage;
-    this.mode = 'PLAYING';
-    this.paused = false;
-    this.dragging = false;
-    this.keys = {};
-    this.setupBattle(stage, false);
-  }
-
-  public setPaused(p: boolean): void {
-    if (this.mode !== 'PLAYING') {
-      this.paused = false;
-      return;
-    }
-    this.paused = p;
-    if (p) {
-      this.dragging = false;
-      this.keys = {};
-    }
-  }
-
-  public isPaused(): boolean {
-    return this.paused;
-  }
-
-  public setSpeed(mult: number): void {
-    this.speedMult = mult > 1.2 ? 1.5 : 1;
-  }
-
-  public getSpeed(): number {
-    return this.speedMult;
-  }
-
-  private addShake(amount: number): void {
-    if (this.mode !== 'PLAYING') return;
-    this.shakeAmt = Math.min(8, Math.max(this.shakeAmt, amount));
-  }
-
-  private moveCannonClient(clientX: number): void {
-    const canvas = this.game?.canvas;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * W;
-    const canScale = projectPoint(W * 0.5, CAN_Y).s;
-    const wx = W * 0.5 + (sx - W * 0.5) / Math.max(0.5, canScale);
-    const prev = this.canX;
-    this.canX = Math.max(66, Math.min(354, wx));
-    this.wheelRot += (this.canX - prev) * 0.12;
-    if (Math.abs(this.canX - prev) > 2) {
-      this.cb.onPlayerMove?.();
-    }
-  }
-
-  private createBlueSoldierTexture(key: string): void {
-    if (this.textures.exists(key)) return;
-    const tex = this.textures.createCanvas(key, 24, 30);
-    if (!tex) return;
-    const g = tex.getContext();
-
-    // Ground contact shadow (foreshortened 2.5D ellipse)
-    g.fillStyle = 'rgba(0,0,0,0.34)';
-    g.beginPath();
-    g.ellipse(12, 25, 6.8, 3.0, 0, 0, Math.PI * 2);
-    g.fill();
-
-    // Armored boots
-    g.fillStyle = '#0f172a';
-    rRect(g, 8.2, 21.5, 3.1, 4.2, 1.2);
-    g.fill();
-    rRect(g, 12.7, 21.5, 3.1, 4.2, 1.2);
-    g.fill();
-
-    // Upright spear / blade tip on right side (facing up-field)
-    g.strokeStyle = '#cbd5e1';
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.moveTo(18.5, 20);
-    g.lineTo(19.5, 5.5);
-    g.stroke();
-    g.fillStyle = '#e0f2fe';
-    g.beginPath();
-    g.moveTo(19.5, 2.5);
-    g.lineTo(21.4, 7.2);
-    g.lineTo(17.7, 7.2);
-    g.closePath();
-    g.fill();
-
-    // Buckler shield rim on left side
-    g.fillStyle = '#1d4ed8';
-    g.strokeStyle = '#fbbf24';
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.ellipse(5.8, 17, 2.6, 4.4, -0.15, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-
-    // 2.5D rear-view torso & flowing royal blue cape
-    const capeGrad = g.createLinearGradient(12, 11, 12, 23);
-    capeGrad.addColorStop(0, '#3b82f6');
-    capeGrad.addColorStop(0.55, '#1d4ed8');
-    capeGrad.addColorStop(1, '#172554');
-    g.fillStyle = capeGrad;
-    g.beginPath();
-    g.moveTo(7.2, 12.2);
-    g.lineTo(16.8, 12.2);
-    g.lineTo(18.0, 22.8);
-    g.lineTo(6.0, 22.8);
-    g.closePath();
-    g.fill();
-
-    // Gold cape hem & shoulder armor pauldrons
-    g.fillStyle = '#93c5fd';
-    g.fillRect(6.8, 21.2, 10.4, 1.2);
-    g.fillStyle = '#cbd5e1';
-    g.beginPath();
-    g.ellipse(7.5, 13.0, 2.7, 2.2, 0, 0, Math.PI * 2);
-    g.ellipse(16.5, 13.0, 2.7, 2.2, 0, 0, Math.PI * 2);
-    g.fill();
-
-    // 3D Knight helmet (seen slightly from behind/top)
-    g.fillStyle = '#1e3a8a';
-    g.beginPath();
-    g.arc(12, 9.8, 5.2, 0, Math.PI * 2);
-    g.fill();
-    const helmGrad = g.createRadialGradient(10.4, 7.6, 0.8, 12, 9.4, 5.2);
-    helmGrad.addColorStop(0, '#e0f2fe');
-    helmGrad.addColorStop(0.5, '#60a5fa');
-    helmGrad.addColorStop(1, '#1e40af');
-    g.fillStyle = helmGrad;
-    g.beginPath();
-    g.arc(12, 9.1, 4.9, 0, Math.PI * 2);
-    g.fill();
-
-    // Crest plume on top of helmet
-    g.fillStyle = '#fde047';
-    g.beginPath();
-    g.ellipse(12, 4.6, 1.6, 2.6, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.arc(10.3, 7.3, 1.3, 0, Math.PI * 2);
-    g.fill();
-
-    tex.refresh();
-  }
-
-  private createRedSoldierTexture(key: string, tier: 1 | 2 | 3): void {
-    if (this.textures.exists(key)) return;
-    const tex = this.textures.createCanvas(key, 26, 32);
-    if (!tex) return;
-    const g = tex.getContext();
-
-    const bodyDark = tier === 2 ? '#7c2d12' : '#450a0a';
-    const bodyMain = tier === 2 ? '#f97316' : tier === 3 ? '#dc2626' : '#ef4444';
-    const bodyHi = tier === 2 ? '#fed7aa' : tier === 3 ? '#fde047' : '#fca5a5';
-    const trim = tier === 3 ? '#facc15' : tier === 2 ? '#fdba74' : '#94a3b8';
-
-    // Ground contact shadow
-    g.fillStyle = 'rgba(0,0,0,0.36)';
-    g.beginPath();
-    g.ellipse(13, 27, 7.4, 3.2, 0, 0, Math.PI * 2);
-    g.fill();
-
-    // Tier 3 crimson cape billowing behind
-    if (tier === 3) {
-      g.fillStyle = '#7f1d1d';
-      g.beginPath();
-      g.moveTo(6.5, 13);
-      g.lineTo(19.5, 13);
-      g.lineTo(22.2, 26);
-      g.lineTo(3.8, 26);
-      g.closePath();
-      g.fill();
-    }
-
-    // Boots
-    g.fillStyle = '#111827';
-    rRect(g, 8.5, 22.8, 3.5, 4.5, 1.2);
-    g.fill();
-    rRect(g, 14.0, 22.8, 3.5, 4.5, 1.2);
-    g.fill();
-
-    // Weapon on right hand
-    g.strokeStyle = tier === 3 ? '#fde047' : '#cbd5e1';
-    g.lineWidth = tier === 3 ? 2.0 : 1.6;
-    g.beginPath();
-    g.moveTo(20.4, 21.5);
-    g.lineTo(22.2, 10.5);
-    g.stroke();
-    g.fillStyle = tier === 3 ? '#fef08a' : '#e2e8f0';
-    g.beginPath();
-    g.moveTo(22.2, 8.2);
-    g.lineTo(24.5, 12.6);
-    g.lineTo(20.0, 12.6);
-    g.closePath();
-    g.fill();
-
-    // 2.5D upright armored chestplate (front view facing player)
-    const torsoGrad = g.createLinearGradient(8, 12, 18, 24);
-    torsoGrad.addColorStop(0, bodyMain);
-    torsoGrad.addColorStop(1, bodyDark);
-    g.fillStyle = torsoGrad;
-    rRect(g, 7.2, 13.0, 11.6, 10.6, 3.2);
-    g.fill();
-    g.strokeStyle = trim;
-    g.lineWidth = tier === 3 ? 1.4 : 1.0;
-    g.stroke();
-
-    // Belt buckle
-    g.fillStyle = '#1e293b';
-    g.fillRect(7.4, 20.4, 11.2, 2.0);
-    g.fillStyle = trim;
-    g.fillRect(11.6, 20.1, 2.8, 2.5);
-
-    // Shoulder pauldrons
-    g.fillStyle = tier === 3 ? '#f59e0b' : bodyDark;
-    g.beginPath();
-    g.ellipse(7.0, 14.6, 3.0, 2.4, 0, 0, Math.PI * 2);
-    g.ellipse(19.0, 14.6, 3.0, 2.4, 0, 0, Math.PI * 2);
-    g.fill();
-
-    // Shield on left arm for tier 2 & 3
-    if (tier >= 2) {
-      g.fillStyle = tier === 3 ? '#7f1d1d' : '#431407';
-      g.strokeStyle = trim;
-      g.lineWidth = 1.3;
-      g.beginPath();
-      g.moveTo(3.2, 15.0);
-      g.lineTo(8.8, 15.0);
-      g.lineTo(8.4, 21.8);
-      g.lineTo(6.0, 24.4);
-      g.lineTo(3.6, 21.8);
-      g.closePath();
-      g.fill();
-      g.stroke();
-    }
-
-    // Horns for tier 2 & 3, iron spike for tier 1
-    if (tier >= 2) {
-      g.fillStyle = tier === 3 ? '#fef08a' : '#e2e8f0';
-      g.beginPath();
-      g.moveTo(8.6, 8.0);
-      g.lineTo(4.4, 3.0);
-      g.lineTo(10.6, 6.2);
-      g.closePath();
-      g.fill();
-      g.beginPath();
-      g.moveTo(17.4, 8.0);
-      g.lineTo(21.6, 3.0);
-      g.lineTo(15.4, 6.2);
-      g.closePath();
-      g.fill();
-    } else {
-      g.fillStyle = '#cbd5e1';
-      g.beginPath();
-      g.moveTo(13, 2.2);
-      g.lineTo(14.8, 6.6);
-      g.lineTo(11.2, 6.6);
-      g.closePath();
-      g.fill();
-    }
-
-    // 3D Helmet head
-    g.fillStyle = bodyDark;
-    g.beginPath();
-    g.arc(13, 10.2, 5.4, 0, Math.PI * 2);
-    g.fill();
-    const hGrad = g.createRadialGradient(11.4, 8.2, 0.8, 13, 9.8, 5.3);
-    hGrad.addColorStop(0, bodyHi);
-    hGrad.addColorStop(0.55, bodyMain);
-    hGrad.addColorStop(1, bodyDark);
-    g.fillStyle = hGrad;
-    g.beginPath();
-    g.arc(13, 9.7, 5.0, 0, Math.PI * 2);
-    g.fill();
-    if (tier === 3) {
-      g.strokeStyle = '#facc15';
-      g.lineWidth = 1.2;
-      g.stroke();
-    }
-
-    // Dark visor slit + glowing eyes looking toward player
-    g.fillStyle = '#0f172a';
-    rRect(g, 9.3, 9.4, 7.4, 2.8, 1.1);
-    g.fill();
-    g.fillStyle = tier === 3 ? '#fef08a' : tier === 2 ? '#fdba74' : '#fee2e2';
-    g.fillRect(10.4, 10.1, 1.9, 1.5);
-    g.fillRect(13.7, 10.1, 1.9, 1.5);
-
-    tex.refresh();
-  }
-
-  private draw3DWallStrip(
-    ctx: CanvasRenderingContext2D,
-    wx1: number,
-    wy1: number,
-    wx2: number,
-    wy2: number,
-    thick: number,
-    height: number,
-    topCol: string,
-    frontCol: string,
-    sideCol: string,
-  ): void {
-    const pTopL = projectPoint(wx1 - thick, wy1);
-    const pTopR = projectPoint(wx2 + thick, wy1);
-    const pBotL = projectPoint(wx1 - thick, wy2);
-    const pBotR = projectPoint(wx2 + thick, wy2);
-    const hTop = height * pTopL.s;
-    const hBot = height * pBotL.s;
-
-    // Ground drop shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
-    ctx.beginPath();
-    ctx.moveTo(pTopL.x + 3, pTopL.y + 2);
-    ctx.lineTo(pTopR.x + 6, pTopR.y + 3);
-    ctx.lineTo(pBotR.x + 8, pBotR.y + 5);
-    ctx.lineTo(pBotL.x + 3, pBotL.y + 4);
-    ctx.closePath();
-    ctx.fill();
-
-    // Left / right visible side wall faces
-    ctx.fillStyle = sideCol;
-    ctx.beginPath();
-    ctx.moveTo(pTopL.x, pTopL.y - hTop);
-    ctx.lineTo(pBotL.x, pBotL.y - hBot);
-    ctx.lineTo(pBotL.x, pBotL.y);
-    ctx.lineTo(pTopL.x, pTopL.y);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.moveTo(pTopR.x, pTopR.y - hTop);
-    ctx.lineTo(pBotR.x, pBotR.y - hBot);
-    ctx.lineTo(pBotR.x, pBotR.y);
-    ctx.lineTo(pTopR.x, pTopR.y);
-    ctx.closePath();
-    ctx.fill();
-
-    // Front face facing the player
-    ctx.fillStyle = frontCol;
-    ctx.beginPath();
-    ctx.moveTo(pBotL.x, pBotL.y - hBot);
-    ctx.lineTo(pBotR.x, pBotR.y - hBot);
-    ctx.lineTo(pBotR.x, pBotR.y);
-    ctx.lineTo(pBotL.x, pBotL.y);
-    ctx.closePath();
-    ctx.fill();
-
-    // Beveled top cap
-    ctx.fillStyle = topCol;
-    ctx.beginPath();
-    ctx.moveTo(pTopL.x, pTopL.y - hTop);
-    ctx.lineTo(pTopR.x, pTopR.y - hTop);
-    ctx.lineTo(pBotR.x, pBotR.y - hBot);
-    ctx.lineTo(pBotL.x, pBotL.y - hBot);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-
-  private bakeBgTexture(ti: number): void {
-    const key = `bg-${ti}`;
-    if (this.textures.exists(key)) return;
-    const tex = this.textures.createCanvas(key, W, H);
-    if (!tex) return;
-    const bgCtx = tex.getContext();
-
-    // 1. Atmospheric 3D horizon sky & surrounding valley/chasm backdrop
-    const skyGrad = bgCtx.createLinearGradient(0, 0, 0, H);
-    if (ti === 0) {
-      skyGrad.addColorStop(0, '#0c1c36');
-      skyGrad.addColorStop(0.14, '#1e40af');
-      skyGrad.addColorStop(0.23, '#7dd3fc');
-      skyGrad.addColorStop(0.28, '#e0f2fe');
-      skyGrad.addColorStop(0.55, '#cbd5e1');
-      skyGrad.addColorStop(1, '#94a3b8');
-    } else if (ti === 1) {
-      skyGrad.addColorStop(0, '#0f172a');
-      skyGrad.addColorStop(0.13, '#451a03');
-      skyGrad.addColorStop(0.22, '#b45309');
-      skyGrad.addColorStop(0.28, '#f59e0b');
-      skyGrad.addColorStop(0.45, '#334155');
-      skyGrad.addColorStop(1, '#0f172a');
-    } else if (ti === 2) {
-      skyGrad.addColorStop(0, '#02040a');
-      skyGrad.addColorStop(0.15, '#1e1b4b');
-      skyGrad.addColorStop(0.25, '#312e81');
-      skyGrad.addColorStop(0.36, '#0f172a');
-      skyGrad.addColorStop(1, '#020617');
-    } else {
-      skyGrad.addColorStop(0, '#120408');
-      skyGrad.addColorStop(0.14, '#450a0a');
-      skyGrad.addColorStop(0.24, '#9a3412');
-      skyGrad.addColorStop(0.34, '#291512');
-      skyGrad.addColorStop(0.7, '#1c0c0a');
-      skyGrad.addColorStop(1, '#0c0505');
-    }
-    bgCtx.fillStyle = skyGrad;
-    bgCtx.fillRect(0, 0, W, H);
-
-    // Distant horizon landscape silhouettes (mountains / citadel spires / abyssal moon / volcanic caldera)
-    if (ti === 0) {
-      bgCtx.fillStyle = '#334155';
-      bgCtx.beginPath();
-      bgCtx.moveTo(0, 172);
-      bgCtx.lineTo(36, 114);
-      bgCtx.lineTo(84, 146);
-      bgCtx.lineTo(138, 96);
-      bgCtx.lineTo(192, 134);
-      bgCtx.lineTo(258, 92);
-      bgCtx.lineTo(318, 138);
-      bgCtx.lineTo(376, 108);
-      bgCtx.lineTo(W, 158);
-      bgCtx.lineTo(W, 180);
-      bgCtx.lineTo(0, 180);
-      bgCtx.closePath();
-      bgCtx.fill();
-
-      // Snow caps on distant peaks
-      bgCtx.fillStyle = '#e0f2fe';
-      const peaks = [
-        [36, 114, 18],
-        [138, 96, 22],
-        [258, 92, 24],
-        [376, 108, 20],
-      ];
-      for (const [px, py, pw] of peaks) {
-        bgCtx.beginPath();
-        bgCtx.moveTo(px, py);
-        bgCtx.lineTo(px + pw, py + pw * 0.85);
-        bgCtx.lineTo(px + pw * 0.25, py + pw * 0.62);
-        bgCtx.lineTo(px - pw * 0.2, py + pw * 0.82);
-        bgCtx.lineTo(px - pw, py + pw * 0.85);
-        bgCtx.closePath();
-        bgCtx.fill();
-      }
-    } else if (ti === 1) {
-      // Sunset sun glow + distant desert mesas & battlements
-      const sunGrad = bgCtx.createRadialGradient(W * 0.5, 136, 6, W * 0.5, 136, 115);
-      sunGrad.addColorStop(0, 'rgba(254,240,138,0.65)');
-      sunGrad.addColorStop(0.5, 'rgba(245,158,11,0.22)');
-      sunGrad.addColorStop(1, 'rgba(245,158,11,0)');
-      bgCtx.fillStyle = sunGrad;
-      bgCtx.fillRect(0, 40, W, 160);
-
-      bgCtx.fillStyle = '#451a03';
-      bgCtx.beginPath();
-      bgCtx.moveTo(0, 168);
-      bgCtx.lineTo(24, 126);
-      bgCtx.lineTo(76, 126);
-      bgCtx.lineTo(96, 152);
-      bgCtx.lineTo(324, 152);
-      bgCtx.lineTo(346, 122);
-      bgCtx.lineTo(396, 122);
-      bgCtx.lineTo(W, 164);
-      bgCtx.lineTo(W, 182);
-      bgCtx.lineTo(0, 182);
-      bgCtx.closePath();
-      bgCtx.fill();
-    } else if (ti === 2) {
-      // Abyssal night moon & glowing arcane chasm mist
-      const moonGrad = bgCtx.createRadialGradient(W * 0.5, 116, 4, W * 0.5, 116, 95);
-      moonGrad.addColorStop(0, 'rgba(196,181,253,0.75)');
-      moonGrad.addColorStop(0.35, 'rgba(99,102,241,0.30)');
-      moonGrad.addColorStop(1, 'rgba(30,27,75,0)');
-      bgCtx.fillStyle = moonGrad;
-      bgCtx.fillRect(0, 30, W, 170);
-
-      // Stars
-      bgCtx.fillStyle = 'rgba(224,231,255,0.6)';
-      for (let st = 0; st < 28; st++) {
-        const sx = ((st * 73 + 19) % (W - 20)) + 10;
-        const sy = ((st * 37 + 11) % 125) + 12;
-        bgCtx.fillRect(sx, sy, st % 3 === 0 ? 2 : 1.3, st % 3 === 0 ? 2 : 1.3);
-      }
-
-      // Deep chasm glowing mist lines on left & right of bridge
-      const chasmL = bgCtx.createLinearGradient(0, 220, 0, H);
-      chasmL.addColorStop(0, 'rgba(56,189,248,0.12)');
-      chasmL.addColorStop(0.5, 'rgba(99,102,241,0.08)');
-      chasmL.addColorStop(1, 'rgba(15,23,42,0)');
-      bgCtx.fillStyle = chasmL;
-      bgCtx.fillRect(0, 200, W, H - 200);
-    } else {
-      // Volcanic ember glow + jagged obsidian volcanoes + lava fissures in chasm
-      const caldera = bgCtx.createRadialGradient(W * 0.5, 130, 8, W * 0.5, 130, 150);
-      caldera.addColorStop(0, 'rgba(251,146,60,0.55)');
-      caldera.addColorStop(0.45, 'rgba(220,38,38,0.26)');
-      caldera.addColorStop(1, 'rgba(0,0,0,0)');
-      bgCtx.fillStyle = caldera;
-      bgCtx.fillRect(0, 20, W, 180);
-
-      bgCtx.fillStyle = '#271210';
-      bgCtx.beginPath();
-      bgCtx.moveTo(0, 172);
-      bgCtx.lineTo(38, 108);
-      bgCtx.lineTo(74, 142);
-      bgCtx.lineTo(130, 102);
-      bgCtx.lineTo(166, 102);
-      bgCtx.lineTo(205, 146);
-      bgCtx.lineTo(266, 98);
-      bgCtx.lineTo(298, 98);
-      bgCtx.lineTo(346, 138);
-      bgCtx.lineTo(386, 112);
-      bgCtx.lineTo(W, 162);
-      bgCtx.lineTo(W, 184);
-      bgCtx.lineTo(0, 184);
-      bgCtx.closePath();
-      bgCtx.fill();
-
-      // Glowing magma veins along chasm flanks
-      bgCtx.strokeStyle = 'rgba(249,115,22,0.45)';
-      bgCtx.lineWidth = 3;
-      const veins = [
-        [18, 220, 44, 340, 16, 480],
-        [402, 230, 376, 360, 404, 510],
-        [14, 520, 34, 640, 10, 740],
-        [406, 540, 386, 650, 410, 745],
-      ];
-      for (const [x1, y1, x2, y2, x3, y3] of veins) {
-        bgCtx.beginPath();
-        bgCtx.moveTo(x1, y1);
-        bgCtx.lineTo(x2, y2);
-        bgCtx.lineTo(x3, y3);
-        bgCtx.stroke();
-      }
-    }
-
-    // 2. Sample projected road edges along Y
-    const leftPts: Array<{ x: number; y: number; s: number; wy: number }> = [];
-    const rightPts: Array<{ x: number; y: number; s: number; wy: number }> = [];
-    for (let y = MAP_TOP; y <= H; y += 6) {
-      const b = wallBounds(ti, y);
-      const pL = projectPoint(b[0], y);
-      const pR = projectPoint(b[1], y);
-      leftPts.push({ ...pL, wy: y });
-      rightPts.push({ ...pR, wy: y });
-    }
-
-    // 3. 3D Extruded Outer Cliff / Bridge Drop Wall underneath road edges
-    const dropPx = ti === 2 ? 34 : 20;
-    bgCtx.fillStyle = ti === 0 ? '#64748b' : ti === 1 ? '#1e293b' : '#111827';
-    // Left outer cliff face
-    bgCtx.beginPath();
-    bgCtx.moveTo(leftPts[0].x - 6 * leftPts[0].s, leftPts[0].y);
-    for (let i = 1; i < leftPts.length; i++) {
-      bgCtx.lineTo(leftPts[i].x - 6 * leftPts[i].s, leftPts[i].y);
-    }
-    for (let i = leftPts.length - 1; i >= 0; i--) {
-      bgCtx.lineTo(leftPts[i].x - (14 + (ti === 2 ? 4 : 10)) * leftPts[i].s, leftPts[i].y + dropPx * leftPts[i].s);
-    }
-    bgCtx.closePath();
-    bgCtx.fill();
-
-    // Right outer cliff face
-    bgCtx.beginPath();
-    bgCtx.moveTo(rightPts[0].x + 6 * rightPts[0].s, rightPts[0].y);
-    for (let i = 1; i < rightPts.length; i++) {
-      bgCtx.lineTo(rightPts[i].x + 6 * rightPts[i].s, rightPts[i].y);
-    }
-    for (let i = rightPts.length - 1; i >= 0; i--) {
-      bgCtx.lineTo(rightPts[i].x + (14 + (ti === 2 ? 4 : 10)) * rightPts[i].s, rightPts[i].y + dropPx * rightPts[i].s);
-    }
-    bgCtx.closePath();
-    bgCtx.fill();
-
-    // Theme 2 bridge support piers plunging into the abyss
-    if (ti === 2) {
-      for (const py of [235, 345, 455, 585]) {
-        const b = wallBounds(ti, py);
-        const pL = projectPoint(b[0] - 4, py);
-        const pR = projectPoint(b[1] + 4, py);
-        bgCtx.fillStyle = '#1e293b';
-        bgCtx.fillRect(pL.x - 16 * pL.s, pL.y + 4, 14 * pL.s, 72 * pL.s);
-        bgCtx.fillRect(pR.x + 2 * pR.s, pR.y + 4, 14 * pR.s, 72 * pR.s);
-        bgCtx.fillStyle = '#334155';
-        bgCtx.fillRect(pL.x - 16 * pL.s, pL.y + 4, 5 * pL.s, 72 * pL.s);
-        bgCtx.fillRect(pR.x + 2 * pR.s, pR.y + 4, 5 * pR.s, 72 * pR.s);
-      }
-    }
-
-    // Theme 0 snowy rocky embankments & layered 2.5D snow-dusted pine trees on sides
-    if (ti === 0) {
-      const trees = [
-        [32, 224, 0.72],
-        [388, 236, 0.72],
-        [28, 312, 0.8],
-        [392, 322, 0.8],
-        [48, 396, 0.9],
-        [372, 408, 0.9],
-        [22, 530, 1.02],
-        [398, 540, 1.02],
-      ];
-      for (const [tx, ty, ts] of trees) {
-        // Ground shadow
-        bgCtx.fillStyle = 'rgba(30,58,95,0.22)';
-        bgCtx.beginPath();
-        bgCtx.ellipse(tx + 3 * ts, ty + 2 * ts, 11 * ts, 4.2 * ts, 0, 0, Math.PI * 2);
-        bgCtx.fill();
-        // Trunk
-        bgCtx.fillStyle = '#4a2e18';
-        bgCtx.fillRect(tx - 2.2 * ts, ty - 4 * ts, 4.4 * ts, 6 * ts);
-        // 3 stacked pine tiers with snow caps
-        const tiers = [
-          { yOff: -3, w: 13, h: 12 },
-          { yOff: -11, w: 10.5, h: 11 },
-          { yOff: -18, w: 7.5, h: 10 },
-        ];
-        for (const tr of tiers) {
-          bgCtx.fillStyle = '#14532d';
-          bgCtx.beginPath();
-          bgCtx.moveTo(tx, ty + (tr.yOff - tr.h) * ts);
-          bgCtx.lineTo(tx + tr.w * ts, ty + tr.yOff * ts);
-          bgCtx.lineTo(tx - tr.w * ts, ty + tr.yOff * ts);
-          bgCtx.closePath();
-          bgCtx.fill();
-          bgCtx.fillStyle = '#1e3a5f';
-          bgCtx.beginPath();
-          bgCtx.moveTo(tx, ty + (tr.yOff - tr.h) * ts);
-          bgCtx.lineTo(tx + tr.w * ts, ty + tr.yOff * ts);
-          bgCtx.lineTo(tx, ty + tr.yOff * ts);
-          bgCtx.closePath();
-          bgCtx.fill();
-          bgCtx.fillStyle = '#e0f2fe';
-          bgCtx.beginPath();
-          bgCtx.moveTo(tx, ty + (tr.yOff - tr.h) * ts);
-          bgCtx.lineTo(tx + tr.w * 0.56 * ts, ty + (tr.yOff - tr.h * 0.45) * ts);
-          bgCtx.lineTo(tx - tr.w * 0.56 * ts, ty + (tr.yOff - tr.h * 0.45) * ts);
-          bgCtx.closePath();
-          bgCtx.fill();
+    if (!rawStr) return s;
+    const raw = JSON.parse(rawStr);
+    if (raw && typeof raw === 'object') {
+      const goldNum = Number(raw.gold);
+      s.gold = Number.isFinite(goldNum) && goldNum >= 0 ? Math.floor(goldNum) : 0;
+      if (raw.stars && typeof raw.stars === 'object') {
+        for (const [k, v] of Object.entries(raw.stars)) {
+          const n = Number(v);
+          if (Number.isFinite(n) && n >= 1) s.stars[k] = Math.min(3, Math.floor(n));
         }
       }
-    }
-
-    // 4. Playable 3D Perspective Road Floor Polygon
-    const traceRoad = () => {
-      bgCtx.beginPath();
-      bgCtx.moveTo(leftPts[0].x, leftPts[0].y);
-      for (let i = 1; i < leftPts.length; i++) bgCtx.lineTo(leftPts[i].x, leftPts[i].y);
-      for (let i = rightPts.length - 1; i >= 0; i--) bgCtx.lineTo(rightPts[i].x, rightPts[i].y);
-      bgCtx.closePath();
-    };
-
-    const floorGrad = bgCtx.createLinearGradient(0, leftPts[0].y, 0, H);
-    if (ti === 0) {
-      floorGrad.addColorStop(0, '#9e7d5e');
-      floorGrad.addColorStop(0.35, '#c2996f');
-      floorGrad.addColorStop(0.75, '#d8ae80');
-      floorGrad.addColorStop(1, '#e3bc8f');
-    } else if (ti === 1) {
-      floorGrad.addColorStop(0, '#8c765a');
-      floorGrad.addColorStop(0.35, '#b69b75');
-      floorGrad.addColorStop(0.75, '#cfb38a');
-      floorGrad.addColorStop(1, '#dcc29a');
-    } else if (ti === 2) {
-      floorGrad.addColorStop(0, '#4b5563');
-      floorGrad.addColorStop(0.35, '#6b7280');
-      floorGrad.addColorStop(0.75, '#9ca3af');
-      floorGrad.addColorStop(1, '#aeb6c2');
-    } else {
-      floorGrad.addColorStop(0, '#443330');
-      floorGrad.addColorStop(0.35, '#5c433c');
-      floorGrad.addColorStop(0.75, '#78574c');
-      floorGrad.addColorStop(1, '#8c6658');
-    }
-    traceRoad();
-    bgCtx.fillStyle = floorGrad;
-    bgCtx.fill();
-
-    // Perspective ground tiling & converging tracks clipped to road
-    bgCtx.save();
-    traceRoad();
-    bgCtx.clip();
-
-    // Perspective horizontal stone/plank courses (spacing compresses toward top!)
-    bgCtx.strokeStyle = ti === 2 ? 'rgba(15,23,42,0.22)' : ti === 3 ? 'rgba(24,10,8,0.28)' : 'rgba(69,36,12,0.16)';
-    bgCtx.lineWidth = 1.2;
-    for (let wy = MAP_TOP + 22; wy < H; wy += 28) {
-      const b = wallBounds(ti, wy);
-      const pL = projectPoint(b[0], wy);
-      const pR = projectPoint(b[1], wy);
-      bgCtx.beginPath();
-      bgCtx.moveTo(pL.x, pL.y);
-      bgCtx.lineTo(pR.x, pR.y);
-      bgCtx.stroke();
-    }
-
-    // Converging perspective longitudinal lane seams
-    const laneXs = ti === 3 ? [DIV4_1, DIV4_2, DIV4_3] : [95, DIV_L, 210, DIV_R, 325];
-    bgCtx.strokeStyle = ti === 2 ? 'rgba(30,41,59,0.24)' : ti === 3 ? 'rgba(249,115,22,0.18)' : 'rgba(80,44,16,0.13)';
-    bgCtx.lineWidth = 1.3;
-    for (const lx of laneXs) {
-      const pTop = projectPoint(lx, MAP_TOP);
-      const pBot = projectPoint(lx, H);
-      bgCtx.beginPath();
-      bgCtx.moveTo(pTop.x, pTop.y);
-      bgCtx.lineTo(pBot.x, pBot.y);
-      bgCtx.stroke();
-    }
-
-    // Subtle glowing rune carpet along center of Stage 3 abyssal bridge
-    if (ti === 2) {
-      const cTopL = projectPoint(188, MAP_TOP);
-      const cTopR = projectPoint(232, MAP_TOP);
-      const cBotL = projectPoint(188, H);
-      const cBotR = projectPoint(232, H);
-      bgCtx.fillStyle = 'rgba(99,102,241,0.13)';
-      bgCtx.beginPath();
-      bgCtx.moveTo(cTopL.x, cTopL.y);
-      bgCtx.lineTo(cTopR.x, cTopR.y);
-      bgCtx.lineTo(cBotR.x, cBotR.y);
-      bgCtx.lineTo(cBotL.x, cBotL.y);
-      bgCtx.closePath();
-      bgCtx.fill();
-    }
-
-    // Inner parapet ambient occlusion shadow along road edges
-    bgCtx.strokeStyle = 'rgba(0,0,0,0.24)';
-    bgCtx.lineWidth = 10;
-    traceRoad();
-    bgCtx.stroke();
-
-    // Distant atmospheric haze gradient near enemy fortress
-    const hazeGrad = bgCtx.createLinearGradient(0, leftPts[0].y, 0, leftPts[0].y + 85);
-    hazeGrad.addColorStop(
-      0,
-      ti === 0
-        ? 'rgba(186,230,253,0.24)'
-        : ti === 1
-          ? 'rgba(251,191,36,0.18)'
-          : ti === 2
-            ? 'rgba(99,102,241,0.22)'
-            : 'rgba(249,115,22,0.24)',
-    );
-    hazeGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    bgCtx.fillStyle = hazeGrad;
-    bgCtx.fillRect(0, leftPts[0].y, W, 90);
-
-    bgCtx.restore();
-
-    // 5. Raised 3D Left & Right Parapet Walls
-    const wallDark = ti === 0 ? '#4a2e18' : ti === 1 ? '#334155' : ti === 2 ? '#1f2937' : '#291512';
-    const wallMid = ti === 0 ? '#7c4e2a' : ti === 1 ? '#64748b' : ti === 2 ? '#4b5563' : '#572820';
-    const wallTop = ti === 0 ? '#c79968' : ti === 1 ? '#cbd5e1' : ti === 2 ? '#94a3b8' : '#ea580c';
-
-    const drawSideParapet = (pts: Array<{ x: number; y: number; s: number }>, dir: -1 | 1) => {
-      // Base wall body
-      bgCtx.beginPath();
-      bgCtx.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i++) bgCtx.lineTo(pts[i].x, pts[i].y);
-      for (let i = pts.length - 1; i >= 0; i--) {
-        bgCtx.lineTo(pts[i].x + dir * 9 * pts[i].s, pts[i].y - 7 * pts[i].s);
+      const unlNum = Number(raw.unlocked);
+      s.unlocked = Number.isFinite(unlNum) ? Math.max(1, Math.floor(unlNum)) : 1;
+      if (totalStars(s) === 0 && s.unlocked <= 3) {
+        s.unlocked = 1;
       }
-      bgCtx.closePath();
-      bgCtx.fillStyle = wallDark;
-      bgCtx.fill();
-
-      // Raised bevel top coping
-      bgCtx.beginPath();
-      bgCtx.moveTo(pts[0].x, pts[0].y - 5 * pts[0].s);
-      for (let i = 1; i < pts.length; i++) bgCtx.lineTo(pts[i].x, pts[i].y - 5 * pts[i].s);
-      for (let i = pts.length - 1; i >= 0; i--) {
-        bgCtx.lineTo(pts[i].x + dir * 9 * pts[i].s, pts[i].y - 9 * pts[i].s);
-      }
-      bgCtx.closePath();
-      bgCtx.fillStyle = wallMid;
-      bgCtx.fill();
-
-      // Highlight edge line
-      bgCtx.beginPath();
-      bgCtx.moveTo(pts[0].x, pts[0].y - 5 * pts[0].s);
-      for (let i = 1; i < pts.length; i++) bgCtx.lineTo(pts[i].x, pts[i].y - 5 * pts[i].s);
-      bgCtx.strokeStyle = wallTop;
-      bgCtx.lineWidth = 1.6;
-      bgCtx.stroke();
-
-      // Periodic 3D parapet pillars / posts
-      for (let i = 4; i < pts.length - 4; i += 14) {
-        const pt = pts[i];
-        const pw = 6.5 * pt.s;
-        const ph = 11 * pt.s;
-        const px = pt.x + (dir < 0 ? -pw : 0);
-        bgCtx.fillStyle = wallDark;
-        bgCtx.fillRect(px, pt.y - ph, pw, ph);
-        bgCtx.fillStyle = wallTop;
-        bgCtx.fillRect(px, pt.y - ph, pw, 3 * pt.s);
-      }
-    };
-    drawSideParapet(leftPts, -1);
-    drawSideParapet(rightPts, 1);
-
-    // 6. Imposing 3D Enemy Fortress Wall, Twin Watchtowers & War Gate at MAP_TOP
-    const nb = wallBounds(ti, MAP_TOP);
-    const pFL = projectPoint(nb[0] - 8, MAP_TOP);
-    const pFR = projectPoint(nb[1] + 8, MAP_TOP);
-    const fortW = pFR.x - pFL.x;
-    const fortY = pFL.y;
-    const fortH = 38;
-
-    // Main fortress curtain wall
-    const fortGrad = bgCtx.createLinearGradient(0, fortY - fortH, 0, fortY);
-    fortGrad.addColorStop(0, '#475569');
-    fortGrad.addColorStop(0.55, '#334155');
-    fortGrad.addColorStop(1, '#1e293b');
-    bgCtx.fillStyle = fortGrad;
-    bgCtx.fillRect(pFL.x, fortY - fortH, fortW, fortH + 3);
-    bgCtx.strokeStyle = '#0f172a';
-    bgCtx.lineWidth = 1.5;
-    bgCtx.strokeRect(pFL.x, fortY - fortH, fortW, fortH + 3);
-
-    // Battlement crenellations along top of enemy wall
-    bgCtx.fillStyle = '#64748b';
-    for (let bx = pFL.x + 2; bx < pFR.x - 6; bx += 13) {
-      bgCtx.fillRect(bx, fortY - fortH - 7, 8, 8);
-      bgCtx.fillStyle = '#94a3b8';
-      bgCtx.fillRect(bx, fortY - fortH - 7, 8, 2);
-      bgCtx.fillStyle = '#64748b';
-    }
-
-    // Twin flanking 3D watchtowers
-    const drawTower = (tx: number) => {
-      bgCtx.fillStyle = '#1e293b';
-      bgCtx.fillRect(tx - 15, fortY - fortH - 18, 30, fortH + 22);
-      bgCtx.fillStyle = '#334155';
-      bgCtx.fillRect(tx - 13, fortY - fortH - 16, 20, fortH + 18);
-      // Pointed roof
-      bgCtx.fillStyle = '#7f1d1d';
-      bgCtx.beginPath();
-      bgCtx.moveTo(tx, fortY - fortH - 36);
-      bgCtx.lineTo(tx + 18, fortY - fortH - 16);
-      bgCtx.lineTo(tx - 18, fortY - fortH - 16);
-      bgCtx.closePath();
-      bgCtx.fill();
-      bgCtx.fillStyle = '#b91c1c';
-      bgCtx.beginPath();
-      bgCtx.moveTo(tx, fortY - fortH - 36);
-      bgCtx.lineTo(tx + 4, fortY - fortH - 16);
-      bgCtx.lineTo(tx - 18, fortY - fortH - 16);
-      bgCtx.closePath();
-      bgCtx.fill();
-      // War banner
-      bgCtx.fillStyle = '#dc2626';
-      bgCtx.fillRect(tx - 4, fortY - fortH - 4, 8, 17);
-      bgCtx.fillStyle = '#fbbf24';
-      bgCtx.fillRect(tx - 1.5, fortY - fortH + 1, 3, 7);
-    };
-    drawTower(pFL.x + 2);
-    drawTower(pFR.x - 2);
-
-    // Central arched enemy spawn war gate (ominous crimson interior)
-    const gateX = W * 0.5;
-    bgCtx.fillStyle = '#090d16';
-    bgCtx.beginPath();
-    bgCtx.arc(gateX, fortY - 14, 21, Math.PI, 0);
-    bgCtx.lineTo(gateX + 21, fortY + 3);
-    bgCtx.lineTo(gateX - 21, fortY + 3);
-    bgCtx.closePath();
-    bgCtx.fill();
-    const gateGlow = bgCtx.createRadialGradient(gateX, fortY - 8, 2, gateX, fortY - 8, 24);
-    gateGlow.addColorStop(0, 'rgba(239,68,68,0.68)');
-    gateGlow.addColorStop(0.6, 'rgba(153,27,27,0.28)');
-    gateGlow.addColorStop(1, 'rgba(0,0,0,0)');
-    bgCtx.fillStyle = gateGlow;
-    bgCtx.fillRect(gateX - 24, fortY - 34, 48, 38);
-    // Stone arch frame & iron portcullis bars
-    bgCtx.strokeStyle = '#64748b';
-    bgCtx.lineWidth = 3;
-    bgCtx.beginPath();
-    bgCtx.arc(gateX, fortY - 14, 21, Math.PI, 0);
-    bgCtx.stroke();
-    bgCtx.strokeStyle = 'rgba(148,163,184,0.38)';
-    bgCtx.lineWidth = 1.2;
-    for (let gx = -12; gx <= 12; gx += 8) {
-      bgCtx.beginPath();
-      bgCtx.moveTo(gateX + gx, fortY - 32);
-      bgCtx.lineTo(gateX + gx, fortY - 16);
-      bgCtx.stroke();
-    }
-
-    // 7. Sealed Bay 3D Bastion Walls & 8. 3D Extruded Lane Dividers
-    if (ti === 3) {
-      // Seal both Bay A (left bomb bay) and Bay D (right 3x bomb bay) from bottleneck
-      this.draw3DWallStrip(bgCtx, 54, SEAL_TOP, DIV4_1, SEAL_BOT, 2, 16, '#9a3412', '#1c0c0a', '#451a03');
-      this.draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, 366, SEAL_BOT, 2, 16, '#9a3412', '#1c0c0a', '#451a03');
-      for (let bx = 62; bx < DIV4_1 - 6; bx += 18) {
-        const bp = projectPoint(bx, SEAL_TOP + 8);
-        bgCtx.fillStyle = '#ea580c';
-        bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
-      }
-      for (let bx = DIV4_3 + 6; bx < 360; bx += 18) {
-        const bp = projectPoint(bx, SEAL_TOP + 8);
-        bgCtx.fillStyle = '#ea580c';
-        bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
-      }
-      // 3 inner dividers separating 4 routes: A | B | C | D
-      this.draw3DWallStrip(bgCtx, DIV4_1, SEAL_TOP, DIV4_1, DIV_BOT, 3.2, 11, '#ea580c', '#1c0c0a', '#572820');
-      this.draw3DWallStrip(bgCtx, DIV4_2, DIV_TOP, DIV4_2, DIV_BOT, 3.2, 11, '#94a3b8', '#1e293b', '#475569');
-      this.draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, DIV4_3, DIV_BOT, 3.2, 11, '#ea580c', '#1c0c0a', '#572820');
-    } else {
-      if (ti === 1 || ti === 2) {
-        const wallRight = ti === 1 ? 376 : 366;
-        this.draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, wallRight, SEAL_BOT, 2, 16, '#64748b', '#1e293b', '#334155');
-        for (let bx = DIV_R + 6; bx < wallRight - 8; bx += 18) {
-          const bp = projectPoint(bx, SEAL_TOP + 8);
-          bgCtx.fillStyle = '#94a3b8';
-          bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
-        }
-        this.draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, DIV_R, DIV_BOT, 3.5, 11, '#64748b', '#1e293b', '#334155');
-      }
-      this.draw3DWallStrip(bgCtx, DIV_L, DIV_TOP, DIV_L, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
-      if (ti === 0) {
-        this.draw3DWallStrip(bgCtx, DIV_R, DIV_TOP, DIV_R, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
-      }
-    }
-
-    // 9. Perspective Breach Line (BREACH_Y)
-    const wbBr = wallBounds(ti, BREACH_Y);
-    const pBrL = projectPoint(wbBr[0] + 4, BREACH_Y);
-    const pBrR = projectPoint(wbBr[1] - 4, BREACH_Y);
-    bgCtx.strokeStyle = 'rgba(239,68,68,0.28)';
-    bgCtx.lineWidth = 7;
-    bgCtx.beginPath();
-    bgCtx.moveTo(pBrL.x, pBrL.y);
-    bgCtx.lineTo(pBrR.x, pBrR.y);
-    bgCtx.stroke();
-    bgCtx.strokeStyle = 'rgba(248,113,113,0.92)';
-    bgCtx.setLineDash([8, 6]);
-    bgCtx.lineWidth = 2.4;
-    bgCtx.beginPath();
-    bgCtx.moveTo(pBrL.x, pBrL.y);
-    bgCtx.lineTo(pBrR.x, pBrR.y);
-    bgCtx.stroke();
-    bgCtx.setLineDash([]);
-
-    // 10. Player Cannon Rail Track at CAN_Y
-    const pCanL1 = projectPoint(60, CAN_Y - 12);
-    const pCanR1 = projectPoint(360, CAN_Y - 12);
-    const pCanL2 = projectPoint(60, CAN_Y + 12);
-    const pCanR2 = projectPoint(360, CAN_Y + 12);
-    bgCtx.strokeStyle = 'rgba(38,20,9,0.55)';
-    bgCtx.lineWidth = 3.5;
-    bgCtx.beginPath();
-    bgCtx.moveTo(pCanL1.x, pCanL1.y);
-    bgCtx.lineTo(pCanR1.x, pCanR1.y);
-    bgCtx.moveTo(pCanL2.x, pCanL2.y);
-    bgCtx.lineTo(pCanR2.x, pCanR2.y);
-    bgCtx.stroke();
-    bgCtx.strokeStyle = 'rgba(148,163,184,0.45)';
-    bgCtx.lineWidth = 1.4;
-    bgCtx.beginPath();
-    bgCtx.moveTo(pCanL1.x, pCanL1.y - 1);
-    bgCtx.lineTo(pCanR1.x, pCanR1.y - 1);
-    bgCtx.moveTo(pCanL2.x, pCanL2.y - 1);
-    bgCtx.lineTo(pCanR2.x, pCanR2.y - 1);
-    bgCtx.stroke();
-    // Wooden rail sleepers
-    bgCtx.strokeStyle = 'rgba(69,36,12,0.45)';
-    bgCtx.lineWidth = 3;
-    for (let rx = 68; rx <= 352; rx += 22) {
-      const rp1 = projectPoint(rx, CAN_Y - 15);
-      const rp2 = projectPoint(rx, CAN_Y + 15);
-      bgCtx.beginPath();
-      bgCtx.moveTo(rp1.x, rp1.y);
-      bgCtx.lineTo(rp2.x, rp2.y);
-      bgCtx.stroke();
-    }
-
-    tex.refresh();
-  }
-
-  private setupBattle(st: number, demo: boolean): void {
-    const s = this.cb.getSave();
-    const sp = getSpec(st, s.hard, s.upg.gold, !demo && s.mode === 'endless');
-    this.spec = sp;
-    if (this.ready) {
-      this.bgImg.setTexture(`bg-${sp.ti}`);
-    }
-    this.timeSec = 0;
-    this.curSpawnRate = sp.baseRate;
-    this.redSpawnSeq = 0;
-    this.bossCount = 0;
-    this.nextBossSec = sp.endless ? 25 : Math.round(sp.duration * (sp.hard ? 0.64 : 0.7));
-    this.overlordSec = !sp.endless && sp.hard ? Math.max(sp.duration - 2.5, sp.duration * 0.9) : 999999;
-    this.overlordSpawned = false;
-    this.deepestRedY = 122;
-    this.shakeAmt = 0;
-    this.canX = demo ? 295 : 210;
-    this.fireCD = 0;
-    this.barrels = [0, 0, 0];
-    this.blue = [];
-    this.red = [];
-    this.heroes = [];
-    this.rings = [];
-    this.pops = [];
-    this.tracers = [];
-    this.bombs = [];
-    this.pendingBombs = [];
-    this.spAcc = 0;
-    this.lRope = sp.lHP;
-    this.cRope = sp.cHP;
-    this.turHP = sp.turHP;
-    this.turMax = sp.turHP;
-    this.turCD = 0.5;
-    this.turShellCD = 0.8;
-    this.shrine = sp.shrineMax;
-    this.bombAHP = sp.bombAHp;
-    this.bombAMax = sp.bombAHp;
-    this.bombDHP = sp.bombDHp;
-    this.bombDMax = sp.bombDHp;
-    this.kills = 0;
-    this.goldAcc = 0;
-    this.goldPaid = 0;
-    this.hudAcc = 1;
-    this.underlayDirty = true;
-
-    const vanDepth = sp.ti === 0 ? 150 : 125;
-    for (let i = 0; i < sp.van; i++) {
-      const ry = 124 + Math.random() * vanDepth;
-      const wb = wallBounds(sp.ti, ry);
-      const pad = RED_WALL_PAD + 4;
-      const span = Math.max(8, wb[1] - wb[0] - pad * 2);
-      this.red.push(this.createRedUnit(wb[0] + pad + Math.random() * span, ry, 1));
-    }
-  }
-
-  private createRedUnit(x: number, y: number, hp: number): RedUnit {
-    const seq = this.redSpawnSeq++ % 10;
-    const flank = seq < 7 ? (seq % 2 === 0 ? -1 : 1) : 0;
-    const clampedHp = Math.max(1, Math.min(3, Math.round(hp)));
-    return {
-      x,
-      y,
-      prevY: y,
-      slot: Math.random() * 1.4 - 0.7,
-      flank,
-      vx: 0,
-      vy: 25.5,
-      hp: clampedHp,
-      maxHp: clampedHp,
-      animPhase: Math.random() * Math.PI * 2,
-      dead: false,
-    };
-  }
-
-  private addPop(x: number, y: number, txt: string, col: string): void {
-    if (this.pops.length < 28) {
-      this.pops.push({ x, y: Math.max(126, y), txt, col, t: 0.65 });
-    }
-  }
-
-  private spawnBlue(x: number, y: number, lane: Lane, t1: boolean, nk: boolean): void {
-    this.blue.push({
-      x,
-      y,
-      prevY: y,
-      originLane: lane,
-      tier1Used: t1,
-      neckUsed: nk,
-      st: 0,
-      spread: Math.random() * 2 - 1,
-      animPhase: Math.random() * Math.PI * 2,
-      dead: false,
-    });
-  }
-
-  private spawnBoss(sp: StageSpec): void {
-    this.bossCount++;
-    const hp = sp.endless ? sp.bossHp + (this.bossCount - 1) * 8 : sp.bossHp;
-    const wb = wallBounds(sp.ti, 136);
-    const bx = (wb[0] + wb[1]) * 0.5;
-    this.red.push({
-      x: bx,
-      y: 136,
-      prevY: 136,
-      slot: 0,
-      flank: 0,
-      vx: 0,
-      vy: 19,
-      hp,
-      maxHp: hp,
-      isBoss: true,
-      bossType: 'siege',
-      animPhase: 0,
-      dead: false,
-    });
-    this.rings.push({ x: bx, y: 136, r: 10, max: 52, col: '#ef4444' });
-    this.addPop(bx, 152, `👹 공성 거인 HP ${hp}!`, '#fca5a5');
-    if (this.mode === 'PLAYING') {
-      sfx.bossWarn();
-      this.addShake(5.5);
-      this.cb.onBanner?.(sp.endless ? `⚠️ 보스 웨이브 #${this.bossCount}! 공성 거인 출현!` : '⚠️ 경고! 공성 거인 돌격!');
-    }
-  }
-
-  private spawnOverlordBoss(sp: StageSpec): void {
-    this.bossCount++;
-    const hp = sp.overlordHp;
-    const wb = wallBounds(sp.ti, 136);
-    const bx = (wb[0] + wb[1]) * 0.5;
-    this.red.push({
-      x: bx,
-      y: 136,
-      prevY: 136,
-      slot: 0,
-      flank: 0,
-      vx: 0,
-      vy: 16.5,
-      hp,
-      maxHp: hp,
-      isBoss: true,
-      bossType: 'overlord',
-      animPhase: 0,
-      dead: false,
-    });
-    this.rings.push({ x: bx, y: 136, r: 12, max: 66, col: '#c084fc' });
-    this.rings.push({ x: bx, y: 136, r: 6, max: 46, col: '#f43f5e' });
-    this.addPop(bx, 154, `👑 심연의 패왕 HP ${hp}!`, '#e9d5ff');
-    if (this.mode === 'PLAYING') {
-      sfx.overlordWarn();
-      this.addShake(7.0);
-      this.cb.onBanner?.('🔥 최종 보스 강림! 심연의 패왕 출현!');
-    }
-  }
-
-  private consumeShrineSoldier(b: BlueUnit, sp: StageSpec): void {
-    b.dead = true;
-    this.underlayDirty = true;
-    this.rings.push({ x: 316, y: PROP_Y - 8, r: 4, max: 18, col: '#93c5fd' });
-    if (--this.shrine <= 0) {
-      this.shrine = sp.shrineMax;
-      // Spawn aligned toward the open soldier route (LEFT if center rope is still up, else CENTER)
-      const hx = this.cRope > 0 ? 116 : 210;
-      this.heroes.push({
-        x: hx,
-        y: CAN_Y - 16,
-        hp: sp.heroHp,
-        max: sp.heroHp,
-        awk: false,
-        cd: 0.25,
-        sw: 0,
-        dead: false,
-      });
-      this.addPop(hx, CAN_Y - 36, `⚡ 성기사 출격 HP ${sp.heroHp}!`, '#fde047');
-      if (this.mode === 'PLAYING') {
-        sfx.heroSpawn();
-        this.addShake(3.8);
-      }
-    }
-  }
-
-  private pickBombTarget(radius: number): { x: number; y: number } {
-    if (this.red.length === 0) return { x: 210, y: Math.min(NECK_Y - 40, 260) };
-    const r2 = radius * radius;
-    const step = Math.max(1, Math.floor(this.red.length / 42));
-    let bestX = 210;
-    let bestY = 260;
-    let bestScore = -1e9;
-    for (let i = 0; i < this.red.length; i += step) {
-      const cand = this.red[i];
-      if (cand.dead) continue;
-      let clusterVal = 0;
-      for (let j = 0; j < this.red.length; j++) {
-        const o = this.red[j];
-        if (o.dead) continue;
-        const dx = o.x - cand.x;
-        const dy = o.y - cand.y;
-        if (dx * dx + dy * dy <= r2) {
-          clusterVal += o.isBoss ? 12 : o.hp;
-        }
-      }
-      // Slightly avoid stacking directly onto another in-flight bomb target
-      let overlapPenalty = 0;
-      for (let k = 0; k < this.bombs.length; k++) {
-        const ob = this.bombs[k];
-        const dx = ob.tx - cand.x;
-        const dy = ob.ty - cand.y;
-        if (dx * dx + dy * dy < radius * radius * 0.65) overlapPenalty += 10;
-      }
-      const urgency = Math.max(0, (cand.y - MAP_TOP) * 0.06);
-      const score = clusterVal * 3 + urgency - overlapPenalty;
-      if (score > bestScore) {
-        bestScore = score;
-        bestX = cand.x;
-        bestY = cand.y;
-      }
-    }
-    return { x: bestX, y: Math.min(BREACH_Y - 12, bestY + 12) };
-  }
-
-  private launchBomb(dmg: number, radius: number, triple: boolean): void {
-    const target = this.pickBombTarget(radius);
-    this.bombs.push({
-      tx: target.x,
-      ty: target.y,
-      t: 0,
-      dur: 0.44,
-      dmg,
-      radius,
-      triple,
-    });
-    const srcX = triple ? 325.5 : 94.5;
-    if (this.tracers.length < 18) {
-      this.tracers.push({ x1: srcX, y1: PROP_Y - 16, x2: target.x, y2: target.y, t: 0.24, maxT: 0.24 });
-    }
-  }
-
-  private hitBombPropA(b: BlueUnit, rDmg: number, sp: StageSpec): void {
-    b.dead = true;
-    this.underlayDirty = true;
-    this.rings.push({ x: 94.5, y: PROP_Y, r: 4, max: 16, col: '#fb923c' });
-    this.bombAHP = Math.max(0, this.bombAHP - rDmg);
-    if (this.bombAHP <= 0) {
-      // Infinite refill!
-      this.bombAHP = sp.bombAHp;
-      this.bombAMax = sp.bombAHp;
-      this.launchBomb(sp.bombDmg, sp.bombRadius + 4, false);
-      this.addPop(94.5, PROP_Y - 28, '💣 화염 폭탄 투하!', '#fb923c');
-      if (this.mode === 'PLAYING') {
-        sfx.ropeBreak();
-        this.addShake(2.8);
-      }
-    }
-  }
-
-  private hitBombPropD(b: BlueUnit, rDmg: number, sp: StageSpec): void {
-    b.dead = true;
-    this.underlayDirty = true;
-    this.rings.push({ x: 325.5, y: PROP_Y, r: 4, max: 16, col: '#f43f5e' });
-    this.bombDHP = Math.max(0, this.bombDHP - rDmg);
-    if (this.bombDHP <= 0) {
-      // Infinite refill + 3 staggered bombs (0s, 0.38s, 0.76s)
-      this.bombDHP = sp.bombDHp;
-      this.bombDMax = sp.bombDHp;
-      this.launchBomb(sp.bombDmg, sp.bombRadius, true);
-      this.pendingBombs.push(
-        { delay: 0.38, dmg: sp.bombDmg, radius: sp.bombRadius, triple: true, seq: 2 },
-        { delay: 0.76, dmg: sp.bombDmg, radius: sp.bombRadius, triple: true, seq: 3 },
-      );
-      this.addPop(325.5, PROP_Y - 28, '🔥 3연발 시차 폭격!', '#fda4af');
-      if (this.mode === 'PLAYING') {
-        sfx.ropeBreak();
-        this.addShake(3.6);
-      }
-    }
-  }
-
-  private isLaneBlockedForRed(ti: number, x: number): boolean {
-    if (ti === 3) {
-      if (x < DIV4_1 + 3 || x > DIV4_3 - 4) return true;
-      if (this.cRope > 0 && x >= DIV4_2 - 3 && x <= DIV4_3 + 3) return true;
-      return false;
-    }
-    if (this.lRope > 0 && x < DIV_L + 3) return true;
-    if (this.cRope > 0 && x >= DIV_L - 3 && x <= DIV_R + 3) return true;
-    if ((ti === 1 || ti === 2) && x > DIV_R - 4) return true;
-    return false;
-  }
-
-  private enforceRedRopeBlock(ti: number, r: RedUnit): void {
-    if (ti === 3) {
-      if (r.y >= SEAL_TOP + 2) {
-        if (r.x < DIV4_1 + RED_WALL_PAD) r.x = DIV4_1 + RED_WALL_PAD;
-        if (r.x > DIV4_3 - RED_WALL_PAD) r.x = DIV4_3 - RED_WALL_PAD;
-      }
-      if (r.y > ROPE_Y - 12 && this.isLaneBlockedForRed(ti, r.x)) {
-        r.y = ROPE_Y - 12;
-      }
-      return;
-    }
-    if ((ti === 1 || ti === 2) && r.y >= SEAL_TOP + 2 && r.x > DIV_R - RED_WALL_PAD) {
-      r.x = DIV_R - RED_WALL_PAD;
-    }
-    if (r.y > ROPE_Y - 12 && this.isLaneBlockedForRed(ti, r.x)) {
-      r.y = ROPE_Y - 12;
-    }
-  }
-
-  private multBlue(b: BlueUnit, m: number, lbl: string, col: string, cloneSt?: number): void {
-    if (b.dead) return;
-    if (this.spec.ti === 2 && b.originLane === 'RIGHT') return;
-    if (this.spec.ti === 3 && (b.originLane === 'A' || b.originLane === 'D')) return;
-    const add = m - 1;
-    this.addPop(b.x, b.y - 8, lbl, col);
-    if (this.mode === 'PLAYING') sfx.gate();
-    for (let i = 0; i < add; i++) {
-      const ox = ((i % 5) - 2) * 5.4 + (Math.random() - 0.5) * 2;
-      const oy = Math.floor(i / 5) * 4.5;
-      const sp = (i % 9) / 4 - 1 + (Math.random() - 0.5) * 0.2;
-      let cx = b.x + ox;
-      if (this.spec.ti === 2 && b.originLane === 'CENTER' && b.y >= SEAL_TOP + 4) {
-        cx = Math.max(DIV_L + 5, Math.min(DIV_R - 5, cx));
-      } else if (this.spec.ti === 3 && b.y >= SEAL_TOP + 4) {
-        if (b.originLane === 'B') cx = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, cx));
-        else if (b.originLane === 'C') cx = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, cx));
-      }
-      this.blue.push({
-        x: cx,
-        y: b.y + oy,
-        prevY: b.y + oy,
-        originLane: b.originLane,
-        tier1Used: b.tier1Used,
-        neckUsed: b.neckUsed,
-        st: cloneSt ?? b.st,
-        spread: Math.max(-0.92, Math.min(0.92, sp)),
-        animPhase: Math.random() * Math.PI * 2,
-        dead: false,
-      });
-    }
-  }
-
-  private ensureGridCap(len: number): void {
-    if (len <= this.gridCap) return;
-    let cap = this.gridCap;
-    while (cap < len) cap *= 2;
-    this.gridCap = cap;
-    this.nA = new Int32Array(cap);
-    this.rN = new Int32Array(cap);
-    this.bN = new Int32Array(cap);
-  }
-
-  private indexGrid(arr: Array<{ x: number; y: number; dead: boolean }>, hd: Int32Array, nx: Int32Array): void {
-    hd.fill(-1);
-    const n = arr.length;
-    for (let i = 0; i < n; i++) {
-      const u = arr[i];
-      if (u.dead) continue;
-      const ci =
-        Math.max(0, Math.min(GH - 1, (u.y / CELL) | 0)) * GW +
-        Math.max(0, Math.min(GW - 1, (u.x / CELL) | 0));
-      nx[i] = hd[ci];
-      hd[ci] = i;
-    }
-  }
-
-  private separate(
-    arr: Array<{ x: number; y: number; dead: boolean }>,
-    minD: number,
-    yLock: boolean,
-    push: number,
-  ): void {
-    this.ensureGridCap(arr.length);
-    this.indexGrid(arr, this.hA, this.nA);
-    const minSq = minD * minD;
-    const MAX_CHECKS = 10;
-    const n = arr.length;
-    for (let i = 0; i < n; i++) {
-      const a = arr[i];
-      if (a.dead) continue;
-      const cx = (a.x / CELL) | 0;
-      const cy = (a.y / CELL) | 0;
-      let chk = 0;
-      for (let dy = -1; dy <= 1 && chk < MAX_CHECKS; dy++) {
-        const ny = cy + dy;
-        if (ny < 0 || ny >= GH) continue;
-        for (let dx = -1; dx <= 1 && chk < MAX_CHECKS; dx++) {
-          const nx = cx + dx;
-          if (nx < 0 || nx >= GW) continue;
-          for (let j = this.hA[ny * GW + nx]; j !== -1 && chk < MAX_CHECKS; j = this.nA[j]) {
-            if (j <= i) continue;
-            const b = arr[j];
-            if (b.dead) continue;
-            const ddx = b.x - a.x;
-            const ddy = b.y - a.y;
-            const d2 = ddx * ddx + ddy * ddy;
-            if (d2 > 0.001 && d2 < minSq) {
-              const d = Math.sqrt(d2);
-              const ov = Math.min(push, (minD - d) * 0.42);
-              const ux = ddx / d;
-              const uy = ddy / d;
-              a.x -= ux * ov;
-              b.x += ux * ov;
-              if (!yLock) {
-                a.y -= uy * ov;
-                b.y += uy * ov;
-              }
-            }
-            chk++;
-          }
-        }
-      }
-    }
-  }
-
-  private finishBattle(win: boolean): void {
-    if (this.mode !== 'PLAYING') return;
-    this.mode = 'RESULT';
-    this.paused = false;
-    this.dragging = false;
-    const killGold = Math.ceil(this.goldAcc);
-    const unpaidGold = Math.max(0, killGold - this.goldPaid);
-    const stars = win ? (this.deepestRedY < ROPE_Y - 15 ? 3 : this.deepestRedY < BREACH_Y - 30 ? 2 : 1) : 0;
-    if (win) {
-      sfx.win();
-    } else {
-      sfx.lose();
-      this.shakeAmt = 6;
-    }
-    this.cb.onFinish({
-      win,
-      endless: this.spec.endless,
-      timeSec: this.timeSec,
-      stars,
-      kills: this.kills,
-      killGold,
-      unpaidGold,
-    });
-  }
-
-  update(_time: number, delta: number): void {
-    if (!this.ready) return;
-    const rawDt = Math.min(0.05, Math.max(0.001, delta / 1000));
-    if (this.mode === 'RESULT' || this.paused) {
-      this.shakeAmt = Math.max(0, this.shakeAmt - rawDt * 24);
-      this.applyCameraShake();
-      this.renderFrame();
-      return;
-    }
-    const mult = this.mode === 'PLAYING' ? this.speedMult : 1;
-    if (mult > 1.05) {
-      const subDt = (rawDt * mult) * 0.5;
-      this.stepSim(subDt);
-      if (this.mode === 'PLAYING' && !this.paused) {
-        this.stepSim(subDt);
-      }
-    } else {
-      this.stepSim(rawDt);
-    }
-    this.shakeAmt = Math.max(0, this.shakeAmt - rawDt * 22);
-    this.applyCameraShake();
-    this.renderFrame();
-  }
-
-  private applyCameraShake(): void {
-    const cam = this.cameras?.main;
-    if (!cam) return;
-    if (this.shakeAmt > 0.15) {
-      cam.setScroll((Math.random() - 0.5) * this.shakeAmt * 2, (Math.random() - 0.5) * this.shakeAmt * 2);
-    } else {
-      cam.setScroll(0, 0);
-    }
-  }
-
-  private stepSim(dt: number): void {
-    const s = this.cb.getSave();
-    const sp = this.spec;
-    const ti = sp.ti;
-    const demo = this.mode !== 'PLAYING';
-    this.timeSec += dt;
-
-    if (demo) {
-      const tx =
-        ti === 3
-          ? Math.sin(this.timeSec * 1.2) > 0.45
-            ? 325
-            : Math.sin(this.timeSec * 1.2) < -0.45
-              ? 95
-              : this.cRope > 0
-                ? 248
-                : 171
-          : ti === 2
-            ? Math.sin(this.timeSec * 1.3) > 0.25
-              ? 314
-              : this.cRope > 0
-                ? 210
-                : 104
-            : ti === 1
-              ? this.turHP > 0
-                ? Math.sin(this.timeSec * 1.5) > 0
-                  ? 316
-                  : 104
-                : 210
-              : this.cRope > 0
-                ? Math.sin(this.timeSec * 1.6) > 0.1
-                  ? 210
-                  : 312
-                : 210;
-      const pc = this.canX;
-      this.canX += (tx - this.canX) * dt * 3.5;
-      this.wheelRot += (this.canX - pc) * 0.08;
-      if (this.timeSec > Math.min(26, sp.duration + 2)) this.setupBattle(s.stage, true);
-    } else {
-      const mv =
-        (this.keys.ArrowRight || this.keys.KeyD ? 1 : 0) -
-        (this.keys.ArrowLeft || this.keys.KeyA ? 1 : 0);
-      if (mv) {
-        this.canX = Math.max(66, Math.min(354, this.canX + mv * 230 * dt));
-        this.wheelRot += mv * 18 * dt;
-        this.cb.onPlayerMove?.();
-      }
-    }
-
-    // Mini-boss wave trigger (64-70% of stage duration, or every 25s in Endless mode)
-    if (!demo && this.timeSec >= this.nextBossSec) {
-      this.spawnBoss(sp);
-      this.nextBossSec = sp.endless ? this.nextBossSec + 25 : 999999;
-    }
-
-    // Hardcore extra final boss near the end of the stage
-    if (!demo && !this.overlordSpawned && this.timeSec >= this.overlordSec) {
-      this.overlordSpawned = true;
-      this.spawnOverlordBoss(sp);
-    }
-
-    const rate = getEnemySpawnRate(sp, this.timeSec);
-    this.curSpawnRate = rate;
-
-    this.spAcc += rate * dt;
-    const nAdd = this.spAcc | 0;
-    if (nAdd > 0) {
-      this.spAcc -= nAdd;
-      const spawnBand = ti === 0 ? 52 : 20;
-      for (let rs = 0; rs < nAdd; rs++) {
-        const sy = 122 + Math.random() * spawnBand;
-        const wb0 = wallBounds(ti, sy);
-        const pad = RED_WALL_PAD + 3;
-        const span = Math.max(8, wb0[1] - wb0[0] - pad * 2);
-        const eHp = getEnemyHpForTime(sp, this.timeSec);
-        this.red.push(this.createRedUnit(wb0[0] + pad + Math.random() * span, sy, eHp));
-      }
-    }
-
-    const fRate = 3.0 * (1 + (s.upg.rate - 1) * UPG_STEP.rate);
-    this.fireCD -= dt;
-    for (let bi = 0; bi < 3; bi++) {
-      this.barrels[bi] = Math.max(0, this.barrels[bi] - dt * 5);
-    }
-    if (this.fireCD <= 0) {
-      this.fireCD = 1 / fRate;
-      const avgMulti = 1 + (s.upg.multi - 1) * UPG_STEP.multi;
-      const baseCnt = Math.floor(avgMulti);
-      const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0);
-      for (let c = 0; c < cnt; c++) {
-        const sx = Math.max(58, Math.min(362, this.canX + (c - (cnt - 1) * 0.5) * 9));
-        let ln: Lane;
-        if (ti === 3) {
-          ln = sx < DIV4_1 ? 'A' : sx < DIV4_2 ? 'B' : sx < DIV4_3 ? 'C' : 'D';
-        } else {
-          ln = sx < DIV_L ? 'LEFT' : sx > DIV_R ? 'RIGHT' : 'CENTER';
-        }
-        this.spawnBlue(sx, CAN_Y - 24, ln, false, false);
-      }
-      this.barrels[(Math.random() * 3) | 0] = 1;
-      if (!demo) sfx.fire();
-    }
-
-    // Staggered bomb drop queue (Lane D triple bomber)
-    for (let i = this.pendingBombs.length - 1; i >= 0; i--) {
-      const pb = this.pendingBombs[i];
-      pb.delay -= dt;
-      if (pb.delay <= 0) {
-        this.launchBomb(pb.dmg, pb.radius, pb.triple);
-        swapPop(this.pendingBombs, i);
-      }
-    }
-
-    // Falling bombs & AoE detonation
-    for (let i = this.bombs.length - 1; i >= 0; i--) {
-      const bm = this.bombs[i];
-      bm.t += dt;
-      if (bm.t >= bm.dur) {
-        const br2 = bm.radius * bm.radius;
-        let bKills = 0;
-        for (let j = 0; j < this.red.length; j++) {
-          const rr = this.red[j];
-          if (rr.dead) continue;
-          const dx = rr.x - bm.tx;
-          const dy = rr.y - bm.ty;
-          if (dx * dx + dy * dy <= br2) {
-            rr.hp -= rr.isBoss ? Math.max(bm.dmg * 2, 5) : bm.dmg;
-            if (rr.hp <= 0) {
-              rr.dead = true;
-              bKills++;
-              if (rr.isBoss) {
-                const isOverlord = rr.bossType === 'overlord';
-                this.goldAcc += isOverlord ? 30 : 15;
-                this.addPop(
-                  rr.x,
-                  rr.y - 16,
-                  isOverlord ? '👑 폭격 패왕 격파 +30🪙!' : '👑 폭격 거인 처치 +15🪙!',
-                  isOverlord ? '#e9d5ff' : '#fde047',
-                );
-                if (!demo) {
-                  sfx.bossKill();
-                  this.addShake(isOverlord ? 6.5 : 5.0);
-                }
-              }
-            }
-          }
-        }
-        if (this.rings.length < 36) {
-          this.rings.push({ x: bm.tx, y: bm.ty, r: 8, max: bm.radius, col: bm.triple ? '#f43f5e' : '#fb923c' });
-          this.rings.push({ x: bm.tx, y: bm.ty, r: 4, max: bm.radius * 0.62, col: '#fde047' });
-        }
-        if (bKills > 0) {
-          this.kills += bKills;
-          this.goldAcc += bKills * sp.goldPerKill;
-          this.addPop(bm.tx, bm.ty - 14, `💥 ${bKills}처치!`, '#fde047');
-        } else {
-          this.addPop(bm.tx, bm.ty - 12, '💥 폭격!', '#fb923c');
-        }
-        if (!demo) {
-          sfx.artillery();
-          this.addShake(bm.triple ? 3.8 : 4.4);
-        }
-        swapPop(this.bombs, i);
-      }
-    }
-
-    if (ti === 1 && this.turHP <= 0) {
-      if ((this.turCD -= dt) <= 0) {
-        this.turCD = sp.turInterval;
-        // Spawn turret reinforcements right before the bottleneck
-        const nbT = wallBounds(ti, NECK_Y + 12);
-        const spanT = Math.max(40, nbT[1] - nbT[0] - 28);
-        this.addPop((nbT[0] + nbT[1]) * 0.5, NECK_Y + 8, `🔥 다연장 지원 +${sp.turReinforce}`, '#fde047');
-        if (this.tracers.length < 18) {
-          this.tracers.push({
-            x1: 318,
-            y1: PROP_Y - 18,
-            x2: (nbT[0] + nbT[1]) * 0.5,
-            y2: NECK_Y + 12,
-            t: 0.2,
-            maxT: 0.2,
-          });
-        }
-        const cols = 3;
-        for (let m = 0; m < sp.turReinforce; m++) {
-          const tx = nbT[0] + 14 + ((m % cols) / (cols - 1)) * spanT + (Math.random() - 0.5) * 6;
-          const ty = NECK_Y + 8 + Math.floor(m / cols) * 7;
-          this.spawnBlue(tx, ty, 'CENTER', true, false);
-        }
-      }
-      if ((this.turShellCD -= dt) <= 0 && this.red.length > 0) {
-        this.turShellCD = Math.max(2.0, 2.7 - Math.floor((s.stage - 1) / 3) * 0.15);
-        // Fire strategic anti-armor AoE shells at highest-priority threats (lowest Y / high HP)
-        const picks: RedUnit[] = [];
-        for (let sIdx = 0; sIdx < sp.turShells; sIdx++) {
-          let best: RedUnit | null = null;
-          let bestScore = -1e9;
-          for (let j = 0; j < this.red.length; j++) {
-            const cand = this.red[j];
-            if (cand.dead || cand.y > NECK_Y + 62) continue;
-            let tooClose = false;
-            for (let p = 0; p < picks.length; p++) {
-              const dxp = cand.x - picks[p].x;
-              const dyp = cand.y - picks[p].y;
-              if (dxp * dxp + dyp * dyp < 46 * 46) {
-                tooClose = true;
-                break;
-              }
-            }
-            if (tooClose) continue;
-            const score = cand.y + cand.hp * 26;
-            if (score > bestScore) {
-              bestScore = score;
-              best = cand;
-            }
-          }
-          if (best) picks.push(best);
-        }
-        let blastKills = 0;
-        const blastR2 = 30 * 30;
-        for (let p = 0; p < picks.length; p++) {
-          const tx = picks[p].x;
-          const ty = picks[p].y;
-          if (this.tracers.length < 18) {
-            this.tracers.push({ x1: 318, y1: PROP_Y - 16, x2: tx, y2: ty, t: 0.24, maxT: 0.24 });
-          }
-          if (this.rings.length < 36) {
-            this.rings.push({ x: tx, y: ty, r: 6, max: 30, col: '#fbbf24' });
-          }
-          for (let j = 0; j < this.red.length; j++) {
-            const rr = this.red[j];
-            if (rr.dead) continue;
-            const dxb = rr.x - tx;
-            const dyb = rr.y - ty;
-            if (dxb * dxb + dyb * dyb <= blastR2) {
-              rr.hp -= sp.turShellDmg;
-              if (rr.hp <= 0) {
-                rr.dead = true;
-                blastKills++;
-              }
-            }
-          }
-        }
-        if (picks.length > 0 && !demo) {
-          sfx.artillery();
-          this.addShake(2.6);
-        }
-        if (blastKills > 0) {
-          this.kills += blastKills;
-          this.goldAcc += blastKills * sp.goldPerKill;
-          this.addPop(318, NECK_Y - 2, `💥 화포 포격 ${blastKills}처치`, '#fde047');
-        }
-      }
-    }
-
-    this.ensureGridCap(Math.max(this.red.length, this.blue.length));
-    this.indexGrid(this.red, this.rH, this.rN);
-    this.indexGrid(this.blue, this.bH, this.bN);
-
-    let maxRY = -1;
-    let lkCnt = 0;
-    let lkX = 0;
-    let lkY = 0;
-    let hasBluePast = false;
-    for (let i = 0; i < this.blue.length; i++) {
-      if (!this.blue[i].dead && this.blue[i].y < NECK_Y) {
-        hasBluePast = true;
-        break;
-      }
-    }
-    for (let h0 = 0; h0 < this.heroes.length; h0++) {
-      if (!this.heroes[h0].dead && this.heroes[h0].y < NECK_Y) hasBluePast = true;
-    }
-    for (let i = 0; i < this.red.length; i++) {
-      const r0 = this.red[i];
-      if (r0.dead) continue;
-      if (r0.y > maxRY) maxRY = r0.y;
-      if (r0.y > NECK_Y - 12) {
-        lkCnt++;
-        lkX += r0.x;
-        lkY += r0.y;
-      }
-    }
-    let vanX = 210;
-    let vanY = 220;
-    if (this.red.length) {
-      let vxS = 0;
-      let vyS = 0;
-      let vC = 0;
-      for (let i = 0; i < this.red.length; i++) {
-        const r1 = this.red[i];
-        if (!r1.dead && r1.y >= maxRY - 34) {
-          vxS += r1.x;
-          vyS += r1.y;
-          vC++;
-        }
-      }
-      if (vC) {
-        vanX = vxS / vC;
-        vanY = vyS / vC;
-      }
-    }
-    if (lkCnt) {
-      lkX /= lkCnt;
-      lkY /= lkCnt;
-    } else {
-      lkX = vanX;
-      lkY = vanY;
-    }
-
-    const rDmg = 1 + (s.upg.rope - 1) * UPG_STEP.rope;
-    const nbP = wallBounds(ti, NECK_Y);
-    const pMid = (nbP[0] + nbP[1]) * 0.5;
-    const pHalf = (nbP[1] - nbP[0] - 16) * 0.5;
-
-    const blueCount = this.blue.length;
-    for (let i = 0; i < blueCount; i++) {
-      const b = this.blue[i];
-      if (b.dead) continue;
-      b.prevY = b.y;
-      if (b.originLane === 'LEFT' && this.lRope > 0 && b.y <= ROPE_Y + 6 && b.prevY >= ROPE_Y - 6) {
-        this.lRope = Math.max(0, this.lRope - rDmg);
-        this.underlayDirty = true;
-        b.dead = true;
-        this.rings.push({ x: b.x, y: ROPE_Y, r: 3, max: 14, col: '#fde047' });
-        if (this.lRope <= 0) {
-          this.addPop(104, ROPE_Y - 18, '좌측 개방!', '#60a5fa');
-          if (!demo) {
-            sfx.ropeBreak();
-            this.addShake(3.5);
-          }
-        }
-        continue;
-      }
-      if (
-        (b.originLane === 'CENTER' || b.originLane === 'C') &&
-        this.cRope > 0 &&
-        b.y <= ROPE_Y + 6 &&
-        b.prevY >= ROPE_Y - 6
-      ) {
-        this.cRope = Math.max(0, this.cRope - rDmg);
-        this.underlayDirty = true;
-        b.dead = true;
-        this.rings.push({ x: b.x, y: ROPE_Y, r: 3, max: 15, col: '#fde047' });
-        if (this.cRope <= 0) {
-          this.addPop(ti === 3 ? 248.5 : 210, ROPE_Y - 18, ti === 3 ? '⚡ C루트 돌파!' : '⚡ 중앙 돌파!', '#c084fc');
-          if (!demo) {
-            sfx.ropeBreak();
-            this.addShake(4.2);
-          }
-        }
-        continue;
-      }
-      if (
-        ti === 1 &&
-        ((b.originLane === 'RIGHT' && b.y <= PROP_Y + 22) ||
-          (b.y <= PROP_Y + 22 && b.y >= SEAL_TOP + 2 && b.x >= DIV_R))
-      ) {
-        b.dead = true;
-        this.rings.push({ x: 318, y: PROP_Y, r: 4, max: 16, col: '#fde047' });
-        if (this.turHP > 0) {
-          this.turHP = Math.max(0, this.turHP - rDmg);
-          this.underlayDirty = true;
-          if (this.turHP <= 0) {
-            this.addPop(318, PROP_Y - 30, '⚡ 황금 화포 점령!', '#fde047');
-            if (!demo) {
-              sfx.ropeBreak();
-              this.addShake(4.8);
-            }
-          }
-        } else {
-          // Overcharge captured turret slightly when shooting the sealed turret bay
-          this.turCD = Math.max(0, this.turCD - 0.06);
-          this.turShellCD = Math.max(0, this.turShellCD - 0.08);
-        }
-        continue;
-      }
-      if (
-        ti === 2 &&
-        ((b.originLane === 'RIGHT' && b.y <= PROP_Y + 18) ||
-          (b.y <= PROP_Y + 18 && b.y >= SEAL_TOP + 2 && b.x >= DIV_R))
-      ) {
-        this.consumeShrineSoldier(b, sp);
-        continue;
-      }
-      if (
-        ti === 3 &&
-        ((b.originLane === 'A' && b.y <= PROP_Y + 20) ||
-          (b.y <= PROP_Y + 20 && b.y >= SEAL_TOP + 2 && b.x <= DIV4_1))
-      ) {
-        this.hitBombPropA(b, rDmg, sp);
-        continue;
-      }
-      if (
-        ti === 3 &&
-        ((b.originLane === 'D' && b.y <= PROP_Y + 20) ||
-          (b.y <= PROP_Y + 20 && b.y >= SEAL_TOP + 2 && b.x >= DIV4_3))
-      ) {
-        this.hitBombPropD(b, rDmg, sp);
-        continue;
-      }
-
-      const bSpd = b.y > DIV_BOT + 10 ? 162.8 : 58.0;
-      let vx = 0;
-      let vy = -bSpd;
-      if (b.y > DIV_TOP) {
-        if (ti === 3) {
-          if (b.originLane === 'A') b.x = Math.max(58, Math.min(DIV4_1 - 5, b.x));
-          else if (b.originLane === 'B') b.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, b.x));
-          else if (b.originLane === 'C') b.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, b.x));
-          else b.x = Math.max(DIV4_3 + 5, Math.min(362, b.x));
-        } else {
-          if (b.originLane === 'LEFT') b.x = Math.max(58, Math.min(DIV_L - 5, b.x));
-          else if (b.originLane === 'CENTER') b.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, b.x));
-          else b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
-        }
-      } else if (b.y > NECK_Y) {
-        vx = (pMid + b.spread * pHalf - b.x) * 4.2;
-        if (lkCnt > 0 && Math.abs(lkY - b.y) < 48) {
-          const pd = Math.hypot(lkX - b.x, lkY - b.y) || 1;
-          vx = ((lkX - b.x) / pd) * bSpd * 0.85;
-        }
-      } else if (this.red.length) {
-        const bcx = (b.x / CELL) | 0;
-        const bcy = (b.y / CELL) | 0;
-        let vIdx = -1;
-        let bestY = -1e9;
-        for (let dy = -10; dy <= 10; dy++) {
-          const ny = bcy + dy;
-          if (ny < 0 || ny >= GH) continue;
-          for (let dx = -10; dx <= 10; dx++) {
-            const nx = bcx + dx;
-            if (nx < 0 || nx >= GW) continue;
-            for (let rj = this.rH[ny * GW + nx]; rj !== -1; rj = this.rN[rj]) {
-              const cr = this.red[rj];
-              if (cr.dead) continue;
-              const d2 = (cr.x - b.x) * (cr.x - b.x) + (cr.y - b.y) * (cr.y - b.y);
-              if (d2 <= 115 * 115) {
-                const pri = cr.y - Math.sqrt(d2) * 0.18;
-                if (pri > bestY) {
-                  bestY = pri;
-                  vIdx = rj;
-                }
-              }
-            }
-          }
-        }
-        if (vIdx !== -1) {
-          const tr = this.red[vIdx];
-          const td = Math.hypot(tr.x - b.x, tr.y - b.y) || 1;
-          vx = ((tr.x - b.x) / td) * 58.0;
-          vy = ((tr.y - b.y) / td) * 58.0;
-        } else if (lkCnt > 0 && b.y > 235) {
-          const ld = Math.hypot(lkX - b.x, lkY - b.y) || 1;
-          vx = ((lkX - b.x) / ld) * 58.0;
-          vy = ((lkY - b.y) / ld) * 58.0;
-        } else {
-          const wf = wallBounds(ti, Math.max(140, vanY));
-          const aimX = Math.max(wf[0] + 10, Math.min(wf[1] - 10, vanX + b.spread * (wf[1] - wf[0] - 22) * 0.38));
-          const ad = Math.hypot(aimX - b.x, vanY - b.y) || 1;
-          vx = ((aimX - b.x) / ad) * 50;
-          vy = Math.min(-24, ((vanY - b.y) / ad) * 58.0);
-        }
-      }
-      b.x += vx * dt;
-      b.y += vy * dt;
-
-      if (ti === 1 && b.originLane === 'RIGHT') {
-        b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
-        if (b.y <= PROP_Y + 22) {
-          b.dead = true;
-          this.rings.push({ x: 318, y: PROP_Y, r: 4, max: 16, col: '#fde047' });
-          if (this.turHP > 0) {
-            this.turHP = Math.max(0, this.turHP - rDmg);
-            this.underlayDirty = true;
-            if (this.turHP <= 0) {
-              this.addPop(318, PROP_Y - 30, '⚡ 황금 화포 점령!', '#fde047');
-              if (!demo) {
-                sfx.ropeBreak();
-                this.addShake(4.8);
-              }
-            }
-          } else {
-            this.turCD = Math.max(0, this.turCD - 0.06);
-            this.turShellCD = Math.max(0, this.turShellCD - 0.08);
-          }
-        }
-        continue;
-      }
-      if (ti === 2 && b.originLane === 'RIGHT') {
-        b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
-        if (b.y <= PROP_Y + 18) {
-          this.consumeShrineSoldier(b, sp);
-        }
-        continue;
-      }
-      if (ti === 3 && b.originLane === 'A') {
-        b.x = Math.max(58, Math.min(DIV4_1 - 5, b.x));
-        if (b.y <= PROP_Y + 20) this.hitBombPropA(b, rDmg, sp);
-        continue;
-      }
-      if (ti === 3 && b.originLane === 'D') {
-        b.x = Math.max(DIV4_3 + 5, Math.min(362, b.x));
-        if (b.y <= PROP_Y + 20) this.hitBombPropD(b, rDmg, sp);
-        continue;
-      }
-
-      if (ti === 2 && b.originLane === 'LEFT') {
-        for (let si = 0; si < 3; si++) {
-          if (!(b.st & (1 << si)) && b.prevY >= STAIR_Y[si] && b.y < STAIR_Y[si]) {
-            b.st |= 1 << si;
-            this.multBlue(b, 2, '+1', '#60a5fa', 7);
-          }
-        }
-      } else if (!b.tier1Used) {
-        if (ti === 3) {
-          if (b.originLane === 'B' && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
-            b.tier1Used = true;
-            this.multBlue(b, 3, 'x3', '#38bdf8');
-          } else if (b.originLane === 'C' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
-            b.tier1Used = true;
-            this.multBlue(b, 6, 'x6', '#c084fc');
-          }
-        } else if (b.originLane === 'LEFT' && this.lRope <= 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
-          b.tier1Used = true;
-          const lm = ti === 1 ? 2 : 4;
-          this.multBlue(b, lm, 'x' + lm, ti === 1 ? '#38bdf8' : '#60a5fa');
-        } else if (b.originLane === 'CENTER' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
-          b.tier1Used = true;
-          this.multBlue(b, 6, 'x6', '#c084fc');
-        } else if (b.originLane === 'RIGHT' && ti === 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
-          b.tier1Used = true;
-          this.multBlue(b, 2, 'x2', '#38bdf8');
-        }
-      }
-      if (!b.neckUsed && b.prevY >= NECK_Y && b.y < NECK_Y) {
-        b.neckUsed = true;
-        b.x = Math.max(nbP[0] + 7, Math.min(nbP[1] - 7, pMid + b.spread * pHalf * 0.85));
-        this.multBlue(b, sp.neck, 'x' + sp.neck, '#c084fc');
-      }
-      const wbb = wallBounds(ti, b.y);
-      b.x = Math.max(wbb[0] + 5, Math.min(wbb[1] - 5, b.x));
-      if ((ti === 1 || ti === 2) && b.originLane === 'CENTER' && b.y >= SEAL_TOP + 4) {
-        b.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, b.x));
-      } else if (ti === 3 && b.y >= SEAL_TOP + 4) {
-        if (b.originLane === 'B') b.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, b.x));
-        else if (b.originLane === 'C') b.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, b.x));
-      }
-      b.y = Math.max(122, b.y);
-    }
-
-    const slow = !demo && this.timeSec < 3.0 ? 0.8 : 1.0;
-    const hidLane =
-      ti === 3
-        ? this.canX < DIV4_2
-          ? 0
-          : 1
-        : this.canX < DIV_L
-          ? 0
-          : this.canX > DIV_R
-            ? ti === 0
-              ? 2
-              : 1
-            : 1;
-
-    let blueUpperCnt = 0;
-    let blueUpperX = 0;
-    let blueUpperY = 0;
-    let blueUpperMinX = W;
-    let blueUpperMaxX = 0;
-    const blueLaneCnt: [number, number, number] = [0, 0, 0];
-    for (let i = 0; i < this.blue.length; i++) {
-      const bu = this.blue[i];
-      if (bu.dead) continue;
-      if (bu.y < NECK_Y + 24) {
-        blueUpperCnt++;
-        blueUpperX += bu.x;
-        blueUpperY += bu.y;
-        if (bu.x < blueUpperMinX) blueUpperMinX = bu.x;
-        if (bu.x > blueUpperMaxX) blueUpperMaxX = bu.x;
-      } else if (ti === 3) {
-        if (bu.x >= DIV4_1 && bu.x < DIV4_2) blueLaneCnt[0]++;
-        else if (bu.x >= DIV4_2 && bu.x <= DIV4_3) blueLaneCnt[1]++;
+      const stNum = Number(raw.stage);
+      s.stage = Number.isFinite(stNum) ? Math.max(1, Math.min(s.unlocked, Math.floor(stNum))) : 1;
+      s.hard = !!raw.hard;
+      if (raw.mode === 'std' || raw.mode === 'hard' || raw.mode === 'endless') {
+        s.mode = raw.mode;
       } else {
-        const li = bu.x < DIV_L ? 0 : bu.x > DIV_R ? 2 : 1;
-        blueLaneCnt[li]++;
+        s.mode = s.hard ? 'hard' : 'std';
       }
-    }
-    if (blueUpperCnt > 0) {
-      blueUpperX /= blueUpperCnt;
-      blueUpperY /= blueUpperCnt;
-    }
-
-    const cs = ti === 3 ? [171.5, 248.5, 248.5] : ti === 0 ? [104, 210, 316] : [104, 210, 210];
-    const sps = ti === 3 ? [26, 26, 26] : [34, 44, 36];
-    const openLanes: number[] = [];
-    if (ti === 3) {
-      openLanes.push(0); // Route B (open x3)
-      if (this.cRope <= 0) openLanes.push(1); // Route C (x6 behind rope)
-    } else {
-      if (this.lRope <= 0) openLanes.push(0);
-      if (this.cRope <= 0) openLanes.push(1);
-      if (ti === 0) openLanes.push(2);
-      if (openLanes.length === 0) openLanes.push(ti === 0 ? 2 : 0);
-    }
-
-    let weakLane = openLanes[0];
-    let bestLaneScore = 1e9;
-    for (let oi = 0; oi < openLanes.length; oi++) {
-      const li = openLanes[oi];
-      const score = blueLaneCnt[li] + (li === hidLane ? 12 : 0);
-      if (score < bestLaneScore) {
-        bestLaneScore = score;
-        weakLane = li;
-      }
-    }
-
-    const steerRate = Math.min(1, 8.5 * dt);
-    const wbUpper = blueUpperCnt > 0 ? wallBounds(ti, Math.min(NECK_Y, blueUpperY + 20)) : null;
-
-    for (let i = 0; i < this.red.length; i++) {
-      const r = this.red[i];
-      if (r.dead) continue;
-      r.prevY = r.y;
-      const rcx = (r.x / CELL) | 0;
-      const rcy = (r.y / CELL) | 0;
-      let nB = -1;
-      let nBD2 = 138 * 138;
-      for (let dy = -8; dy <= 10; dy++) {
-        const ny = rcy + dy;
-        if (ny < 0 || ny >= GH) continue;
-        for (let dx = -11; dx <= 11; dx++) {
-          const nx = rcx + dx;
-          if (nx < 0 || nx >= GW) continue;
-          for (let bj = this.bH[ny * GW + nx]; bj !== -1; bj = this.bN[bj]) {
-            const cb = this.blue[bj];
-            if (cb.dead) continue;
-            // Don't chase blue units across an intact blocking rope
-            if (r.y < ROPE_Y - 6 && cb.y > ROPE_Y - 6 && this.isLaneBlockedForRed(ti, cb.x)) continue;
-            const qx = cb.x - r.x;
-            const qy = cb.y - r.y;
-            const qd2 = qx * qx + qy * qy;
-            if (qy >= -72 && qy <= 116 && qd2 < nBD2) {
-              nBD2 = qd2;
-              nB = bj;
-            }
-          }
-        }
-      }
-
-      let nH = -1;
-      let nHD2 = 128 * 128;
-      for (let h0 = 0; h0 < this.heroes.length; h0++) {
-        const ch = this.heroes[h0];
-        if (ch.dead) continue;
-        const hdx = ch.x - r.x;
-        const hdy = ch.y - r.y;
-        const hd2 = hdx * hdx + hdy * hdy;
-        if (hdy >= -70 && hdy <= 110 && hd2 < nHD2) {
-          nHD2 = hd2;
-          nH = h0;
-        }
-      }
-
-      const upperRush = hasBluePast && r.y < NECK_Y ? 1.24 : 1.0;
-      let wantVx = 0;
-      let wantVy = 25.5 * slow;
-      let spd = 25.5 * upperRush * slow;
-
-      const inBlockedPocket = r.y > DIV_TOP - 6 && r.y <= ROPE_Y - 8 && this.isLaneBlockedForRed(ti, r.x);
-
-      if (inBlockedPocket) {
-        // Blocked by an intact rope/turret: back out above DIV_TOP and detour to an open lane
-        spd = 29.0 * slow;
-        const aimX = cs[weakLane];
-        const aimY = DIV_TOP - 16;
-        const ad = Math.hypot(aimX - r.x, aimY - r.y) || 1;
-        wantVx = ((aimX - r.x) / ad) * spd;
-        wantVy = ((aimY - r.y) / ad) * spd;
-      } else if (nH !== -1 && (nB === -1 || nHD2 < nBD2) && (r.y < BREACH_Y - 52 || nHD2 < 48 * 48)) {
-        const th = this.heroes[nH];
-        const dx = th.x - r.x;
-        const dy = th.y - r.y;
-        const dist = Math.sqrt(nHD2) || 1;
-        spd = (dist < 42 ? 33.5 : 31.0) * upperRush * slow;
-        wantVx = (dx / dist) * spd;
-        wantVy = (dy / dist) * spd;
-      } else if (nB !== -1 && (r.y < BREACH_Y - 52 || nBD2 < 44 * 44)) {
-        const tb = this.blue[nB];
-        const dx = tb.x - r.x;
-        const dy = tb.y - r.y;
-        const dist = Math.sqrt(nBD2) || 1;
-        if (dist < 34) {
-          // Close-range melee pounce from any angle (including side/rear wrap)
-          spd = 34.0 * upperRush * slow;
-          wantVx = (dx / dist) * spd;
-          wantVy = (dy / dist) * spd;
-        } else if (r.flank === 0) {
-          // Direct frontline charger pins blue units in place
-          spd = 30.5 * upperRush * slow;
-          wantVx = (dx / dist) * spd;
-          wantVy = (dy / dist) * spd;
-        } else if (r.y > tb.y + 42) {
-          // Already slipped past blue — surge to breach line instead of stalling back
-          spd = 30.0 * slow;
-          wantVx = (dx / dist) * spd * 0.25;
-          wantVy = spd * 0.96;
-        } else {
-          // Flanker: arc wide around the outside of the blue group, then snap inward ("쌈싸먹기")
-          const wbT = wallBounds(ti, tb.y);
-          let side = r.flank;
-          if (side < 0 && tb.x - wbT[0] < 24) side = 1;
-          else if (side > 0 && wbT[1] - tb.x < 24) side = -1;
-
-          let aimX: number;
-          let aimY: number;
-          if (r.y < tb.y - 10) {
-            const anchorX =
-              side < 0
-                ? Math.min(tb.x, blueUpperCnt > 0 && r.y < NECK_Y ? blueUpperMinX : tb.x)
-                : Math.max(tb.x, blueUpperCnt > 0 && r.y < NECK_Y ? blueUpperMaxX : tb.x);
-            const offset = Math.max(24, Math.min(54, dist * 0.55));
-            aimX = Math.max(wbT[0] + RED_WALL_PAD + 2, Math.min(wbT[1] - RED_WALL_PAD - 2, anchorX + side * offset));
-            aimY = Math.min(BREACH_Y, tb.y + 18);
-            spd = 32.0 * upperRush * slow;
-          } else {
-            // Alongside or slightly behind target -> collapse sharply inward to surround
-            aimX = tb.x;
-            aimY = tb.y - 3;
-            spd = 33.0 * upperRush * slow;
-          }
-          const ad = Math.hypot(aimX - r.x, aimY - r.y) || 1;
-          wantVx = ((aimX - r.x) / ad) * spd;
-          wantVy = ((aimY - r.y) / ad) * spd;
-        }
-      } else if (r.y < NECK_Y + 24 && blueUpperCnt > 0 && wbUpper) {
-        // Swarm rally: trailing/flank enemies rush in immediately instead of waiting their turn
-        spd = 31.5 * slow;
-        let aimX = blueUpperX;
-        let aimY = Math.min(NECK_Y + 12, blueUpperY + 22);
-        if (r.flank < 0) {
-          aimX = Math.max(wbUpper[0] + RED_WALL_PAD + 2, blueUpperMinX - 28);
-        } else if (r.flank > 0) {
-          aimX = Math.min(wbUpper[1] - RED_WALL_PAD - 2, blueUpperMaxX + 28);
-        }
-        const ad = Math.hypot(aimX - r.x, aimY - r.y) || 1;
-        wantVx = ((aimX - r.x) / ad) * spd;
-        wantVy = ((aimY - r.y) / ad) * spd;
-      } else {
-        // Open advance: catch-up pack above neck, multi-lane split below neck
-        let desX: number;
-        if (r.y < NECK_Y - 28) {
-          const wbr = wallBounds(ti, Math.min(NECK_Y, r.y + 22));
-          desX = (wbr[0] + wbr[1]) * 0.5 + r.slot * (wbr[1] - wbr[0]) * 0.44;
-          const catchUp = maxRY > 0 && r.y < maxRY - 30 ? 1.2 : 1.0;
-          spd = 25.5 * upperRush * catchUp * slow;
-        } else {
-          let targetLane: number;
-          if (openLanes.length === 1) {
-            targetLane = openLanes[0];
-          } else if (r.flank < 0) {
-            const leftOpen = openLanes[0];
-            targetLane = leftOpen === hidLane ? weakLane : leftOpen;
-          } else if (r.flank > 0) {
-            const rightOpen = openLanes[openLanes.length - 1];
-            targetLane = rightOpen === hidLane ? weakLane : rightOpen;
-          } else {
-            targetLane = weakLane;
-          }
-          desX = cs[targetLane] + r.slot * sps[targetLane];
-          spd = 27.5 * slow;
-        }
-        const steerX = Math.max(-0.78, Math.min(0.78, (desX - r.x) / 24));
-        wantVx = steerX * spd;
-        wantVy = Math.sqrt(Math.max(0, 1 - steerX * steerX)) * spd;
-      }
-
-      r.vx += (wantVx - r.vx) * steerRate;
-      r.vy += (wantVy - r.vy) * steerRate;
-      const bossSpdScale = r.isBoss ? (r.bossType === 'overlord' ? 0.6 : 0.68) : 1.0;
-      r.x += r.vx * bossSpdScale * dt;
-      r.y += r.vy * bossSpdScale * dt;
-      const wb4 = wallBounds(ti, r.y);
-      r.x = Math.max(wb4[0] + RED_WALL_PAD, Math.min(wb4[1] - RED_WALL_PAD, r.x));
-      r.y = Math.max(122, r.y);
-      this.enforceRedRopeBlock(ti, r);
-      if (!demo && r.y > this.deepestRedY) this.deepestRedY = r.y;
-      if (!demo && r.y >= BREACH_Y) {
-        this.finishBattle(false);
-        return;
-      }
-      if (demo && r.y >= BREACH_Y) r.dead = true;
-    }
-
-    for (let h = 0; h < this.heroes.length; h++) {
-      const hr = this.heroes[h];
-      if (hr.dead) continue;
-      if (!hr.awk && hr.y <= NECK_Y) {
-        hr.awk = true;
-        hr.hp = sp.heroAwkHp;
-        hr.max = sp.heroAwkHp;
-        this.addPop(hr.x, hr.y - 18, `⚡ 대교 각성 HP ${sp.heroAwkHp}!`, '#fde047');
-      }
-
-      // Physical collision detection: hero stops when blocked by enemies (no strange passive push)
-      let frontBlocked = 0;
-      let contactCnt = 0;
-      const colD2 = HERO_COLLIDE_DIST * HERO_COLLIDE_DIST;
-      const blkD2 = (HERO_COLLIDE_DIST + 7) * (HERO_COLLIDE_DIST + 7);
-      for (let j = 0; j < this.red.length; j++) {
-        const r2 = this.red[j];
-        if (r2.dead) continue;
-        const dxH = r2.x - hr.x;
-        const dyH = r2.y - hr.y;
-        const d2H = dxH * dxH + dyH * dyH;
-        if (d2H < blkD2 && dyH <= 14) {
-          frontBlocked++;
-        }
-        if (d2H < colD2) {
-          contactCnt++;
-        }
-      }
-
-      // Follow regular soldiers' open route; hero cannot bypass intact ropes
-      const openHeroLaneX = this.cRope <= 0 ? 210 : this.lRope <= 0 ? 104 : 316;
-      const hitCenterRope =
-        this.cRope > 0 && hr.x >= DIV_L - 8 && hr.x <= DIV_R + 8 && hr.y <= ROPE_Y + 16 && hr.y >= ROPE_Y - 18;
-      const hitLeftRope = this.lRope > 0 && hr.x < DIV_L + 8 && hr.y <= ROPE_Y + 16 && hr.y >= ROPE_Y - 18;
-
-      let targetX: number;
-      if (hr.y > DIV_BOT) {
-        targetX = openHeroLaneX;
-      } else if (hr.y > DIV_TOP) {
-        if (hitCenterRope || hitLeftRope) {
-          targetX = openHeroLaneX;
-        } else {
-          targetX = hr.x < DIV_L ? 104 : hr.x > DIV_R ? 316 : 210;
-        }
-      } else if (hr.y > NECK_Y) {
-        targetX = ti === 2 ? 185 : 210;
-      } else {
-        targetX = lkCnt ? lkX : vanX;
-      }
-
-      const xMoveScale = frontBlocked > 0 ? 1.5 : hr.y > DIV_BOT ? 5.2 : 3.2;
-      hr.x += (targetX - hr.x) * dt * xMoveScale;
-
-      if (hitCenterRope || hitLeftRope) {
-        // Blocked by intact rope: step down below divider to route through the open lane
-        hr.y = Math.min(CAN_Y - 16, hr.y + 42 * dt);
-      } else if (frontBlocked === 0) {
-        // Wait at divider entrance briefly if still aligning horizontally to open lane
-        const needsAlign = hr.y > DIV_BOT && hr.y < DIV_BOT + 18 && Math.abs(hr.x - openHeroLaneX) > 22;
-        if (!needsAlign) {
-          hr.y = Math.max(HERO_MIN_Y, hr.y - 46.2 * dt);
-        }
-      } else {
-        // Blocked by enemy collision: hold frontline or yield slightly if heavily swarmed
-        const swarmPush = frontBlocked >= 6 ? Math.min(12, (frontBlocked - 5) * 1.8) * dt : 0;
-        hr.y = Math.min(CAN_Y - 16, Math.max(HERO_MIN_Y, hr.y + swarmPush));
-      }
-
-      // Hard clamp against intact ropes and lane dividers
-      if (this.cRope > 0 && hr.x >= DIV_L - 6 && hr.x <= DIV_R + 6 && hr.y < ROPE_Y + 12 && hr.y >= ROPE_Y - 26) {
-        hr.y = ROPE_Y + 12;
-      }
-      if (this.lRope > 0 && hr.x < DIV_L + 6 && hr.y < ROPE_Y + 12 && hr.y >= ROPE_Y - 26) {
-        hr.y = ROPE_Y + 12;
-      }
-
-      const wbH = wallBounds(ti, hr.y);
-      let minHX = wbH[0] + HERO_BODY_RAD + 1;
-      let maxHX = ti === 2 && hr.y >= SEAL_TOP + 4 ? DIV_R - HERO_BODY_RAD + 2 : wbH[1] - HERO_BODY_RAD - 1;
-      if (hr.y >= DIV_TOP && hr.y <= DIV_BOT) {
-        if (hr.x < DIV_L) {
-          minHX = Math.max(minHX, 58 + HERO_BODY_RAD * 0.7);
-          maxHX = DIV_L - 12;
-        } else if (hr.x <= DIV_R) {
-          minHX = DIV_L + 12;
-          maxHX = DIV_R - 12;
-        }
-      }
-      hr.x = Math.max(minHX, Math.min(Math.max(minHX, maxHX), hr.x));
-
-      if (contactCnt > 0) {
-        hr.hp -= Math.min(13, contactCnt * 1.6) * dt;
-        if (hr.hp <= 0) {
-          hr.hp = 0;
-          hr.dead = true;
-          this.addPop(hr.x, hr.y - 20, '🛡️ 성기사 전사!', '#fda4af');
-          continue;
-        }
-      }
-
-      hr.sw = Math.max(0, hr.sw - dt * 3.2);
-      if ((hr.cd -= dt) <= 0) {
-        let hits = 0;
-        let kl = 0;
-        const mk = hr.awk ? Math.round(sp.heroCleave * 1.5) : sp.heroCleave;
-        for (let j = 0; j < this.red.length && hits < mk; j++) {
-          const r2 = this.red[j];
-          const dxH = r2.x - hr.x;
-          const dyH = r2.y - hr.y;
-          const d2H = dxH * dxH + dyH * dyH;
-          if (!r2.dead && dyH < 24 && d2H < HERO_CLEAVE_DIST * HERO_CLEAVE_DIST) {
-            r2.hp -= sp.heroDmg;
-            hits++;
-            if (r2.hp <= 0) {
-              r2.dead = true;
-              kl++;
-              if (r2.isBoss) {
-                const isOverlord = r2.bossType === 'overlord';
-                this.goldAcc += isOverlord ? 30 : 15;
-                this.addPop(
-                  r2.x,
-                  r2.y - 16,
-                  isOverlord ? '👑 패왕 격파 +30🪙!' : '👑 거인 처치 +15🪙!',
-                  isOverlord ? '#e9d5ff' : '#fde047',
-                );
-                if (!demo) {
-                  sfx.bossKill();
-                  this.addShake(isOverlord ? 6.5 : 5.0);
-                }
-              }
-            } else if (!r2.isBoss) {
-              // Slight knockback exclusively from the swiping attack
-              r2.y = Math.max(122, r2.y - 7);
-              r2.x += (dxH >= 0 ? 1 : -1) * 3.5;
-              const wbR = wallBounds(ti, r2.y);
-              r2.x = Math.max(wbR[0] + RED_WALL_PAD, Math.min(wbR[1] - RED_WALL_PAD, r2.x));
-            }
-          }
-        }
-        if (hits > 0) {
-          hr.cd = 0.38;
-          hr.sw = 1;
-          if (!demo) {
-            sfx.heroSwipe();
-            this.addShake(2.0);
-          }
-          if (kl > 0) {
-            this.kills += kl;
-            this.goldAcc += kl * sp.goldPerKill;
-          }
-          hr.hp -= Math.max(2, Math.ceil(hits * 0.22));
-          this.rings.push({ x: hr.x, y: hr.y - 10, r: 10, max: 48, col: '#fde047' });
-          this.addPop(hr.x, hr.y - 24, kl > 0 ? '⚔️ ' + kl + '명 휩쓸기!' : '⚔️ ' + hits + '명 타격!', '#fef08a');
-          if (hr.hp <= 0) {
-            hr.hp = 0;
-            hr.dead = true;
-          }
-        }
-      }
-    }
-
-    this.ensureGridCap(this.red.length);
-    this.indexGrid(this.red, this.hA, this.nA);
-    for (let i = 0; i < this.blue.length; i++) {
-      const bu = this.blue[i];
-      if (bu.dead) continue;
-      const cx = (bu.x / CELL) | 0;
-      const cy = (bu.y / CELL) | 0;
-      let hit = -1;
-      let killed = false;
-      const bD2 = COMBAT_HIT_DIST * COMBAT_HIT_DIST;
-      for (let dy = -2; dy <= 2; dy++) {
-        const ny = cy + dy;
-        if (ny < 0 || ny >= GH) continue;
-        for (let dx = -2; dx <= 2; dx++) {
-          const nx = cx + dx;
-          if (nx < 0 || nx >= GW) continue;
-          for (let j = this.hA[ny * GW + nx]; j !== -1; j = this.nA[j]) {
-            const rr = this.red[j];
-            if (rr.dead) continue;
-            const d2 = (bu.x - rr.x) * (bu.x - rr.x) + (bu.y - rr.y) * (bu.y - rr.y);
-            const bossPad = rr.bossType === 'overlord' ? 10 : 7;
-            const hitSq = rr.isBoss ? (COMBAT_HIT_DIST + bossPad) * (COMBAT_HIT_DIST + bossPad) : bD2;
-            if (d2 <= hitSq) {
-              bu.dead = true;
-              rr.hp--;
-              hit = j;
-              if (rr.hp <= 0) {
-                rr.dead = true;
-                killed = true;
-              }
-              break;
-            }
-          }
-          if (hit !== -1) break;
-        }
-        if (hit !== -1) break;
-      }
-      if (hit !== -1) {
-        const hitUnit = this.red[hit];
-        if (killed) {
-          this.kills++;
-          this.goldAcc += sp.goldPerKill;
-          if (hitUnit.isBoss) {
-            const isOverlord = hitUnit.bossType === 'overlord';
-            this.goldAcc += isOverlord ? 30 : 15;
-            this.addPop(
-              hitUnit.x,
-              hitUnit.y - 16,
-              isOverlord ? '👑 패왕 격파 +30🪙!' : '👑 거인 처치 +15🪙!',
-              isOverlord ? '#e9d5ff' : '#fde047',
-            );
-            if (!demo) {
-              sfx.bossKill();
-              this.addShake(isOverlord ? 6.5 : 5.0);
-            }
-          } else if (!demo) {
-            sfx.hit();
-          }
-        }
-        if (this.rings.length < 36) {
-          const isOverlord = hitUnit.bossType === 'overlord';
-          this.rings.push({
-            x: (bu.x + hitUnit.x) * 0.5,
-            y: (bu.y + hitUnit.y) * 0.5,
-            r: 3,
-            max: hitUnit.isBoss && killed ? (isOverlord ? 48 : 36) : killed ? 13 : 9,
-            col: isOverlord ? '#c084fc' : hitUnit.isBoss ? '#fbbf24' : killed ? '#fff' : '#fde047',
-          });
-        }
-      }
-    }
-
-    for (let i = this.blue.length - 1; i >= 0; i--) if (this.blue[i].dead) swapPop(this.blue, i);
-    for (let i = this.red.length - 1; i >= 0; i--) if (this.red[i].dead) swapPop(this.red, i);
-    for (let i = this.heroes.length - 1; i >= 0; i--) if (this.heroes[i].dead) swapPop(this.heroes, i);
-
-    this.separate(this.blue, BLUE_SEP_DIST, false, 1.4);
-    this.separate(this.red, RED_SEP_DIST, false, 1.15);
-    for (let i = 0; i < this.blue.length; i++) {
-      const u = this.blue[i];
-      const w1 = wallBounds(ti, u.y);
-      u.x = Math.max(w1[0] + 5, Math.min(w1[1] - 5, u.x));
-      if ((ti === 1 || ti === 2) && u.y >= SEAL_TOP + 4) {
-        if (u.originLane === 'CENTER') u.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, u.x));
-        else if (u.originLane === 'RIGHT') u.x = Math.max(DIV_R + 5, Math.min(362, u.x));
-      } else if (ti === 3 && u.y >= SEAL_TOP + 4) {
-        if (u.originLane === 'A') u.x = Math.max(58, Math.min(DIV4_1 - 5, u.x));
-        else if (u.originLane === 'B') u.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, u.x));
-        else if (u.originLane === 'C') u.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, u.x));
-        else if (u.originLane === 'D') u.x = Math.max(DIV4_3 + 5, Math.min(362, u.x));
-      }
-      u.y = Math.max(122, u.y);
-    }
-    for (let i = 0; i < this.red.length; i++) {
-      const u2 = this.red[i];
-      const w2 = wallBounds(ti, u2.y);
-      u2.x = Math.max(w2[0] + RED_WALL_PAD, Math.min(w2[1] - RED_WALL_PAD, u2.x));
-      u2.y = Math.max(122, u2.y);
-      this.enforceRedRopeBlock(ti, u2);
-    }
-
-    for (let i = this.rings.length - 1; i >= 0; i--) {
-      this.rings[i].r += 68 * dt;
-      if (this.rings[i].r >= this.rings[i].max) swapPop(this.rings, i);
-    }
-    for (let i = this.tracers.length - 1; i >= 0; i--) {
-      if ((this.tracers[i].t -= dt) <= 0) swapPop(this.tracers, i);
-    }
-    for (let i = this.pops.length - 1; i >= 0; i--) {
-      this.pops[i].y = Math.max(124, this.pops[i].y - 26 * dt);
-      if ((this.pops[i].t -= dt) <= 0) swapPop(this.pops, i);
-    }
-
-    if (!demo) {
-      const earned = Math.floor(this.goldAcc);
-      if (earned > this.goldPaid) {
-        const diff = earned - this.goldPaid;
-        this.goldPaid = earned;
-        this.cb.onGoldEarned(diff);
-      }
-      const totB = this.blue.length;
-      const totR = this.red.length;
-      this.hudAcc += dt;
-      if (this.hudAcc >= 0.08) {
-        this.hudAcc = 0;
-        this.cb.onHud({
-          stage: s.stage,
-          endless: sp.endless,
-          timeSec: this.timeSec,
-          duration: sp.duration,
-          spawnRate: this.curSpawnRate,
-          blue: totB,
-          red: totR,
+      s.hard = s.mode === 'hard';
+      s.muted = !!raw.muted;
+      s.tutDone = !!raw.tutDone;
+      const bestE = Number(raw.bestEndless);
+      s.bestEndless = Number.isFinite(bestE) && bestE >= 0 ? Math.round(bestE * 10) / 10 : 0;
+      const bestEK = Number(raw.bestEndlessKills);
+      s.bestEndlessKills = Number.isFinite(bestEK) && bestEK >= 0 ? Math.floor(bestEK) : 0;
+      if (raw.upg && typeof raw.upg === 'object') {
+        (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
+          const lv = Number(raw.upg[k]);
+          s.upg[k] = Number.isFinite(lv) ? Math.max(1, Math.min(99, Math.floor(lv))) : 1;
         });
       }
-      if (!sp.endless && this.timeSec >= sp.duration && totR === 0) {
-        this.finishBattle(true);
+      if (Array.isArray(raw.skills)) {
+        const owned: SkillKey[] = [];
+        for (const item of raw.skills) {
+          if (isSkillKey(item) && !owned.includes(item)) owned.push(item);
+        }
+        s.skills = owned;
+      }
+      if (Array.isArray(raw.equippedSkills)) {
+        const eq: SkillKey[] = [];
+        for (const item of raw.equippedSkills) {
+          if (isSkillKey(item) && s.skills.includes(item) && !eq.includes(item) && eq.length < 2) {
+            eq.push(item);
+          }
+        }
+        s.equippedSkills = eq;
       }
     }
+  } catch {
+    // ignore corrupted save
   }
+  return s;
+}
 
-  private drawGate(
-    ctx: CanvasRenderingContext2D,
-    x1: number,
-    x2: number,
-    y: number,
-    txt: string,
-    c1: string,
-    c2: string,
-  ): void {
-    const p1 = projectPoint(x1, y);
-    const p2 = projectPoint(x2, y);
-    const s = p1.s;
-    const gx1 = p1.x;
-    const gx2 = p2.x;
-    const gy = p1.y;
-    const pillarH = 26 * s;
-    const pillarW = Math.max(4, 6.2 * s);
-    const signH = 19 * s;
-    const signY = gy - pillarH - signH * 0.4;
+export function writeSave(s: SaveData): void {
+  const str = JSON.stringify(s);
+  mem[SAVE_KEY] = str;
+  try {
+    localStorage.setItem(SAVE_KEY, str);
+  } catch {
+    // memory fallback already updated
+  }
+}
 
-    // Ground shadows under pillars & portal threshold
-    ctx.fillStyle = 'rgba(0,0,0,0.26)';
-    ctx.fillRect(gx1 + 1, gy - 2 * s, gx2 - gx1 - 2, 4.5 * s);
+export function upgCost(s: SaveData, k: UpgradeKey): number {
+  const lv = Math.max(1, Math.min(99, Math.floor(s.upg[k] || 1)));
+  let cost = UPG_BASE[k];
+  for (let i = 1; i < lv; i++) {
+    const mult = Math.min(2.45, 1.45 + (i - 1) * 0.08);
+    cost *= mult;
+  }
+  const rounded = Math.round(cost);
+  return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
 
-    // Translucent glowing energy curtain under the arch (units visibly pass through!)
-    const fieldGrad = ctx.createLinearGradient(0, signY + signH, 0, gy);
-    fieldGrad.addColorStop(0, c1);
-    fieldGrad.addColorStop(1, 'rgba(255,255,255,0.04)');
-    ctx.save();
-    ctx.globalAlpha = 0.22;
-    ctx.fillStyle = fieldGrad;
-    ctx.fillRect(gx1 + pillarW * 0.4, signY + signH * 0.85, gx2 - gx1 - pillarW * 0.8, gy - (signY + signH * 0.85));
-    ctx.restore();
-
-    // 3D Stone & Iron Gate Pillars
-    const drawPillar = (px: number) => {
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(px - pillarW * 0.5, gy - pillarH, pillarW, pillarH + 2 * s);
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(px - pillarW * 0.5, gy - pillarH, pillarW * 0.45, pillarH);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(px - pillarW * 0.65, gy - pillarH - 2.5 * s, pillarW * 1.3, 3.5 * s);
+export function getThemeCopy(sp: StageSpec): ThemeInfo {
+  if (sp.ti === 1) {
+    return {
+      name: THEMES[1].name,
+      badge: `병목 x3 · 좌측 직통 x2 · 중앙 x6(HP ${sp.cHP}) · 황금 화포(HP ${sp.turHP})`,
+      tip: `좌측 <b>x2</b>로 버티며 우측 <b>황금 화포(HP ${sp.turHP})</b>를 점령하면 <b>병력 +${sp.turReinforce} 지원</b>과 <b>${sp.turShells}발 광역 포격(피해 ${sp.turShellDmg})</b>으로 적군을 분쇄합니다!`,
     };
-    drawPillar(gx1);
-    drawPillar(gx2);
-
-    // Elevated 3D Beveled Arch Banner
-    const bw = Math.max(16, gx2 - gx1 - 2);
-    // Underside 3D thickness lip
-    ctx.fillStyle = '#0f172a';
-    rRect(ctx, gx1 + 1, signY + 3 * s, bw, signH, 5 * s);
-    ctx.fill();
-
-    const g = ctx.createLinearGradient(0, signY, 0, signY + signH);
-    g.addColorStop(0, c1);
-    g.addColorStop(1, c2);
-    ctx.fillStyle = g;
-    rRect(ctx, gx1 + 1, signY, bw, signH, 5 * s);
-    ctx.fill();
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = Math.max(1.1, 1.5 * s);
-    ctx.stroke();
-
-    // Specular highlight strip on top edge of banner
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    rRect(ctx, gx1 + 3, signY + 1.5 * s, Math.max(6, bw - 4), 3.5 * s, 2 * s);
-    ctx.fill();
-
-    const fontPx = Math.max(10, Math.round(13.5 * s));
-    ctx.font = `900 ${fontPx}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = Math.max(2.2, 3.2 * s);
-    ctx.strokeText(txt, (gx1 + gx2) * 0.5, signY + signH * 0.72);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(txt, (gx1 + gx2) * 0.5, signY + signH * 0.72);
   }
-
-  private drawRope(ctx: CanvasRenderingContext2D, x1: number, x2: number, y: number, hp: number): void {
-    if (hp <= 0) return;
-    const p1 = projectPoint(x1, y);
-    const p2 = projectPoint(x2, y);
-    const s = p1.s;
-    const postH = 12 * s;
-    const midX = (p1.x + p2.x) * 0.5;
-    const ry = p1.y - postH * 0.7;
-
-    // Ground shadow cast by rope
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-    ctx.lineWidth = Math.max(3, 5.5 * s);
-    ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y + 1);
-    ctx.quadraticCurveTo(midX, p1.y + 4 * s, p2.x, p2.y + 1);
-    ctx.stroke();
-
-    // 3D wooden anchor stakes
-    for (const px of [p1.x, p2.x]) {
-      ctx.fillStyle = '#3b1e0a';
-      rRect(ctx, px - 3.5 * s, p1.y - postH, 7 * s, postH + 2 * s, 2 * s);
-      ctx.fill();
-      ctx.fillStyle = '#b47b44';
-      ctx.fillRect(px - 2.5 * s, p1.y - postH, 3 * s, 3 * s);
-    }
-
-    // Braided tension rope spanning stakes
-    ctx.strokeStyle = '#291709';
-    ctx.lineWidth = Math.max(5, 8 * s);
-    ctx.beginPath();
-    ctx.moveTo(p1.x, ry);
-    ctx.quadraticCurveTo(midX, ry - 7 * s, p2.x, ry);
-    ctx.stroke();
-    ctx.strokeStyle = '#c48a4e';
-    ctx.lineWidth = Math.max(3, 4.8 * s);
-    ctx.stroke();
-    ctx.strokeStyle = '#fde68a';
-    ctx.setLineDash([4 * s, 5 * s]);
-    ctx.lineWidth = Math.max(1.2, 1.8 * s);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    const fontPx = Math.max(11, Math.round(14.5 * s));
-    ctx.font = `900 ${fontPx}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = '#1e1108';
-    ctx.lineWidth = Math.max(3, 4 * s);
-    ctx.strokeText(String(Math.ceil(hp)), midX, ry - 8 * s);
-    ctx.fillStyle = '#fde047';
-    ctx.fillText(String(Math.ceil(hp)), midX, ry - 8 * s);
+  if (sp.ti === 2) {
+    return {
+      name: THEMES[2].name,
+      badge: `대교 x3 · 3단 +1 계단 · 중앙 x6(HP ${sp.cHP}) · 성기사 성소 ⚡${sp.shrineMax}`,
+      tip: `좌측 <b>+1 계단</b>과 중앙 <b>x6(HP ${sp.cHP})</b>로 버티며 우측 성소(<b>⚡${sp.shrineMax}</b>)로 <b>성기사 영웅(HP ${sp.heroHp}→${sp.heroAwkHp})</b>을 출격시키세요!`,
+    };
   }
-
-  private drawSiegeBoss(ctx: CanvasRenderingContext2D, bs: RedUnit): void {
-    const p = projectPoint(bs.x, bs.y);
-    const s = p.s;
-    const bob = Math.abs(Math.sin(this.timeSec * 6.5)) * 2.2;
-
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.scale(s, s);
-
-    // Foreshortened ground shadow & pulsing crimson war-ring
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 19, 9.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(239,68,68,0.68)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    const pr = 21 + Math.sin(this.timeSec * 8) * 1.8;
-    ctx.ellipse(0, 2, pr, pr * 0.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.translate(0, -bob);
-
-    // Heavy armored legs/boots
-    ctx.fillStyle = '#111827';
-    rRect(ctx, -11, -7, 8, 9, 2.5);
-    ctx.fill();
-    rRect(ctx, 3, -7, 8, 9, 2.5);
-    ctx.fill();
-
-    // Massive war-hammer held on right side
-    ctx.save();
-    ctx.translate(15, -16);
-    ctx.rotate(0.28 + Math.sin(this.timeSec * 6.5) * 0.12);
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(-2, -16, 4, 24);
-    ctx.fillStyle = '#334155';
-    rRect(ctx, -8, -22, 16, 10, 2.5);
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.restore();
-
-    // Barrel-chested 2.5D armored torso
-    const chestGrad = ctx.createLinearGradient(-15, -26, 15, -4);
-    chestGrad.addColorStop(0, '#ef4444');
-    chestGrad.addColorStop(0.55, '#b91c1c');
-    chestGrad.addColorStop(1, '#450a0a');
-    ctx.fillStyle = chestGrad;
-    rRect(ctx, -15, -25, 30, 21, 7);
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Iron belt & skull buckle
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(-15, -10, 30, 4.5);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(-4, -11, 8, 6);
-
-    // Spiked shoulder pauldrons
-    ctx.fillStyle = '#7f1d1d';
-    ctx.beginPath();
-    ctx.ellipse(-15, -21, 6.5, 5.2, -0.25, 0, Math.PI * 2);
-    ctx.ellipse(15, -21, 6.5, 5.2, 0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Brutal horned head
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.moveTo(-9, -31);
-    ctx.lineTo(-19, -42);
-    ctx.lineTo(-4, -36);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(9, -31);
-    ctx.lineTo(19, -42);
-    ctx.lineTo(4, -36);
-    ctx.closePath();
-    ctx.fill();
-
-    const headGrad = ctx.createRadialGradient(-3, -34, 1.5, 0, -31, 11);
-    headGrad.addColorStop(0, '#f87171');
-    headGrad.addColorStop(0.6, '#b91c1c');
-    headGrad.addColorStop(1, '#450a0a');
-    ctx.fillStyle = headGrad;
-    ctx.beginPath();
-    ctx.arc(0, -31, 10.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    // Glowing eyes
-    ctx.fillStyle = '#0f172a';
-    rRect(ctx, -7, -33, 14, 5, 2);
-    ctx.fill();
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(-5.2, -32, 3.6, 2.8);
-    ctx.fillRect(1.6, -32, 3.6, 2.8);
-
-    ctx.restore();
-
-    // Boss HP Bar
-    const barW = 42 * s;
-    const barH = Math.max(5, 6.5 * s);
-    const by = Math.max(96, p.y - 50 * s);
-    ctx.fillStyle = '#0f172a';
-    rRect(ctx, p.x - barW * 0.5 - 1, by - 1, barW + 2, barH + 2, 3);
-    ctx.fill();
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(p.x - barW * 0.5, by, barW * Math.max(0, Math.min(1, bs.hp / Math.max(1, bs.maxHp))), barH);
+  if (sp.ti === 3) {
+    return {
+      name: THEMES[3].name,
+      badge: `병목 x3 · A 폭탄(${sp.bombAHp}) · B x3 · C x6(${sp.cHP}) · D 3연폭탄(${sp.bombDHp})`,
+      tip: `<b>A 단발폭탄(HP ${sp.bombAHp})</b>·<b>D 3연속 시차폭탄(HP ${sp.bombDHp})</b>은 무한 재장전되며 광역 <b>${sp.bombDmg}피해</b>로 적 밀집군을 초토화합니다!`,
+    };
   }
+  return {
+    name: THEMES[0].name,
+    badge: `병목 x3 · 좌측 x4(HP ${sp.lHP}) · 중앙 x6(HP ${sp.cHP}) · 우측 x2`,
+    tip: `우측 <b>x2</b>로 선봉을 저지하며 중앙 밧줄(<b>HP ${sp.cHP}</b>)을 끊어 <b>x6 → x3</b> 화력으로 후반 <b>3HP</b> 적군을 돌파하세요!`,
+  };
+}
 
-  private drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit): void {
-    const p = projectPoint(bs.x, bs.y);
-    const s = p.s;
-    const t = this.timeSec;
-    const floatBob = Math.sin(t * 4.6) * 2.4;
-    const wingFlare = Math.sin(t * 5.2) * 3.2;
+export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = false): StageSpec {
+  const safeSt = Number.isFinite(st) ? Math.max(1, Math.floor(st)) : 1;
+  const safeGoldLv = Number.isFinite(goldUpgLv) ? Math.max(1, Math.floor(goldUpgLv)) : 1;
+  const ti = (safeSt - 1) % 4;
+  const cycle = endless ? 0 : Math.floor((safeSt - 1) / 4);
+  const sc = endless ? 1.0 : Math.pow(1.38, safeSt - 1) * (hard ? 1.25 : 1);
+  const propScale = endless ? 1.0 : Math.pow(1.22, safeSt - 1) * (hard ? 1.15 : 1);
+  const shrineScale = endless ? 1.0 : Math.pow(1.16, safeSt - 1) * (hard ? 1.12 : 1);
+  const bombScale = endless ? 1.0 : Math.pow(1.16, safeSt - 1) * (hard ? 1.12 : 1);
+  const heroPowerScale = endless ? 1.0 : Math.pow(1.15, safeSt - 1) * (hard ? 1.1 : 1);
+  const isStage1Theme = ti === 0;
+  const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 ? 30 : 32;
+  const heroHp = Math.round(65 * heroPowerScale);
+  return {
+    ti,
+    neck: 3,
+    van: Math.round(28 * sc),
+    baseRate: Math.round((endless ? 9 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : 11.0) * sc),
+    peakRate: Math.round((endless ? 40 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : 34) * sc),
+    duration: endless ? 99999 : isStage1Theme ? 24 : ti === 1 ? 32 : 34,
+    hard: !endless && hard,
+    endless,
+    bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1)),
+    overlordHp: Math.round((20 + safeSt * 6) * 1.35),
+    cHP: Math.round(baseCenterHp * propScale),
+    lHP: ti === 0 ? Math.round(14 * propScale) : 0,
+    turHP: Math.round(26 * propScale),
+    turReinforce: 6 + cycle * 2 + (hard && !endless ? 1 : 0),
+    turInterval: Math.max(1.2, 1.7 - cycle * 0.14),
+    turShells: 2 + cycle,
+    turShellDmg: 2 + Math.floor(cycle / 2),
+    shrineMax: endless ? 14 : Math.round(12 * shrineScale),
+    heroHp,
+    heroAwkHp: Math.round(heroHp * 1.6),
+    heroCleave: 16 + cycle * 4,
+    heroDmg: 2 + (cycle >= 1 ? 1 : 0),
+    bombAHp: Math.round(10 * bombScale),
+    bombDHp: Math.round(22 * bombScale),
+    bombDmg: 3 + cycle,
+    bombRadius: Math.min(68, 50 + cycle * 5),
+    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + (safeGoldLv - 1) * UPG_STEP.gold),
+  };
+}
 
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.scale(s, s);
-
-    // 1. Foreshortened Dark Void Runic Ground Circle
-    ctx.fillStyle = 'rgba(15, 6, 32, 0.56)';
-    ctx.beginPath();
-    ctx.ellipse(0, 3, 27, 13.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.save();
-    ctx.translate(0, 3);
-    ctx.scale(1, 0.5);
-    ctx.rotate(t * 1.45);
-    ctx.strokeStyle = 'rgba(192,132,252,0.85)';
-    ctx.lineWidth = 2.4;
-    ctx.setLineDash([8, 5]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 29, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(244,63,94,0.8)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, Math.PI * 2);
-    ctx.stroke();
-    // 4 glowing arcane diamonds orbiting the sigil
-    ctx.fillStyle = '#f0abfc';
-    for (let k = 0; k < 4; k++) {
-      const ang = k * Math.PI * 0.5;
-      ctx.beginPath();
-      ctx.arc(Math.cos(ang) * 29, Math.sin(ang) * 29, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    ctx.translate(0, -floatBob);
-
-    // 2. Twin Jagged Obsidian-Crimson Spectral Wings / War Mantle
-    for (const dir of [-1, 1]) {
-      ctx.save();
-      ctx.scale(dir, 1);
-      // Crimson-violet glowing wing membrane
-      const wGrad = ctx.createLinearGradient(8, -32, 34, -12);
-      wGrad.addColorStop(0, '#581c87');
-      wGrad.addColorStop(0.5, '#be123c');
-      wGrad.addColorStop(1, '#f43f5e');
-      ctx.fillStyle = wGrad;
-      ctx.beginPath();
-      ctx.moveTo(8, -28);
-      ctx.lineTo(31 + wingFlare, -44 - wingFlare * 0.4);
-      ctx.lineTo(25 + wingFlare * 0.6, -24);
-      ctx.lineTo(34 + wingFlare * 0.8, -19);
-      ctx.lineTo(19, -9);
-      ctx.lineTo(10, -14);
-      ctx.closePath();
-      ctx.fill();
-      // Sharp obsidian wing spine rim
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-      ctx.strokeStyle = '#e879f9';
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.moveTo(10, -28);
-      ctx.lineTo(30 + wingFlare, -43 - wingFlare * 0.4);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 3. Flowing Tattered Obsidian Cloak behind legs
-    ctx.fillStyle = '#09090b';
-    ctx.beginPath();
-    ctx.moveTo(-14, -18);
-    ctx.lineTo(14, -18);
-    ctx.lineTo(19, 3);
-    ctx.lineTo(8, -1);
-    ctx.lineTo(0, 5);
-    ctx.lineTo(-8, -1);
-    ctx.lineTo(-19, 3);
-    ctx.closePath();
-    ctx.fill();
-
-    // 4. Armored Greaves
-    ctx.fillStyle = '#1e1b4b';
-    rRect(ctx, -10.5, -9, 7.2, 11, 2.2);
-    ctx.fill();
-    rRect(ctx, 3.3, -9, 7.2, 11, 2.2);
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.0;
-    ctx.strokeRect(-10, -8, 6.2, 5);
-    ctx.strokeRect(3.8, -8, 6.2, 5);
-
-    // 5. Runic Crimson-Plasma Greatsword angled menacingly forward
-    ctx.save();
-    ctx.translate(18, -18);
-    ctx.rotate(0.42 + Math.sin(t * 4.5) * 0.08);
-    // Glowing plasma aura around blade
-    ctx.shadowColor = '#f43f5e';
-    ctx.shadowBlur = 10;
-    const bladeGrad = ctx.createLinearGradient(0, -34, 0, 2);
-    bladeGrad.addColorStop(0, '#fef08a');
-    bladeGrad.addColorStop(0.35, '#fb7185');
-    bladeGrad.addColorStop(1, '#7e22ce');
-    ctx.fillStyle = bladeGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, -35);
-    ctx.lineTo(5.5, -25);
-    ctx.lineTo(3.8, 0);
-    ctx.lineTo(-3.8, 0);
-    ctx.lineTo(-5.5, -25);
-    ctx.closePath();
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    // Inner obsidian rune fuller
-    ctx.fillStyle = '#1e1b4b';
-    ctx.fillRect(-1.4, -27, 2.8, 25);
-    // Gold ornate crossguard & grip
-    ctx.fillStyle = '#fbbf24';
-    rRect(ctx, -8.5, -1.5, 17, 4, 1.5);
-    ctx.fill();
-    ctx.fillStyle = '#312e81';
-    ctx.fillRect(-2, 2.5, 4, 9);
-    ctx.restore();
-
-    // 6. Sleek Sculpted Obsidian-Gold Plate Torso
-    const armorGrad = ctx.createLinearGradient(0, -33, 0, -6);
-    armorGrad.addColorStop(0, '#312e81');
-    armorGrad.addColorStop(0.45, '#1e1b4b');
-    armorGrad.addColorStop(1, '#09090b');
-    ctx.fillStyle = armorGrad;
-    ctx.beginPath();
-    ctx.moveTo(-16, -30);
-    ctx.lineTo(16, -30);
-    ctx.lineTo(12, -7);
-    ctx.lineTo(0, -3);
-    ctx.lineTo(-12, -7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    // Glowing Molten Abyssal Chest Core
-    const corePulse = 0.78 + Math.sin(t * 9) * 0.22;
-    ctx.fillStyle = `rgba(244,63,94,${corePulse})`;
-    ctx.beginPath();
-    ctx.moveTo(0, -25.5);
-    ctx.lineTo(5.5, -19.5);
-    ctx.lineTo(0, -13.5);
-    ctx.lineTo(-5.5, -19.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(0, -19.5, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 7. Layered Spiked Royal Shoulder Pauldrons
-    for (const dir of [-1, 1]) {
-      ctx.save();
-      ctx.scale(dir, 1);
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.moveTo(10, -32);
-      ctx.lineTo(24, -36);
-      ctx.lineTo(22, -23);
-      ctx.lineTo(11, -21);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      // Shoulder crimson gem
-      ctx.fillStyle = '#e879f9';
-      ctx.beginPath();
-      ctx.arc(17, -28.5, 2.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 8. Crowned Demon-Knight Obsidian Helm & Sweeping Curved Horns
-    // Twin sweeping curved horns (obsidian base -> crimson-gold tips)
-    for (const dir of [-1, 1]) {
-      ctx.save();
-      ctx.scale(dir, 1);
-      const hornGrad = ctx.createLinearGradient(7, -38, 22, -55);
-      hornGrad.addColorStop(0, '#1e1b4b');
-      hornGrad.addColorStop(0.6, '#be123c');
-      hornGrad.addColorStop(1, '#fde047');
-      ctx.fillStyle = hornGrad;
-      ctx.beginPath();
-      ctx.moveTo(7, -39);
-      ctx.quadraticCurveTo(21, -42, 23, -55);
-      ctx.quadraticCurveTo(15, -49, 10, -45);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Crown centerpiece crest
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.moveTo(0, -52);
-    ctx.lineTo(4.5, -43);
-    ctx.lineTo(-4.5, -43);
-    ctx.closePath();
-    ctx.fill();
-
-    // Angular obsidian helmet face
-    const helmGrad = ctx.createLinearGradient(0, -47, 0, -29);
-    helmGrad.addColorStop(0, '#312e81');
-    helmGrad.addColorStop(1, '#09090b');
-    ctx.fillStyle = helmGrad;
-    ctx.beginPath();
-    ctx.moveTo(-10, -41);
-    ctx.lineTo(0, -47);
-    ctx.lineTo(10, -41);
-    ctx.lineTo(8.5, -31);
-    ctx.lineTo(0, -27.5);
-    ctx.lineTo(-8.5, -31);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    // Blazing V-shaped Visor Eyes
-    ctx.fillStyle = '#020617';
-    ctx.beginPath();
-    ctx.moveTo(-7.5, -38);
-    ctx.lineTo(0, -35.2);
-    ctx.lineTo(7.5, -38);
-    ctx.lineTo(6.5, -33.8);
-    ctx.lineTo(0, -32.2);
-    ctx.lineTo(-6.5, -33.8);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.moveTo(-6.2, -37.2);
-    ctx.lineTo(-1.4, -35.5);
-    ctx.lineTo(-5.2, -34.2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(6.2, -37.2);
-    ctx.lineTo(1.4, -35.5);
-    ctx.lineTo(5.2, -34.2);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
-
-    // 9. Styled Boss Nameplate & Gradient HP Bar
-    const barW = 54 * s;
-    const barH = Math.max(6, 7.2 * s);
-    const by = Math.max(106, p.y - 62 * s);
-    ctx.font = `900 ${Math.max(9.5, Math.round(11 * s))}px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = 3;
-    ctx.strokeText('👑 심연의 패왕', p.x, by - 4 * s);
-    ctx.fillStyle = '#f5d0fe';
-    ctx.fillText('👑 심연의 패왕', p.x, by - 4 * s);
-
-    ctx.fillStyle = '#09090b';
-    rRect(ctx, p.x - barW * 0.5 - 1.5, by - 1.5, barW + 3, barH + 3, 3.5);
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    const fillW = barW * Math.max(0, Math.min(1, bs.hp / Math.max(1, bs.maxHp)));
-    if (fillW > 0.5) {
-      const hpGrad = ctx.createLinearGradient(p.x - barW * 0.5, by, p.x + barW * 0.5, by);
-      hpGrad.addColorStop(0, '#a855f7');
-      hpGrad.addColorStop(0.55, '#e11d48');
-      hpGrad.addColorStop(1, '#fbbf24');
-      ctx.fillStyle = hpGrad;
-      rRect(ctx, p.x - barW * 0.5, by, fillW, barH, 2);
-      ctx.fill();
-    }
+export function getEnemySpawnRate(sp: StageSpec, timeSec: number): number {
+  if (!Number.isFinite(timeSec) || timeSec < 0) return 0;
+  if (sp.endless) {
+    const base = Math.max(1, sp.baseRate);
+    return base * Math.pow(1.045, timeSec);
   }
+  if (timeSec >= sp.duration) return 0;
+  const progress = Math.min(1, timeSec / Math.max(1, sp.duration));
+  const base = Math.max(1, sp.baseRate);
+  const peak = Math.max(base, sp.peakRate);
+  return base * Math.pow(peak / base, progress);
+}
 
-  private drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit): void {
-    const p = projectPoint(hr.x, hr.y);
-    const s = p.s;
-    const t = this.timeSec;
-    const bob = Math.abs(Math.sin(t * 7.2)) * 2.2;
-
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.scale(s, s);
-
-    // Foreshortened holy aura ground ring
-    ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.beginPath();
-    ctx.ellipse(0, 2, 16, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.save();
-    ctx.translate(0, 2);
-    ctx.scale(1, 0.52);
-    ctx.rotate(t * 2.4);
-    ctx.strokeStyle = hr.awk ? '#fde047' : '#60a5fa';
-    ctx.lineWidth = 2.4;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // Golden sweeping cleave slash arc
-    if (hr.sw > 0) {
-      ctx.save();
-      ctx.scale(1, 0.65);
-      ctx.strokeStyle = `rgba(254,240,138,${hr.sw})`;
-      ctx.lineWidth = 10;
-      ctx.beginPath();
-      ctx.arc(0, -18, 42, Math.PI * 1.06, Math.PI * 1.94);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    ctx.translate(0, -bob);
-
-    // Greatsword swinging ahead
-    ctx.save();
-    ctx.translate(10, -20);
-    ctx.rotate(-0.85 + (1 - hr.sw) * 1.45);
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.moveTo(0, -34);
-    ctx.lineTo(3.5, -26);
-    ctx.lineTo(2.8, -4);
-    ctx.lineTo(-2.8, -4);
-    ctx.lineTo(-3.5, -26);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(-7, -5, 14, 3.5);
-    ctx.restore();
-
-    // Boots
-    ctx.fillStyle = '#1e293b';
-    rRect(ctx, -8.5, -6, 6, 7.5, 2);
-    ctx.fill();
-    rRect(ctx, 2.5, -6, 6, 7.5, 2);
-    ctx.fill();
-
-    // 2.5D Royal Blue Flowing Cape (rear view charging up-field!)
-    const capeWave = Math.sin(t * 9) * 2.5;
-    const capeGrad = ctx.createLinearGradient(0, -24, 0, 2);
-    capeGrad.addColorStop(0, '#3b82f6');
-    capeGrad.addColorStop(0.5, '#1d4ed8');
-    capeGrad.addColorStop(1, '#172554');
-    ctx.fillStyle = capeGrad;
-    ctx.beginPath();
-    ctx.moveTo(-12, -23);
-    ctx.lineTo(12, -23);
-    ctx.lineTo(15 + capeWave, 1);
-    ctx.lineTo(-15 + capeWave * 0.5, 1);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    // Silver-Gold Armored Shoulders & Kite Shield
-    ctx.fillStyle = '#e2e8f0';
-    rRect(ctx, -12, -26, 24, 10, 4);
-    ctx.fill();
-    ctx.fillStyle = '#f59e0b';
-    ctx.beginPath();
-    ctx.ellipse(-13, -22, 5.2, 4.4, 0, 0, Math.PI * 2);
-    ctx.ellipse(13, -22, 5.2, 4.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Kite shield on left arm
-    ctx.fillStyle = '#2563eb';
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(-18, -22);
-    ctx.lineTo(-9, -22);
-    ctx.lineTo(-9.5, -10);
-    ctx.lineTo(-13.5, -6);
-    ctx.lineTo(-17.5, -10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 3D Plumed Paladin Helmet
-    const helmGrad = ctx.createRadialGradient(-2.5, -33, 1.2, 0, -30, 9.5);
-    helmGrad.addColorStop(0, '#ffffff');
-    helmGrad.addColorStop(0.6, '#cbd5e1');
-    helmGrad.addColorStop(1, '#475569');
-    ctx.fillStyle = helmGrad;
-    ctx.beginPath();
-    ctx.arc(0, -30, 8.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(-5.5, -36, 11, 3.5);
-    ctx.fillStyle = hr.awk ? '#fde047' : '#38bdf8';
-    ctx.beginPath();
-    ctx.ellipse(0, -40, 3.2, 5.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-
-    const barW = 38 * s;
-    const hy = Math.max(98, p.y - 49 * s);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(p.x - barW * 0.5 - 1, hy - 1, barW + 2, 6);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(p.x - barW * 0.5, hy, barW * Math.max(0, Math.min(1, hr.hp / Math.max(1, hr.max))), 4);
+export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.random()): number {
+  if (!Number.isFinite(timeSec) || timeSec <= 0) return 1;
+  const rampDur = sp.endless ? 45 : Math.max(1, sp.duration);
+  const p = Math.min(1, timeSec / rampDur);
+  if (p < 0.3) return 1;
+  if (p < 0.65) {
+    const t = (p - 0.3) / 0.35;
+    return rng < t ? 2 : 1;
   }
+  const t = (p - 0.65) / 0.35;
+  return rng < t ? 3 : 2;
+}
 
-  private drawCannon25D(ctx: CanvasRenderingContext2D): void {
-    const pCan = projectPoint(this.canX, CAN_Y);
-    const pAim = projectPoint(this.canX, CAN_Y - 175);
-    const s = pCan.s;
-
-    // Perspective aim trajectory line converging up the battlefield
-    ctx.save();
-    ctx.strokeStyle = 'rgba(147,197,253,0.34)';
-    ctx.setLineDash([5, 6]);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(pCan.x, pCan.y - 26 * s);
-    ctx.lineTo(pAim.x, pAim.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(pCan.x, pCan.y);
-    ctx.scale(s, s);
-
-    // 3D Ground Shadow under cannon carriage
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
-    ctx.beginPath();
-    ctx.ellipse(0, 9, 27, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 3D Carriage Wheels (4 wheels seen in 3/4 rear perspective)
-    const wy = [-11, 7];
-    const wx = [-22, 16];
-    for (let i = 0; i < 2; i++) {
-      for (let j = 0; j < 2; j++) {
-        ctx.fillStyle = '#1c0f06';
-        rRect(ctx, wx[i], wy[j], 6.5, 12.5, 2.5);
-        ctx.fill();
-        ctx.fillStyle = '#8b5732';
-        rRect(ctx, wx[i] + 1, wy[j] + 1, 4.5, 10.5, 1.5);
-        ctx.fill();
-        ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(wx[i] + 1.5, wy[j] + 1 + ((Math.abs(this.wheelRot * 8) | 0) % 7), 3.5, 2.6);
-      }
+export function wallBounds(ti: number, y: number): [number, number] {
+  if (ti === 3) {
+    const funnelStart = NECK_Y - 94;
+    const expandEnd = NECK_Y + 26;
+    if (y < funnelStart) return [24, 396];
+    if (y < NECK_Y) {
+      const k = (y - funnelStart) / (NECK_Y - funnelStart);
+      const s = k * k * (3 - 2 * k);
+      return [24 + (DIV4_1 - 24) * s, 396 - (396 - DIV4_3) * s];
     }
-
-    // 3 Elevated Forward-Pointing Artillery Barrels (pointing up the 3D battlefield)
-    for (let bIdx = 0; bIdx < 3; bIdx++) {
-      const bx2 = (bIdx - 1) * 9.5;
-      const rec = this.barrels[bIdx] * 5.5;
-      // Barrel shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.fillRect(bx2 - 3, -24 + rec, 7, 16);
-      // Tapered 3D gun barrel (narrower at top muzzle for perspective!)
-      const brlGrad = ctx.createLinearGradient(bx2 - 4, 0, bx2 + 4, 0);
-      brlGrad.addColorStop(0, '#334155');
-      brlGrad.addColorStop(0.45, '#94a3b8');
-      brlGrad.addColorStop(1, '#1e293b');
-      ctx.fillStyle = brlGrad;
-      ctx.beginPath();
-      ctx.moveTo(bx2 - 3.0, -34 + rec);
-      ctx.lineTo(bx2 + 3.0, -34 + rec);
-      ctx.lineTo(bx2 + 4.2, -12 + rec);
-      ctx.lineTo(bx2 - 4.2, -12 + rec);
-      ctx.closePath();
-      ctx.fill();
-      // Brass muzzle ring
-      ctx.fillStyle = '#fbbf24';
-      rRect(ctx, bx2 - 3.8, -35 + rec, 7.6, 3.6, 1.2);
-      ctx.fill();
-      if (this.barrels[bIdx] > 0.55) {
-        ctx.fillStyle = '#fef08a';
-        ctx.beginPath();
-        ctx.moveTo(bx2, -45 + rec);
-        ctx.lineTo(bx2 + 5, -37 + rec);
-        ctx.lineTo(bx2, -33 + rec);
-        ctx.lineTo(bx2 - 5, -37 + rec);
-        ctx.closePath();
-        ctx.fill();
-      }
+    if (y < expandEnd) {
+      return [DIV4_1, DIV4_3];
     }
-
-    // 3D Vertical Rear Armor Plate (visible because camera looks from behind!)
-    ctx.fillStyle = '#0f172a';
-    rRect(ctx, -18, 4, 36, 13, 5);
-    ctx.fill();
-    ctx.fillStyle = '#1e3a8a';
-    rRect(ctx, -16.5, 4, 33, 10.5, 4);
-    ctx.fill();
-
-    // Main Top Deck Chassis (beveled 2.5D armor box)
-    const deckGrad = ctx.createLinearGradient(0, -16, 0, 10);
-    deckGrad.addColorStop(0, '#3b82f6');
-    deckGrad.addColorStop(0.6, '#1d4ed8');
-    deckGrad.addColorStop(1, '#172554');
-    ctx.fillStyle = deckGrad;
-    rRect(ctx, -18, -16, 36, 25, 7);
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-
-    // Inner deck plate & gold rivets
-    ctx.fillStyle = '#2563eb';
-    rRect(ctx, -13, -12, 26, 17, 4.5);
-    ctx.fill();
-    ctx.fillStyle = '#fde047';
-    ctx.fillRect(-14.5, -13, 2.6, 2.6);
-    ctx.fillRect(11.9, -13, 2.6, 2.6);
-    ctx.fillRect(-14.5, 3, 2.6, 2.6);
-    ctx.fillRect(11.9, 3, 2.6, 2.6);
-
-    // Glowing Royal Power Core Gem on top deck
-    const coreGrad = ctx.createRadialGradient(-1.5, -5, 1, 0, -3.5, 6.5);
-    coreGrad.addColorStop(0, '#e0f2fe');
-    coreGrad.addColorStop(0.55, '#38bdf8');
-    coreGrad.addColorStop(1, '#0284c7');
-    ctx.fillStyle = coreGrad;
-    ctx.beginPath();
-    ctx.arc(0, -3.5, 6.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.restore();
+    return [56, 364];
   }
-
-  private renderFrame(): void {
-    const sp = this.spec;
-    const ti = sp.ti;
-
-    // 1. 기물·밧줄 레이어 (변경될 때만 GPU 업로드, 3D 투영 좌표)
-    if (this.underlayDirty) {
-      this.underlayDirty = false;
-      const uCtx = this.underlayTex.getContext();
-      uCtx.clearRect(0, 0, W, H);
-      if (ti === 1) {
-        const cap = this.turHP <= 0;
-        const rt = 1 - this.turHP / Math.max(1, this.turMax);
-        const pt = projectPoint(318, PROP_Y);
-        const s = pt.s;
-
-        uCtx.save();
-        uCtx.translate(pt.x, pt.y);
-        uCtx.scale(s, s);
-        // 3D ground shadow
-        uCtx.fillStyle = 'rgba(0,0,0,0.38)';
-        rRect(uCtx, -31, -12, 66, 40, 9);
-        uCtx.fill();
-        // 3D Front Masonry/Metal Base Face
-        uCtx.fillStyle = cap ? '#172554' : '#78350f';
-        rRect(uCtx, -32, -16, 64, 42, 10);
-        uCtx.fill();
-        // Top angled golden/blue turret housing
-        const tGrad = uCtx.createLinearGradient(0, -28, 0, 14);
-        tGrad.addColorStop(0, cap ? '#93c5fd' : '#fde047');
-        tGrad.addColorStop(1, cap ? '#2563eb' : '#d97706');
-        uCtx.fillStyle = tGrad;
-        rRect(uCtx, -28, -26, 56, 38, 9);
-        uCtx.fill();
-        uCtx.strokeStyle = '#1e1108';
-        uCtx.lineWidth = 2;
-        uCtx.stroke();
-        // 19-barrel cluster tilted upward in 2.5D
-        for (let p = 0; p < 19; p++) {
-          uCtx.beginPath();
-          uCtx.ellipse(BARREL_19[p][0], -8 + BARREL_19[p][1], 2.7, 2.0, 0, 0, Math.PI * 2);
-          uCtx.fillStyle = cap || p / 19 < rt ? '#1d4ed8' : '#451a03';
-          uCtx.fill();
-        }
-        uCtx.font = '900 12px ' + FONT;
-        uCtx.textAlign = 'center';
-        uCtx.strokeStyle = '#1e1108';
-        uCtx.lineWidth = 3.5;
-        const tt = cap ? '지원 가동!' : String(Math.ceil(this.turHP));
-        uCtx.strokeText(tt, 0, 26);
-        uCtx.fillStyle = '#fff';
-        uCtx.fillText(tt, 0, 26);
-        uCtx.restore();
-      } else if (ti === 2) {
-        const ps = projectPoint(316, PROP_Y);
-        const s = ps.s;
-
-        uCtx.save();
-        uCtx.translate(ps.x, ps.y);
-        uCtx.scale(s, s);
-        // 3D Stepped Marble Pedestal
-        uCtx.fillStyle = 'rgba(0,0,0,0.36)';
-        rRect(uCtx, -28, -8, 60, 34, 6);
-        uCtx.fill();
-        uCtx.fillStyle = '#475569';
-        rRect(uCtx, -30, -10, 60, 32, 6);
-        uCtx.fill();
-        uCtx.fillStyle = '#cbd5e1';
-        rRect(uCtx, -27, -20, 54, 30, 5);
-        uCtx.fill();
-        uCtx.strokeStyle = '#334155';
-        uCtx.lineWidth = 1.8;
-        uCtx.stroke();
-
-        // 2.5D Upright Carved Silver-Gold Paladin Statue
-        uCtx.fillStyle = '#e2e8f0';
-        rRect(uCtx, -11, -36, 22, 22, 5);
-        uCtx.fill();
-        uCtx.fillStyle = '#f8fafc';
-        uCtx.beginPath();
-        uCtx.arc(0, -40, 8.5, 0, Math.PI * 2);
-        uCtx.fill();
-        uCtx.fillStyle = '#fbbf24';
-        uCtx.fillRect(-5, -47, 10, 3.5);
-        uCtx.fillStyle = '#38bdf8';
-        uCtx.beginPath();
-        uCtx.arc(0, -50, 3.2, 0, Math.PI * 2);
-        uCtx.fill();
-
-        // Charge Counter Plaque
-        uCtx.fillStyle = '#0f172a';
-        rRect(uCtx, -24, 6, 48, 19, 5);
-        uCtx.fill();
-        uCtx.strokeStyle = '#fbbf24';
-        uCtx.lineWidth = 1.2;
-        uCtx.stroke();
-        uCtx.fillStyle = '#fde047';
-        uCtx.font = '900 12px ' + FONT;
-        uCtx.textAlign = 'center';
-        uCtx.fillText('⚡ ' + this.shrine, 0, 20);
-        uCtx.restore();
-      } else if (ti === 3) {
-        // Bay A: 2.5D Single Heavy Bomb Mortar (infinite refill)
-        const pA = projectPoint(94.5, PROP_Y);
-        const sA = pA.s;
-        const pctA = 1 - this.bombAHP / Math.max(1, this.bombAMax);
-        uCtx.save();
-        uCtx.translate(pA.x, pA.y);
-        uCtx.scale(sA, sA);
-        uCtx.fillStyle = 'rgba(0,0,0,0.4)';
-        rRect(uCtx, -28, -10, 58, 36, 7);
-        uCtx.fill();
-        uCtx.fillStyle = '#291512';
-        rRect(uCtx, -28, -14, 56, 36, 8);
-        uCtx.fill();
-        const aGrad = uCtx.createLinearGradient(0, -24, 0, 10);
-        aGrad.addColorStop(0, '#fb923c');
-        aGrad.addColorStop(1, '#9a3412');
-        uCtx.fillStyle = aGrad;
-        rRect(uCtx, -24, -22, 48, 32, 7);
-        uCtx.fill();
-        uCtx.strokeStyle = '#fde047';
-        uCtx.lineWidth = 1.6;
-        uCtx.stroke();
-        // Big dark iron bomb orb + lit fuse
-        uCtx.fillStyle = '#0f172a';
-        uCtx.beginPath();
-        uCtx.arc(0, -8, 10, 0, Math.PI * 2);
-        uCtx.fill();
-        uCtx.fillStyle = '#fb923c';
-        uCtx.beginPath();
-        uCtx.arc(-3, -11, 3, 0, Math.PI * 2);
-        uCtx.fill();
-        uCtx.fillStyle = '#fde047';
-        uCtx.beginPath();
-        uCtx.arc(4, -20, 3.2, 0, Math.PI * 2);
-        uCtx.fill();
-        // Refill charge bar + HP label
-        uCtx.fillStyle = '#0f172a';
-        rRect(uCtx, -22, 6, 44, 18, 5);
-        uCtx.fill();
-        if (pctA > 0.01) {
-          uCtx.fillStyle = 'rgba(251,146,60,0.45)';
-          rRect(uCtx, -21, 7, 42 * Math.min(1, pctA), 16, 4);
-          uCtx.fill();
-        }
-        uCtx.fillStyle = '#fde047';
-        uCtx.font = '900 11.5px ' + FONT;
-        uCtx.textAlign = 'center';
-        uCtx.fillText('💣 ' + Math.ceil(this.bombAHP), 0, 19);
-        uCtx.restore();
-
-        // Bay D: 2.5D Triple Staggered Bomb Battery (infinite refill)
-        const pD = projectPoint(325.5, PROP_Y);
-        const sD = pD.s;
-        const pctD = 1 - this.bombDHP / Math.max(1, this.bombDMax);
-        uCtx.save();
-        uCtx.translate(pD.x, pD.y);
-        uCtx.scale(sD, sD);
-        uCtx.fillStyle = 'rgba(0,0,0,0.4)';
-        rRect(uCtx, -28, -10, 58, 36, 7);
-        uCtx.fill();
-        uCtx.fillStyle = '#3b0712';
-        rRect(uCtx, -28, -14, 56, 36, 8);
-        uCtx.fill();
-        const dGrad = uCtx.createLinearGradient(0, -24, 0, 10);
-        dGrad.addColorStop(0, '#fb7185');
-        dGrad.addColorStop(1, '#9f1239');
-        uCtx.fillStyle = dGrad;
-        rRect(uCtx, -24, -22, 48, 32, 7);
-        uCtx.fill();
-        uCtx.strokeStyle = '#fde047';
-        uCtx.lineWidth = 1.6;
-        uCtx.stroke();
-        // 3 mini bomb warheads
-        for (const ox of [-11, 0, 11]) {
-          uCtx.fillStyle = '#0f172a';
-          uCtx.beginPath();
-          uCtx.arc(ox, -8, 6.2, 0, Math.PI * 2);
-          uCtx.fill();
-          uCtx.fillStyle = '#fde047';
-          uCtx.beginPath();
-          uCtx.arc(ox + 1.5, -15.5, 2.2, 0, Math.PI * 2);
-          uCtx.fill();
-        }
-        uCtx.fillStyle = '#0f172a';
-        rRect(uCtx, -23, 6, 46, 18, 5);
-        uCtx.fill();
-        if (pctD > 0.01) {
-          uCtx.fillStyle = 'rgba(244,63,94,0.5)';
-          rRect(uCtx, -22, 7, 44 * Math.min(1, pctD), 16, 4);
-          uCtx.fill();
-        }
-        uCtx.fillStyle = '#fef08a';
-        uCtx.font = '900 11px ' + FONT;
-        uCtx.textAlign = 'center';
-        uCtx.fillText('🔥x3 ' + Math.ceil(this.bombDHP), 0, 19);
-        uCtx.restore();
-      }
-      if (ti === 3) {
-        this.drawRope(uCtx, DIV4_2 + 3, DIV4_3 - 3, ROPE_Y, this.cRope);
-      } else {
-        if (ti !== 2) this.drawRope(uCtx, 56, DIV_L - 3, ROPE_Y, this.lRope);
-        this.drawRope(uCtx, DIV_L + 3, DIV_R - 3, ROPE_Y, this.cRope);
-      }
-      this.underlayTex.refresh();
+  if (ti === 2) {
+    const funnelStart = NECK_Y - 84;
+    const expandEnd = NECK_Y + 28;
+    if (y < funnelStart) return [26, 394];
+    if (y < NECK_Y) {
+      const k = (y - funnelStart) / (NECK_Y - funnelStart);
+      const s = k * k * (3 - 2 * k);
+      return [26 + 76 * s, 394 - 126 * s];
     }
-
-    // 2. Phaser 4 WebGL 2.5D 병사 스프라이트 풀 (3D 원근 투영 + 깊이 정렬 + 행군 바운스)
-    const rLen = this.red.length;
-    while (this.redPool.length < rLen) {
-      this.redPool.push(this.add.image(-50, -50, 'unit-red').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
+    if (y < expandEnd) {
+      const t = (y - NECK_Y) / (expandEnd - NECK_Y);
+      return [102 - 46 * t, DIV_R];
     }
-    const strideT = this.timeSec * 11;
-    for (let i = 0; i < this.redPool.length; i++) {
-      const spr = this.redPool[i];
-      if (i < rLen) {
-        const ru = this.red[i];
-        if (ru.isBoss) {
-          if (spr.visible) spr.setVisible(false);
-        } else {
-          const texKey = ru.hp >= 3 ? 'unit-red-3' : ru.hp === 2 ? 'unit-red-2' : 'unit-red';
-          const tierScale = ru.hp >= 3 ? 0.9 : ru.hp === 2 ? 0.82 : 0.74;
-          const p = projectPoint(ru.x, ru.y);
-          const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * p.s;
-          if (spr.texture?.key !== texKey) spr.setTexture(texKey);
-          spr
-            .setScale(tierScale * p.s)
-            .setPosition(p.x, p.y - bob)
-            .setDepth(10 + ((ru.y * 0.5) | 0) * 0.01)
-            .setVisible(true);
-        }
-      } else if (spr.visible) {
-        spr.setVisible(false);
-      }
-    }
-    const bLen = this.blue.length;
-    while (this.bluePool.length < bLen) {
-      this.bluePool.push(this.add.image(-50, -50, 'unit-blue').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
-    }
-    for (let i = 0; i < this.bluePool.length; i++) {
-      const spr = this.bluePool[i];
-      if (i < bLen) {
-        const bu = this.blue[i];
-        const p = projectPoint(bu.x, bu.y);
-        const bob = Math.abs(Math.sin(strideT * 1.2 + bu.animPhase)) * 2.1 * p.s;
-        spr
-          .setScale(0.76 * p.s)
-          .setPosition(p.x, p.y - bob)
-          .setDepth(10 + ((bu.y * 0.5) | 0) * 0.01 + 0.002)
-          .setVisible(true);
-      } else if (spr.visible) {
-        spr.setVisible(false);
-      }
-    }
-
-    // 3. 3D 게이트, 보스(공성 거인·심연의 패왕), 성기사 영웅, 낙하 폭탄, 원근 이펙트, 2.5D 대포 레이어
-    const ctx = this.overlayTex.getContext();
-    ctx.clearRect(0, 0, W, H);
-
-    // Overhead 3D portal gates (drawn back-to-front by Y)
-    const nbG = wallBounds(ti, NECK_Y);
-    this.drawGate(ctx, nbG[0], nbG[1], NECK_Y, 'x' + sp.neck, '#a855f7', '#6b21a8');
-    if (ti === 3) {
-      this.drawGate(ctx, DIV4_2 + 4, DIV4_3 - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, DIV4_1 + 4, DIV4_2 - 4, GATE_SIDE_Y, 'x3', '#38bdf8', '#0284c7');
-    } else if (ti === 2) {
-      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[2], '+1', '#3b82f6', '#1d4ed8');
-      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[1], '+1', '#3b82f6', '#1d4ed8');
-      this.drawGate(ctx, 58, DIV_L - 4, STAIR_Y[0], '+1', '#3b82f6', '#1d4ed8');
-    } else if (ti === 1) {
-      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
-    } else {
-      this.drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x4', '#3b82f6', '#1d4ed8');
-      this.drawGate(ctx, DIV_R + 4, 366, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
-    }
-
-    // Collect & depth-sort bosses and paladin heroes by Y (back-to-front painter's order)
-    const actors: Array<{ y: number; kind: 'boss' | 'hero'; boss?: RedUnit; hero?: HeroUnit }> = [];
-    for (let i = 0; i < this.red.length; i++) {
-      const bs = this.red[i];
-      if (bs.isBoss && !bs.dead) actors.push({ y: bs.y, kind: 'boss', boss: bs });
-    }
-    for (let h = 0; h < this.heroes.length; h++) {
-      const hr = this.heroes[h];
-      if (!hr.dead) actors.push({ y: hr.y, kind: 'hero', hero: hr });
-    }
-    actors.sort((a, b) => a.y - b.y);
-    for (let i = 0; i < actors.length; i++) {
-      const a = actors[i];
-      if (a.kind === 'boss' && a.boss) {
-        if (a.boss.bossType === 'overlord') this.drawOverlordBoss(ctx, a.boss);
-        else this.drawSiegeBoss(ctx, a.boss);
-      } else if (a.kind === 'hero' && a.hero) {
-        this.drawPaladinHero(ctx, a.hero);
-      }
-    }
-
-    // Falling 2.5D Bombs (target danger reticle + shrinking shadow + descending glowing bomb)
-    for (let i = 0; i < this.bombs.length; i++) {
-      const bm = this.bombs[i];
-      const prog = Math.max(0, Math.min(1, bm.t / Math.max(0.01, bm.dur)));
-      const p = projectPoint(bm.tx, bm.ty);
-      const s = p.s;
-      const rad = bm.radius * s;
-
-      // Ground danger zone blast preview
-      ctx.save();
-      ctx.fillStyle = bm.triple ? 'rgba(244,63,94,0.18)' : 'rgba(251,146,60,0.18)';
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y, rad, rad * 0.52, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = bm.triple ? '#fb7185' : '#fb923c';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Shrinking ground shadow as bomb approaches
-      const shR = (16 - 9 * prog) * s;
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y, shR, shR * 0.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Descending 2.5D heavy bomb body
-      const alt = (1 - prog * prog) * 165 * s;
-      const by = p.y - alt;
-      const bRad = (10.5 + 3 * (1 - prog)) * s;
-      // Fire trail behind bomb
-      const trailGrad = ctx.createLinearGradient(p.x, by - bRad * 3.2, p.x, by);
-      trailGrad.addColorStop(0, 'rgba(254,240,138,0)');
-      trailGrad.addColorStop(1, bm.triple ? 'rgba(244,63,94,0.75)' : 'rgba(251,146,60,0.75)');
-      ctx.fillStyle = trailGrad;
-      ctx.beginPath();
-      ctx.moveTo(p.x - bRad * 0.7, by);
-      ctx.lineTo(p.x, by - bRad * 3.4);
-      ctx.lineTo(p.x + bRad * 0.7, by);
-      ctx.closePath();
-      ctx.fill();
-
-      // Bomb casing
-      const orbGrad = ctx.createRadialGradient(p.x - bRad * 0.3, by - bRad * 0.3, bRad * 0.15, p.x, by, bRad);
-      orbGrad.addColorStop(0, '#64748b');
-      orbGrad.addColorStop(0.55, '#1e293b');
-      orbGrad.addColorStop(1, '#020617');
-      ctx.fillStyle = orbGrad;
-      ctx.beginPath();
-      ctx.arc(p.x, by, bRad, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = bm.triple ? '#fb7185' : '#fb923c';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      // Glowing spark fuse
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(p.x, by - bRad * 1.15, 3.6 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Perspective parabolic artillery tracers
-    for (let i = 0; i < this.tracers.length; i++) {
-      const tr = this.tracers[i];
-      const p1 = projectPoint(tr.x1, tr.y1);
-      const p2 = projectPoint(tr.x2, tr.y2);
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 3;
-      ctx.globalAlpha = Math.max(0, tr.t / Math.max(0.01, tr.maxT));
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y - 16 * p1.s);
-      ctx.quadraticCurveTo((p1.x + p2.x) * 0.5, Math.min(p1.y, p2.y) - 42, p2.x, p2.y);
-      ctx.stroke();
-    }
-
-    // Perspective ground-plane shockwave ellipses
-    for (let i = 0; i < this.rings.length; i++) {
-      const rg = this.rings[i];
-      const pr = projectPoint(rg.x, rg.y);
-      ctx.strokeStyle = rg.col;
-      ctx.lineWidth = Math.max(1.5, 2.2 * pr.s);
-      ctx.globalAlpha = Math.max(0, 1 - rg.r / rg.max);
-      ctx.beginPath();
-      ctx.ellipse(pr.x, pr.y, rg.r * pr.s, rg.r * pr.s * 0.52, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Floating combat pop text (projected)
-    ctx.globalAlpha = 1;
-    ctx.textAlign = 'center';
-    for (let i = 0; i < this.pops.length; i++) {
-      const pp = this.pops[i];
-      const pt = projectPoint(pp.x, pp.y);
-      const fp = Math.max(10, Math.round(12.5 * pt.s));
-      ctx.font = `800 ${fp}px ${FONT}`;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3;
-      ctx.strokeText(pp.txt, pt.x, pt.y - 14 * pt.s);
-      ctx.fillStyle = pp.col;
-      ctx.fillText(pp.txt, pt.x, pt.y - 14 * pt.s);
-    }
-
-    // 2.5D Player Cannon (foreground)
-    this.drawCannon25D(ctx);
-
-    this.overlayTex.refresh();
+    return [56, 364];
   }
+  if (ti === 1) {
+    const funnelStart = NECK_Y - 103;
+    const expandEnd = NECK_Y + 28;
+    const flareStart = NECK_Y + 64;
+    if (y < funnelStart) return [46, 374];
+    if (y < NECK_Y) {
+      const k = (y - funnelStart) / (NECK_Y - funnelStart);
+      const s = k * k * (3 - 2 * k);
+      return [46 + 86 * s, 374 - (374 - DIV_R) * s];
+    }
+    if (y < expandEnd) {
+      const t = (y - NECK_Y) / (expandEnd - NECK_Y);
+      return [132 - 76 * t, DIV_R];
+    }
+    const k3 = Math.max(0, (y - flareStart) / (H - flareStart));
+    return [56 - 14 * k3, 374 + 8 * k3];
+  }
+  const topL = 18;
+  const topR = 402;
+  const funnelStart = NECK_Y - 103;
+  const flareStart = NECK_Y + 64;
+  if (y < funnelStart) return [topL, topR];
+  if (y < NECK_Y) {
+    const k = (y - funnelStart) / (NECK_Y - funnelStart);
+    const s = k * k * (3 - 2 * k);
+    return [topL + (142 - topL) * s, topR - (topR - 278) * s];
+  }
+  if (y < flareStart) {
+    const k2 = (y - NECK_Y) / (flareStart - NECK_Y);
+    const s2 = k2 * k2 * (3 - 2 * k2);
+    return [142 - 86 * s2, 278 + 96 * s2];
+  }
+  const k3 = (y - flareStart) / (H - flareStart);
+  return [56 - 14 * k3, 374 + 8 * k3];
+}
+
+export function rRect(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const sw = Math.max(0, w);
+  const sh = Math.max(0, h);
+  const rr = Math.max(0, Math.min(r, sw * 0.5, sh * 0.5));
+  c.beginPath();
+  c.moveTo(x + rr, y);
+  c.arcTo(x + sw, y, x + sw, y + sh, rr);
+  c.arcTo(x + sw, y + sh, x, y + sh, rr);
+  c.arcTo(x, y + sh, x, y, rr);
+  c.arcTo(x, y, x + sw, y, rr);
+  c.closePath();
 }
