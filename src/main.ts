@@ -4,6 +4,8 @@ import {
   W,
   H,
   UPG_STEP,
+  SKILLS,
+  SKILL_MAP,
   defaultSave,
   loadSave,
   writeSave,
@@ -13,9 +15,9 @@ import {
   starKey,
   totalStars,
 } from './game/stages';
-import type { SaveData, UpgradeKey } from './game/stages';
+import type { SaveData, UpgradeKey, SkillKey } from './game/stages';
 import { BattleScene } from './game/BattleScene';
-import type { HudSnapshot, BattleResult } from './game/BattleScene';
+import type { HudSnapshot, HudSkillState, BattleResult } from './game/BattleScene';
 import { sfx } from './game/audio';
 
 window.onerror = (msg, _src, ln) => {
@@ -43,6 +45,7 @@ let S: SaveData = loadSave();
 sfx.setMuted(S.muted);
 let resetArm = false;
 let lastWin = false;
+let upgSubTab: 'stat' | 'skill' = 'stat';
 let bannerTimer: number | null = null;
 let tutTimer: number | null = null;
 let tutActive = false;
@@ -128,6 +131,48 @@ function copyStrFallback(text: string): void {
   }
 }
 
+function syncSkillDock(skills: HudSkillState[]): void {
+  const dock = $id('skillDock');
+  if (!dock) return;
+  if (skills.length === 0) {
+    dock.classList.add('hidden');
+    return;
+  }
+  dock.classList.remove('hidden');
+  for (let i = 0; i < 2; i++) {
+    const btn = $id(`skillBtn${i}`);
+    const cdEl = $id(`skillCd${i}`);
+    if (!btn) continue;
+    const st = skills[i];
+    if (!st) {
+      btn.classList.add('hidden');
+      continue;
+    }
+    const def = SKILL_MAP[st.id];
+    btn.classList.remove('hidden', 'sk-ice', 'sk-gold', 'sk-fire', 'ready', 'active', 'cooling');
+    btn.classList.add(`sk-${def.theme}`);
+    setText(`skillIco${i}`, def.icon);
+    setText(`skillLbl${i}`, def.short);
+    const deg = st.cd > 0 ? Math.min(360, Math.round((st.cd / Math.max(0.1, st.maxCd)) * 360)) : 0;
+    btn.style.setProperty('--cd-deg', `${deg}deg`);
+    if (st.active > 0) {
+      btn.classList.add('active');
+    } else if (st.cd > 0) {
+      btn.classList.add('cooling');
+    } else {
+      btn.classList.add('ready');
+    }
+    if (cdEl) {
+      if (st.cd > 0) {
+        cdEl.textContent = `${Math.ceil(st.cd)}`;
+        cdEl.classList.remove('hidden');
+      } else {
+        cdEl.classList.add('hidden');
+      }
+    }
+  }
+}
+
 function syncUI(): void {
   const isEndless = S.mode === 'endless';
   const sp = getSpec(S.stage, S.hard, S.upg.gold, isEndless);
@@ -188,6 +233,51 @@ function syncUI(): void {
       btn.className = S.gold >= cost ? 'b-gold' : 'b-off';
     }
   });
+
+  // Upgrade sub-tabs (Stat vs Skill)
+  const bStat = $id('btnUpgTabStat');
+  const bSkill = $id('btnUpgTabSkill');
+  if (bStat) bStat.className = upgSubTab === 'stat' ? 'b-gold' : 'b-off';
+  if (bSkill) bSkill.className = upgSubTab === 'skill' ? 'b-gold' : 'b-off';
+  $id('upgPaneStat')?.classList.toggle('hidden', upgSubTab !== 'stat');
+  $id('upgPaneSkill')?.classList.toggle('hidden', upgSubTab !== 'skill');
+
+  // Equipped skill slots & shop items
+  setText('skillSlotCount', String(S.equippedSkills.length));
+  for (let i = 0; i < 2; i++) {
+    const eqId = S.equippedSkills[i];
+    setText(`skillSlot${i}`, eqId ? `${i + 1}: ${SKILL_MAP[eqId].icon} ${SKILL_MAP[eqId].short}` : `${i + 1}: 비어있음`);
+  }
+  for (const sk of SKILLS) {
+    const owned = S.skills.includes(sk.id);
+    const eqIdx = S.equippedSkills.indexOf(sk.id);
+    const stEl = $id(`stSkill_${sk.id}`);
+    const btn = $id(`btnSkill_${sk.id}`);
+    if (stEl) {
+      if (eqIdx !== -1) {
+        stEl.textContent = `슬롯 ${eqIdx + 1} 장착중`;
+        stEl.style.color = '#fde047';
+      } else if (owned) {
+        stEl.textContent = '보유중';
+        stEl.style.color = '#86efac';
+      } else {
+        stEl.textContent = '미보유';
+        stEl.style.color = '#93c5fd';
+      }
+    }
+    if (btn) {
+      if (!owned) {
+        btn.textContent = `🪙 ${sk.cost.toLocaleString()}`;
+        btn.className = S.gold >= sk.cost ? 'b-gold' : 'b-off';
+      } else if (eqIdx !== -1) {
+        btn.textContent = '장착 해제';
+        btn.className = 'b-blue';
+      } else {
+        btn.textContent = S.equippedSkills.length >= 2 ? '슬롯 교체' : '장착하기';
+        btn.className = 'b-wood';
+      }
+    }
+  }
 }
 
 function showHud(hud: HudSnapshot): void {
@@ -214,12 +304,14 @@ function showHud(hud: HudSnapshot): void {
   const bRed = $id('barRed');
   if (bBlue) bBlue.style.width = `${pct}%`;
   if (bRed) bRed.style.width = `${100 - pct}%`;
+  syncSkillDock(hud.skills);
 }
 
 function handleFinish(res: BattleResult): void {
   hideBanner();
   dismissTutorial();
   $id('pauseModal')?.classList.add('hidden');
+  $id('skillDock')?.classList.add('hidden');
   lastWin = !res.endless && res.win;
   $id('game-root')?.classList.add('locked');
 
@@ -298,7 +390,6 @@ const battleScene = new BattleScene({
   onBanner: showBanner,
   onPlayerMove: () => {
     if (tutActive) {
-      // Let player see the hint briefly before dismissing once they start moving
       if (tutTimer !== null) window.clearTimeout(tutTimer);
       tutTimer = window.setTimeout(dismissTutorial, 1200);
     }
@@ -326,6 +417,32 @@ function buyKey(k: UpgradeKey): void {
     save();
     syncUI();
   }
+}
+
+function handleSkillAction(id: SkillKey): void {
+  const def = SKILL_MAP[id];
+  if (!S.skills.includes(id)) {
+    if (S.gold < def.cost) return;
+    S.gold -= def.cost;
+    S.skills.push(id);
+    if (S.equippedSkills.length < 2) {
+      S.equippedSkills.push(id);
+    }
+    save();
+    syncUI();
+    return;
+  }
+  const idx = S.equippedSkills.indexOf(id);
+  if (idx !== -1) {
+    S.equippedSkills.splice(idx, 1);
+  } else {
+    if (S.equippedSkills.length >= 2) {
+      S.equippedSkills.shift();
+    }
+    S.equippedSkills.push(id);
+  }
+  save();
+  syncUI();
 }
 
 function shareToast(msg: string): void {
@@ -358,6 +475,23 @@ const actions: Record<string, () => void> = {
     if (bH) bH.className = 'b-off';
     if (bU) bU.className = 'b-gold';
     syncUI();
+  },
+  upgTabStat: () => {
+    upgSubTab = 'stat';
+    syncUI();
+  },
+  upgTabSkill: () => {
+    upgSubTab = 'skill';
+    syncUI();
+  },
+  skill_freeze: () => handleSkillAction('freeze'),
+  skill_overdrive: () => handleSkillAction('overdrive'),
+  skill_meteor: () => handleSkillAction('meteor'),
+  castSkill0: () => {
+    battleScene.castSkill(0);
+  },
+  castSkill1: () => {
+    battleScene.castSkill(1);
   },
   diffStd: () => {
     S.mode = 'std';
@@ -467,6 +601,9 @@ const actions: Record<string, () => void> = {
     $id('pauseModal')?.classList.add('hidden');
     $id('shareModal')?.classList.add('hidden');
     $id('hudBar')?.classList.remove('hidden');
+    syncSkillDock(
+      S.equippedSkills.map((id) => ({ id, cd: 0, maxCd: SKILL_MAP[id].cd, active: 0 })),
+    );
     battleScene.startBattle(S.stage);
     syncUI();
 
@@ -484,6 +621,7 @@ const actions: Record<string, () => void> = {
     hideBanner();
     tutActive = false;
     $id('tutOverlay')?.classList.add('hidden');
+    $id('skillDock')?.classList.add('hidden');
     resetArm = false;
     setText('btnReset', '초기화');
     setText('btnPause', '⏸️');
@@ -575,11 +713,12 @@ document.addEventListener('click', (e) => {
   if (!btn) return;
   const act = btn.getAttribute('data-act');
   if (!act || !actions[act]) return;
+  const isSkillCast = act === 'castSkill0' || act === 'castSkill1';
   const now = Date.now();
-  if (now - lastTap < 120) return;
+  if (!isSkillCast && now - lastTap < 120) return;
   lastTap = now;
   sfx.unlock();
-  if (act !== 'toggleMute') sfx.uiClick();
+  if (act !== 'toggleMute' && !isSkillCast) sfx.uiClick();
   actions[act]();
 });
 
