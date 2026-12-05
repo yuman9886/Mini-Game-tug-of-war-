@@ -32,6 +32,7 @@ import {
 } from './stages';
 import type { StageSpec, SkillKey } from './stages';
 import { sfx } from './audio';
+import { SpatialGrid } from './SpatialGrid';
 import {
   CELL,
   GW,
@@ -155,15 +156,7 @@ export class BattleScene extends Phaser.Scene {
   private keys: Record<string, boolean> = {};
   private dragging = false;
 
-  private gridCap = 2048;
-  private hA = new Int32Array(GW * GH);
-  private nA = new Int32Array(2048);
-  private bH = new Int32Array(GW * GH);
-  private bN = new Int32Array(2048);
-  private aiRH = new Int32Array(AI_GW * AI_GH);
-  private aiRN = new Int32Array(2048);
-  private aiBH = new Int32Array(AI_GW * AI_GH);
-  private aiBN = new Int32Array(2048);
+  private grid = new SpatialGrid();
 
   private bgImg!: Phaser.GameObjects.Image;
   private underlayTex!: Phaser.Textures.CanvasTexture;
@@ -1014,94 +1007,6 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private ensureGridCap(len: number): void {
-    if (len <= this.gridCap) return;
-    let cap = this.gridCap;
-    while (cap < len) cap *= 2;
-    this.gridCap = cap;
-    this.nA = new Int32Array(cap);
-    this.bN = new Int32Array(cap);
-    this.aiRN = new Int32Array(cap);
-    this.aiBN = new Int32Array(cap);
-  }
-
-  private indexGrid(arr: Array<{ x: number; y: number; dead: boolean }>, hd: Int32Array, nx: Int32Array): void {
-    hd.fill(-1);
-    const n = arr.length;
-    for (let i = 0; i < n; i++) {
-      const u = arr[i];
-      if (u.dead) continue;
-      const ci =
-        Math.max(0, Math.min(GH - 1, (u.y / CELL) | 0)) * GW +
-        Math.max(0, Math.min(GW - 1, (u.x / CELL) | 0));
-      nx[i] = hd[ci];
-      hd[ci] = i;
-    }
-  }
-
-  private indexAiGrid(arr: Array<{ x: number; y: number; dead: boolean }>, hd: Int32Array, nx: Int32Array): void {
-    hd.fill(-1);
-    const n = arr.length;
-    for (let i = 0; i < n; i++) {
-      const u = arr[i];
-      if (u.dead) continue;
-      const ci =
-        Math.max(0, Math.min(AI_GH - 1, (u.y / AI_CELL) | 0)) * AI_GW +
-        Math.max(0, Math.min(AI_GW - 1, (u.x / AI_CELL) | 0));
-      nx[i] = hd[ci];
-      hd[ci] = i;
-    }
-  }
-
-  private separate(
-    arr: Array<{ x: number; y: number; dead: boolean }>,
-    minD: number,
-    yLock: boolean,
-    push: number,
-  ): void {
-    this.ensureGridCap(arr.length);
-    this.indexGrid(arr, this.hA, this.nA);
-    const minSq = minD * minD;
-    const MAX_CHECKS = 10;
-    const n = arr.length;
-    for (let i = 0; i < n; i++) {
-      const a = arr[i];
-      if (a.dead) continue;
-      const cx = (a.x / CELL) | 0;
-      const cy = (a.y / CELL) | 0;
-      let chk = 0;
-      for (let dy = -1; dy <= 1 && chk < MAX_CHECKS; dy++) {
-        const ny = cy + dy;
-        if (ny < 0 || ny >= GH) continue;
-        for (let dx = -1; dx <= 1 && chk < MAX_CHECKS; dx++) {
-          const nx = cx + dx;
-          if (nx < 0 || nx >= GW) continue;
-          for (let j = this.hA[ny * GW + nx]; j !== -1 && chk < MAX_CHECKS; j = this.nA[j]) {
-            if (j <= i) continue;
-            const b = arr[j];
-            if (b.dead) continue;
-            const ddx = b.x - a.x;
-            const ddy = b.y - a.y;
-            const d2 = ddx * ddx + ddy * ddy;
-            if (d2 > 0.001 && d2 < minSq) {
-              const d = Math.sqrt(d2);
-              const ov = Math.min(push, (minD - d) * 0.42);
-              const ux = ddx / d;
-              const uy = ddy / d;
-              a.x -= ux * ov;
-              b.x += ux * ov;
-              if (!yLock) {
-                a.y -= uy * ov;
-                b.y += uy * ov;
-              }
-            }
-            chk++;
-          }
-        }
-      }
-    }
-  }
-
   private finishBattle(win: boolean): void {
     if (this.mode !== 'PLAYING') return;
     this.mode = 'RESULT';
@@ -1613,8 +1518,8 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    this.ensureGridCap(Math.max(this.red.length, this.blue.length));
-    this.indexAiGrid(this.red, this.aiRH, this.aiRN);
+    this.grid.ensureCap(Math.max(this.red.length, this.blue.length));
+    this.grid.indexAiRed(this.red);
 
     let maxRY = -1;
     let lkCnt = 0;
@@ -1811,7 +1716,7 @@ export class BattleScene extends Phaser.Scene {
           for (let dx = -2; dx <= 2 && chk < 18; dx++) {
             const nx = bcx + dx;
             if (nx < 0 || nx >= AI_GW) continue;
-            for (let rj = this.aiRH[ny * AI_GW + nx]; rj !== -1 && chk < 18; rj = this.aiRN[rj]) {
+            for (let rj = this.grid.aiRH[ny * AI_GW + nx]; rj !== -1 && chk < 18; rj = this.grid.aiRN[rj]) {
               const cr = this.red[rj];
               if (cr.dead) continue;
               chk++;
@@ -2025,9 +1930,9 @@ export class BattleScene extends Phaser.Scene {
     const steerRate = Math.min(1, 8.5 * dt);
     const wbUpper = blueUpperCnt > 0 ? wallBounds(ti, Math.min(NECK_Y, blueUpperY + 20)) : null;
 
-    this.ensureGridCap(this.blue.length);
-    this.indexGrid(this.blue, this.bH, this.bN);
-    this.indexAiGrid(this.blue, this.aiBH, this.aiBN);
+    this.grid.ensureCap(this.blue.length);
+    this.grid.indexBlue(this.blue);
+    this.grid.indexAiBlue(this.blue);
 
     for (let i = 0; i < this.red.length; i++) {
       const r = this.red[i];
@@ -2044,7 +1949,7 @@ export class BattleScene extends Phaser.Scene {
         for (let dx = -3; dx <= 3 && chk < 18 && nBD2 > 24 * 24; dx++) {
           const nx = rcx + dx;
           if (nx < 0 || nx >= AI_GW) continue;
-          for (let bj = this.aiBH[ny * AI_GW + nx]; bj !== -1 && chk < 18; bj = this.aiBN[bj]) {
+          for (let bj = this.grid.aiBH[ny * AI_GW + nx]; bj !== -1 && chk < 18; bj = this.grid.aiBN[bj]) {
             const cb = this.blue[bj];
             if (cb.dead) continue;
             chk++;
@@ -2223,7 +2128,7 @@ export class BattleScene extends Phaser.Scene {
             for (let dx = -3; dx <= 3 && cleavedPower < cleaveMax; dx++) {
               const nx = crx + dx;
               if (nx < 0 || nx >= GW) continue;
-              for (let bj = this.bH[ny * GW + nx]; bj !== -1 && cleavedPower < cleaveMax; bj = this.bN[bj]) {
+              for (let bj = this.grid.bH[ny * GW + nx]; bj !== -1 && cleavedPower < cleaveMax; bj = this.grid.bN[bj]) {
                 const cb = this.blue[bj];
                 if (cb.dead || cb.power <= 0) continue;
                 const dxb = cb.x - r.x;
@@ -2522,8 +2427,8 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    this.ensureGridCap(this.red.length);
-    this.indexGrid(this.red, this.hA, this.nA);
+    this.grid.ensureCap(this.red.length);
+    this.grid.indexMain(this.red);
     for (let i = 0; i < this.blue.length; i++) {
       const bu = this.blue[i];
       if (bu.dead || bu.power <= 0) continue;
@@ -2536,7 +2441,7 @@ export class BattleScene extends Phaser.Scene {
         for (let dx = -2; dx <= 2 && !bu.dead; dx++) {
           const nx = cx + dx;
           if (nx < 0 || nx >= GW) continue;
-          for (let j = this.hA[ny * GW + nx]; j !== -1 && !bu.dead; j = this.nA[j]) {
+          for (let j = this.grid.hA[ny * GW + nx]; j !== -1 && !bu.dead; j = this.grid.nA[j]) {
             const rr = this.red[j];
             if (rr.dead) continue;
             const d2 = (bu.x - rr.x) * (bu.x - rr.x) + (bu.y - rr.y) * (bu.y - rr.y);
@@ -2591,8 +2496,8 @@ export class BattleScene extends Phaser.Scene {
     for (let i = this.rams.length - 1; i >= 0; i--) if (this.rams[i].dead) swapPop(this.rams, i);
 
     if (runSeparate) {
-      this.separate(this.blue, BLUE_SEP_DIST, false, 1.4);
-      this.separate(this.red, RED_SEP_DIST, false, 1.15);
+      this.grid.separate(this.blue, BLUE_SEP_DIST, false, 1.4);
+      this.grid.separate(this.red, RED_SEP_DIST, false, 1.15);
     }
     for (let i = 0; i < this.blue.length; i++) {
       const u = this.blue[i];
