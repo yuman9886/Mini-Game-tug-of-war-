@@ -150,10 +150,11 @@ class SoundFX {
     this.tone(1320, 880, 0.24, 'triangle', 0.09, 0.06);
   }
 
-  public skillOverdrive(): void {
-    if (!this.canPlay('skOverdrive', 200)) return;
-    this.tone(340, 720, 0.14, 'sawtooth', 0.09, 0);
-    this.tone(520, 1040, 0.22, 'triangle', 0.11, 0.09);
+  public skillPoison(): void {
+    if (!this.canPlay('skPoison', 200)) return;
+    this.tone(240, 140, 0.16, 'triangle', 0.1, 0);
+    this.tone(360, 210, 0.18, 'sine', 0.09, 0.08);
+    this.tone(480, 290, 0.2, 'sine', 0.08, 0.16);
   }
 
   public skillMeteor(): void {

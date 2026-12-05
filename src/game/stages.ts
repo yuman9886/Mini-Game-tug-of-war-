@@ -22,7 +22,7 @@ export const FONT = "'Pretendard Variable',Pretendard,-apple-system,sans-serif";
 
 export type UpgradeKey = 'rate' | 'multi' | 'rope' | 'gold';
 export type PlayMode = 'std' | 'hard' | 'endless';
-export type SkillKey = 'freeze' | 'overdrive' | 'meteor';
+export type SkillKey = 'freeze' | 'poison' | 'meteor';
 
 export interface SkillDef {
   id: SkillKey;
@@ -32,7 +32,7 @@ export interface SkillDef {
   cost: number;
   cd: number;
   dur: number;
-  theme: 'ice' | 'gold' | 'fire';
+  theme: 'ice' | 'toxic' | 'fire';
   desc: string;
 }
 
@@ -49,15 +49,15 @@ export const SKILLS: readonly SkillDef[] = [
     desc: '적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 쿨 14초',
   },
   {
-    id: 'overdrive',
-    icon: '⚡',
-    name: '광폭 연사',
-    short: '광폭',
+    id: 'poison',
+    icon: '☠️',
+    name: '독가스 폭탄',
+    short: '독가스',
     cost: 3000,
     cd: 16,
-    dur: 5.0,
-    theme: 'gold',
-    desc: '5초간 대포 연사력 2배 + 포격당 병력 +2명 · 쿨 16초',
+    dur: 4.0,
+    theme: 'toxic',
+    desc: '독가스 폭탄 투하 · 4초간 범위 지속 피해 · 쿨 16초',
   },
   {
     id: 'meteor',
@@ -74,12 +74,14 @@ export const SKILLS: readonly SkillDef[] = [
 
 export const SKILL_MAP: Record<SkillKey, SkillDef> = {
   freeze: SKILLS[0],
-  overdrive: SKILLS[1],
+  poison: SKILLS[1],
   meteor: SKILLS[2],
 };
 
-function isSkillKey(v: unknown): v is SkillKey {
-  return v === 'freeze' || v === 'overdrive' || v === 'meteor';
+function normalizeSkillKey(v: unknown): SkillKey | null {
+  if (v === 'freeze' || v === 'poison' || v === 'meteor') return v;
+  if (v === 'overdrive') return 'poison';
+  return null;
 }
 
 export interface SaveData {
@@ -146,6 +148,7 @@ export interface StageSpec {
   hard: boolean;
   endless: boolean;
   hasOverlord: boolean;
+  hasTier4: boolean;
   bossHp: number;
   overlordHp: number;
   cHP: number;
@@ -193,7 +196,7 @@ export const THEMES: ThemeInfo[] = [
 const SAVE_KEY = 'top_lords_timber_v7';
 const mem: Record<string, string> = {};
 const UPG_BASE: Record<UpgradeKey, number> = { rate: 80, multi: 120, rope: 95, gold: 90 };
-const SKILL_UPG_BASE: Record<SkillKey, number> = { freeze: 90, overdrive: 110, meteor: 130 };
+const SKILL_UPG_BASE: Record<SkillKey, number> = { freeze: 90, poison: 110, meteor: 130 };
 
 export function defaultSave(): SaveData {
   return {
@@ -210,7 +213,7 @@ export function defaultSave(): SaveData {
     upg: { rate: 1, multi: 1, rope: 1, gold: 1 },
     skills: [],
     equippedSkills: [],
-    skillLv: { freeze: 1, overdrive: 1, meteor: 1 },
+    skillLv: { freeze: 1, poison: 1, meteor: 1 },
   };
 }
 
@@ -275,22 +278,25 @@ export function loadSave(): SaveData {
       if (Array.isArray(raw.skills)) {
         const owned: SkillKey[] = [];
         for (const item of raw.skills) {
-          if (isSkillKey(item) && !owned.includes(item)) owned.push(item);
+          const nk = normalizeSkillKey(item);
+          if (nk && !owned.includes(nk)) owned.push(nk);
         }
         s.skills = owned;
       }
       if (Array.isArray(raw.equippedSkills)) {
         const eq: SkillKey[] = [];
         for (const item of raw.equippedSkills) {
-          if (isSkillKey(item) && s.skills.includes(item) && !eq.includes(item) && eq.length < 2) {
-            eq.push(item);
+          const nk = normalizeSkillKey(item);
+          if (nk && s.skills.includes(nk) && !eq.includes(nk) && eq.length < 2) {
+            eq.push(nk);
           }
         }
         s.equippedSkills = eq;
       }
       if (raw.skillLv && typeof raw.skillLv === 'object') {
-        (['freeze', 'overdrive', 'meteor'] as SkillKey[]).forEach((k) => {
-          const lv = Number(raw.skillLv[k]);
+        (['freeze', 'poison', 'meteor'] as SkillKey[]).forEach((k) => {
+          const rawVal = k === 'poison' ? (raw.skillLv.poison ?? raw.skillLv.overdrive) : raw.skillLv[k];
+          const lv = Number(rawVal);
           s.skillLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(99, Math.floor(lv))) : 1;
         });
       }
@@ -326,7 +332,7 @@ export function skillUpgCost(s: SaveData, k: SkillKey): number {
   const lv = Math.max(1, Math.min(99, Math.floor(s.skillLv[k] || 1)));
   let cost = SKILL_UPG_BASE[k];
   for (let i = 1; i < lv; i++) {
-    const mult = Math.min(1.85, 1.25 + (i - 1) * 0.03);
+    const mult = Math.min(2.05, 1.32 + (i - 1) * 0.045);
     cost *= mult;
   }
   const rounded = Math.round(cost);
@@ -337,8 +343,8 @@ export interface SkillStats {
   dur: number;
   freezeDmg: number;
   freezeSlow: number;
-  overdriveRateMult: number;
-  overdriveBonusMulti: number;
+  poisonRadius: number;
+  poisonTickDmg: number;
   meteorBonusDmg: number;
   meteorRadius: number;
   meteorCount: number;
@@ -349,23 +355,23 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
   const bonus = lv - 1;
   if (id === 'freeze') {
     return {
-      dur: 3.5 + bonus * 0.25,
-      freezeDmg: 1 + Math.floor(bonus / 2),
-      freezeSlow: Math.min(0.88, 0.8 + bonus * 0.01),
-      overdriveRateMult: 1,
-      overdriveBonusMulti: 0,
+      dur: 3.5 + bonus * 0.15,
+      freezeDmg: 1 + Math.floor(bonus / 3),
+      freezeSlow: Math.min(0.86, 0.8 + bonus * 0.005),
+      poisonRadius: 0,
+      poisonTickDmg: 0,
       meteorBonusDmg: 0,
       meteorRadius: 0,
       meteorCount: 0,
     };
   }
-  if (id === 'overdrive') {
+  if (id === 'poison') {
     return {
-      dur: 5.0 + bonus * 0.3,
+      dur: 4.0 + bonus * 0.25,
       freezeDmg: 0,
       freezeSlow: 0,
-      overdriveRateMult: 2.0 + bonus * 0.08,
-      overdriveBonusMulti: 2 + Math.floor(bonus / 3),
+      poisonRadius: 70,
+      poisonTickDmg: 1,
       meteorBonusDmg: 0,
       meteorRadius: 0,
       meteorCount: 0,
@@ -375,11 +381,11 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
     dur: 0,
     freezeDmg: 0,
     freezeSlow: 0,
-    overdriveRateMult: 1,
-    overdriveBonusMulti: 0,
-    meteorBonusDmg: bonus,
-    meteorRadius: Math.min(96, 72 + bonus * 3),
-    meteorCount: Math.min(7, 4 + Math.floor(bonus / 4)),
+    poisonRadius: 0,
+    poisonTickDmg: 0,
+    meteorBonusDmg: Math.floor(bonus / 2),
+    meteorRadius: Math.min(86, 72 + bonus * 1.5),
+    meteorCount: Math.min(6, 4 + Math.floor(bonus / 6)),
   };
 }
 
@@ -393,8 +399,8 @@ export function getSkillDesc(id: SkillKey, lv: number): string {
   if (id === 'freeze') {
     return `적 전체 ${fmtNum(st.dur)}초 빙결(속도 -${Math.round(st.freezeSlow * 100)}%) + 전방 ${st.freezeDmg}피해 · 쿨 ${def.cd}초`;
   }
-  if (id === 'overdrive') {
-    return `${fmtNum(st.dur)}초간 대포 연사력 ${fmtNum(st.overdriveRateMult)}배 + 포격당 병력 +${st.overdriveBonusMulti}명 · 쿨 ${def.cd}초`;
+  if (id === 'poison') {
+    return `독가스 폭탄 투하 · ${fmtNum(st.dur)}초간 고정 범위 지속 피해 · 쿨 ${def.cd}초`;
   }
   const dmgNote = st.meteorBonusDmg > 0 ? `추가 피해 +${st.meteorBonusDmg}, ` : '';
   return `적 밀집군에 초대형 운석 ${st.meteorCount}연발 (${dmgNote}보스 2배 피해) · 쿨 ${def.cd}초`;
@@ -452,6 +458,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     hard: !endless && hard,
     endless,
     hasOverlord: !endless && (hard || safeSt >= 10),
+    hasTier4: !endless && safeSt >= 10,
     bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1)),
     overlordHp: Math.round((20 + safeSt * 6) * (hard ? 1.35 : 1.05)),
     cHP: Math.round(baseCenterHp * propScale),
@@ -491,6 +498,19 @@ export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.ran
   if (!Number.isFinite(timeSec) || timeSec <= 0) return 1;
   const rampDur = sp.endless ? 45 : Math.max(1, sp.duration);
   const p = Math.min(1, timeSec / rampDur);
+  if (sp.hasTier4) {
+    if (p < 0.25) return 1;
+    if (p < 0.55) {
+      const t = (p - 0.25) / 0.3;
+      return rng < t ? 2 : 1;
+    }
+    if (p < 0.78) {
+      const t = (p - 0.55) / 0.23;
+      return rng < t ? 3 : 2;
+    }
+    const t = (p - 0.78) / 0.22;
+    return rng < t * 0.5 ? 4 : 3;
+  }
   if (p < 0.3) return 1;
   if (p < 0.65) {
     const t = (p - 0.3) / 0.35;

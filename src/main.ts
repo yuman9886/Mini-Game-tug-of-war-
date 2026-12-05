@@ -151,7 +151,7 @@ function syncSkillDock(skills: HudSkillState[]): void {
       continue;
     }
     const def = SKILL_MAP[st.id];
-    btn.classList.remove('hidden', 'sk-ice', 'sk-gold', 'sk-fire', 'ready', 'active', 'cooling');
+    btn.classList.remove('hidden', 'sk-ice', 'sk-toxic', 'sk-fire', 'ready', 'active', 'cooling');
     btn.classList.add(`sk-${def.theme}`);
     setText(`skillIco${i}`, def.icon);
     setText(`skillLbl${i}`, def.short);
@@ -517,10 +517,10 @@ const actions: Record<string, () => void> = {
     syncUI();
   },
   skill_freeze: () => handleSkillAction('freeze'),
-  skill_overdrive: () => handleSkillAction('overdrive'),
+  skill_poison: () => handleSkillAction('poison'),
   skill_meteor: () => handleSkillAction('meteor'),
   upgSkill_freeze: () => upgradeSkill('freeze'),
-  upgSkill_overdrive: () => upgradeSkill('overdrive'),
+  upgSkill_poison: () => upgradeSkill('poison'),
   upgSkill_meteor: () => upgradeSkill('meteor'),
   castSkill0: () => {
     battleScene.castSkill(0);

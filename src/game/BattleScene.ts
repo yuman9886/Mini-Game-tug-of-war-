@@ -111,6 +111,18 @@ interface BombDropFx {
   radius: number;
   triple: boolean;
   meteor?: boolean;
+  poisonDur?: number;
+  poisonTickDmg?: number;
+}
+
+interface PoisonCloud {
+  x: number;
+  y: number;
+  radius: number;
+  rem: number;
+  maxDur: number;
+  tickCd: number;
+  dmg: number;
 }
 
 interface PendingBomb {
@@ -219,9 +231,9 @@ export class BattleScene extends Phaser.Scene {
   private tracers: TracerFx[] = [];
   private bombs: BombDropFx[] = [];
   private pendingBombs: PendingBomb[] = [];
-  private skillCDs: Record<SkillKey, number> = { freeze: 0, overdrive: 0, meteor: 0 };
+  private poisonClouds: PoisonCloud[] = [];
+  private skillCDs: Record<SkillKey, number> = { freeze: 0, poison: 0, meteor: 0 };
   private freezeTimer = 0;
-  private overdriveTimer = 0;
 
   private spAcc = 0;
 
@@ -304,6 +316,7 @@ export class BattleScene extends Phaser.Scene {
     this.createRedSoldierTexture('unit-red', 1);
     this.createRedSoldierTexture('unit-red-2', 2);
     this.createRedSoldierTexture('unit-red-3', 3);
+    this.createRedSoldierTexture('unit-red-4', 4);
     this.bakeBgTexture(0);
     this.bakeBgTexture(1);
     this.bakeBgTexture(2);
@@ -444,14 +457,25 @@ export class BattleScene extends Phaser.Scene {
       return true;
     }
 
-    if (id === 'overdrive') {
-      this.overdriveTimer = sk.dur;
-      this.rings.push({ x: this.canX, y: CAN_Y - 12, r: 8, max: 62, col: '#fde047' });
-      this.addPop(this.canX, CAN_Y - 40, '⚡ 광폭 연사 발동!', '#fde047');
-      sfx.skillOverdrive();
-      this.addShake(2.8);
-      const durTxt = sk.dur.toFixed(1).replace(/\.0$/, '');
-      this.cb.onBanner?.(`⚡ 광폭 연사! ${durTxt}초간 화력 폭주!`);
+    if (id === 'poison') {
+      const target = this.pickBombTarget(sk.poisonRadius);
+      this.bombs.push({
+        tx: target.x,
+        ty: target.y,
+        t: 0,
+        dur: 0.4,
+        dmg: sk.poisonTickDmg,
+        radius: sk.poisonRadius,
+        triple: false,
+        poisonDur: sk.dur,
+        poisonTickDmg: sk.poisonTickDmg,
+      });
+      this.rings.push({ x: this.canX, y: CAN_Y - 12, r: 8, max: 54, col: '#4ade80' });
+      this.addPop(this.canX, CAN_Y - 40, '☠️ 독가스 투하!', '#bef264');
+      sfx.skillPoison();
+      this.addShake(2.4);
+      const durTxt = sk.dur.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+      this.cb.onBanner?.(`☠️ 독가스 폭탄! ${durTxt}초간 범위 독성 피해!`);
       return true;
     }
 
@@ -588,16 +612,16 @@ export class BattleScene extends Phaser.Scene {
     tex.refresh();
   }
 
-  private createRedSoldierTexture(key: string, tier: 1 | 2 | 3): void {
+  private createRedSoldierTexture(key: string, tier: 1 | 2 | 3 | 4): void {
     if (this.textures.exists(key)) return;
     const tex = this.textures.createCanvas(key, 26, 32);
     if (!tex) return;
     const g = tex.getContext();
 
-    const bodyDark = tier === 2 ? '#7c2d12' : '#450a0a';
-    const bodyMain = tier === 2 ? '#f97316' : tier === 3 ? '#dc2626' : '#ef4444';
-    const bodyHi = tier === 2 ? '#fed7aa' : tier === 3 ? '#fde047' : '#fca5a5';
-    const trim = tier === 3 ? '#facc15' : tier === 2 ? '#fdba74' : '#94a3b8';
+    const bodyDark = tier === 4 ? '#064e3b' : tier === 2 ? '#7c2d12' : '#450a0a';
+    const bodyMain = tier === 4 ? '#16a34a' : tier === 2 ? '#f97316' : tier === 3 ? '#dc2626' : '#ef4444';
+    const bodyHi = tier === 4 ? '#86efac' : tier === 2 ? '#fed7aa' : tier === 3 ? '#fde047' : '#fca5a5';
+    const trim = tier === 4 ? '#4ade80' : tier === 3 ? '#facc15' : tier === 2 ? '#fdba74' : '#94a3b8';
 
     // Ground contact shadow
     g.fillStyle = 'rgba(0,0,0,0.36)';
@@ -605,9 +629,9 @@ export class BattleScene extends Phaser.Scene {
     g.ellipse(13, 27, 7.4, 3.2, 0, 0, Math.PI * 2);
     g.fill();
 
-    // Tier 3 crimson cape billowing behind
-    if (tier === 3) {
-      g.fillStyle = '#7f1d1d';
+    // Tier 3 & 4 cape billowing behind
+    if (tier >= 3) {
+      g.fillStyle = tier === 4 ? '#14532d' : '#7f1d1d';
       g.beginPath();
       g.moveTo(6.5, 13);
       g.lineTo(19.5, 13);
@@ -625,13 +649,13 @@ export class BattleScene extends Phaser.Scene {
     g.fill();
 
     // Weapon on right hand
-    g.strokeStyle = tier === 3 ? '#fde047' : '#cbd5e1';
-    g.lineWidth = tier === 3 ? 2.0 : 1.6;
+    g.strokeStyle = tier === 4 ? '#86efac' : tier === 3 ? '#fde047' : '#cbd5e1';
+    g.lineWidth = tier >= 3 ? 2.0 : 1.6;
     g.beginPath();
     g.moveTo(20.4, 21.5);
     g.lineTo(22.2, 10.5);
     g.stroke();
-    g.fillStyle = tier === 3 ? '#fef08a' : '#e2e8f0';
+    g.fillStyle = tier === 4 ? '#bbf7d0' : tier === 3 ? '#fef08a' : '#e2e8f0';
     g.beginPath();
     g.moveTo(22.2, 8.2);
     g.lineTo(24.5, 12.6);
@@ -647,7 +671,7 @@ export class BattleScene extends Phaser.Scene {
     rRect(g, 7.2, 13.0, 11.6, 10.6, 3.2);
     g.fill();
     g.strokeStyle = trim;
-    g.lineWidth = tier === 3 ? 1.4 : 1.0;
+    g.lineWidth = tier >= 3 ? 1.4 : 1.0;
     g.stroke();
 
     // Belt buckle
@@ -657,15 +681,15 @@ export class BattleScene extends Phaser.Scene {
     g.fillRect(11.6, 20.1, 2.8, 2.5);
 
     // Shoulder pauldrons
-    g.fillStyle = tier === 3 ? '#f59e0b' : bodyDark;
+    g.fillStyle = tier === 4 ? '#22c55e' : tier === 3 ? '#f59e0b' : bodyDark;
     g.beginPath();
     g.ellipse(7.0, 14.6, 3.0, 2.4, 0, 0, Math.PI * 2);
     g.ellipse(19.0, 14.6, 3.0, 2.4, 0, 0, Math.PI * 2);
     g.fill();
 
-    // Shield on left arm for tier 2 & 3
+    // Shield on left arm for tier 2, 3 & 4
     if (tier >= 2) {
-      g.fillStyle = tier === 3 ? '#7f1d1d' : '#431407';
+      g.fillStyle = tier === 4 ? '#064e3b' : tier === 3 ? '#7f1d1d' : '#431407';
       g.strokeStyle = trim;
       g.lineWidth = 1.3;
       g.beginPath();
@@ -679,9 +703,9 @@ export class BattleScene extends Phaser.Scene {
       g.stroke();
     }
 
-    // Horns for tier 2 & 3, iron spike for tier 1
+    // Horns for tier 2, 3 & 4, iron spike for tier 1
     if (tier >= 2) {
-      g.fillStyle = tier === 3 ? '#fef08a' : '#e2e8f0';
+      g.fillStyle = tier === 4 ? '#bbf7d0' : tier === 3 ? '#fef08a' : '#e2e8f0';
       g.beginPath();
       g.moveTo(8.6, 8.0);
       g.lineTo(4.4, 3.0);
@@ -717,8 +741,8 @@ export class BattleScene extends Phaser.Scene {
     g.beginPath();
     g.arc(13, 9.7, 5.0, 0, Math.PI * 2);
     g.fill();
-    if (tier === 3) {
-      g.strokeStyle = '#facc15';
+    if (tier >= 3) {
+      g.strokeStyle = tier === 4 ? '#4ade80' : '#facc15';
       g.lineWidth = 1.2;
       g.stroke();
     }
@@ -727,7 +751,7 @@ export class BattleScene extends Phaser.Scene {
     g.fillStyle = '#0f172a';
     rRect(g, 9.3, 9.4, 7.4, 2.8, 1.1);
     g.fill();
-    g.fillStyle = tier === 3 ? '#fef08a' : tier === 2 ? '#fdba74' : '#fee2e2';
+    g.fillStyle = tier === 4 ? '#bef264' : tier === 3 ? '#fef08a' : tier === 2 ? '#fdba74' : '#fee2e2';
     g.fillRect(10.4, 10.1, 1.9, 1.5);
     g.fillRect(13.7, 10.1, 1.9, 1.5);
 
@@ -1442,9 +1466,9 @@ export class BattleScene extends Phaser.Scene {
     this.tracers = [];
     this.bombs = [];
     this.pendingBombs = [];
-    this.skillCDs = { freeze: 0, overdrive: 0, meteor: 0 };
+    this.poisonClouds = [];
+    this.skillCDs = { freeze: 0, poison: 0, meteor: 0 };
     this.freezeTimer = 0;
-    this.overdriveTimer = 0;
     this.spAcc = 0;
     this.lRope = sp.lHP;
     this.cRope = sp.cHP;
@@ -1476,7 +1500,7 @@ export class BattleScene extends Phaser.Scene {
   private createRedUnit(x: number, y: number, hp: number): RedUnit {
     const seq = this.redSpawnSeq++ % 10;
     const flank = seq < 7 ? (seq % 2 === 0 ? -1 : 1) : 0;
-    const clampedHp = Math.max(1, Math.min(3, Math.round(hp)));
+    const clampedHp = Math.max(1, Math.min(4, Math.round(hp)));
     return {
       x,
       y,
@@ -1975,15 +1999,12 @@ export class BattleScene extends Phaser.Scene {
 
     if (!demo) {
       this.skillCDs.freeze = Math.max(0, this.skillCDs.freeze - dt);
-      this.skillCDs.overdrive = Math.max(0, this.skillCDs.overdrive - dt);
+      this.skillCDs.poison = Math.max(0, this.skillCDs.poison - dt);
       this.skillCDs.meteor = Math.max(0, this.skillCDs.meteor - dt);
       this.freezeTimer = Math.max(0, this.freezeTimer - dt);
-      this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
     }
 
-    const ovActive = !demo && this.overdriveTimer > 0;
-    const ovStats = ovActive ? getSkillStats('overdrive', s.skillLv.overdrive) : null;
-    const fRate = 3.0 * (1 + (s.upg.rate - 1) * UPG_STEP.rate) * (ovStats ? ovStats.overdriveRateMult : 1.0);
+    const fRate = 3.0 * (1 + (s.upg.rate - 1) * UPG_STEP.rate);
     this.fireCD -= dt;
     for (let bi = 0; bi < 3; bi++) {
       this.barrels[bi] = Math.max(0, this.barrels[bi] - dt * 5);
@@ -1992,7 +2013,7 @@ export class BattleScene extends Phaser.Scene {
       this.fireCD = 1 / fRate;
       const avgMulti = 1 + (s.upg.multi - 1) * UPG_STEP.multi;
       const baseCnt = Math.floor(avgMulti);
-      const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0) + (ovStats ? ovStats.overdriveBonusMulti : 0);
+      const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0);
       for (let c = 0; c < cnt; c++) {
         const sx = Math.max(58, Math.min(362, this.canX + (c - (cnt - 1) * 0.5) * 9));
         let ln: Lane;
@@ -2022,6 +2043,7 @@ export class BattleScene extends Phaser.Scene {
       const bm = this.bombs[i];
       bm.t += dt;
       if (bm.t >= bm.dur) {
+        const isPoison = !!(bm.poisonDur && bm.poisonDur > 0);
         const br2 = bm.radius * bm.radius;
         let bKills = 0;
         for (let j = 0; j < this.red.length; j++) {
@@ -2030,7 +2052,14 @@ export class BattleScene extends Phaser.Scene {
           const dx = rr.x - bm.tx;
           const dy = rr.y - bm.ty;
           if (dx * dx + dy * dy <= br2) {
-            rr.hp -= rr.isBoss ? Math.max(bm.dmg * 2, 5) : bm.dmg;
+            const hitDmg = isPoison
+              ? rr.isBoss
+                ? Math.max(bm.dmg * 2, 2)
+                : bm.dmg
+              : rr.isBoss
+                ? Math.max(bm.dmg * 2, 5)
+                : bm.dmg;
+            rr.hp -= hitDmg;
             if (rr.hp <= 0) {
               rr.dead = true;
               bKills++;
@@ -2051,22 +2080,98 @@ export class BattleScene extends Phaser.Scene {
             }
           }
         }
-        if (this.rings.length < 36) {
-          this.rings.push({ x: bm.tx, y: bm.ty, r: 8, max: bm.radius, col: bm.triple ? '#f43f5e' : '#fb923c' });
-          this.rings.push({ x: bm.tx, y: bm.ty, r: 4, max: bm.radius * 0.62, col: '#fde047' });
-        }
-        if (bKills > 0) {
-          this.kills += bKills;
-          this.goldAcc += bKills * sp.goldPerKill;
-          this.addPop(bm.tx, bm.ty - 14, `💥 ${bKills}처치!`, '#fde047');
+        if (isPoison) {
+          this.poisonClouds.push({
+            x: bm.tx,
+            y: bm.ty,
+            radius: bm.radius,
+            rem: bm.poisonDur!,
+            maxDur: bm.poisonDur!,
+            tickCd: 0.5,
+            dmg: bm.poisonTickDmg ?? 1,
+          });
+          if (this.rings.length < 36) {
+            this.rings.push({ x: bm.tx, y: bm.ty, r: 8, max: bm.radius, col: '#4ade80' });
+            this.rings.push({ x: bm.tx, y: bm.ty, r: 4, max: bm.radius * 0.65, col: '#bef264' });
+          }
+          if (bKills > 0) {
+            this.kills += bKills;
+            this.goldAcc += bKills * sp.goldPerKill;
+            this.addPop(bm.tx, bm.ty - 14, `☠️ 독가스 ${bKills}처치!`, '#bef264');
+          } else {
+            this.addPop(bm.tx, bm.ty - 12, '☠️ 독가스 전개!', '#86efac');
+          }
+          if (!demo) {
+            sfx.skillPoison();
+            this.addShake(2.6);
+          }
         } else {
-          this.addPop(bm.tx, bm.ty - 12, '💥 폭격!', '#fb923c');
-        }
-        if (!demo) {
-          sfx.artillery();
-          this.addShake(bm.triple ? 3.8 : 4.4);
+          if (this.rings.length < 36) {
+            this.rings.push({ x: bm.tx, y: bm.ty, r: 8, max: bm.radius, col: bm.triple ? '#f43f5e' : '#fb923c' });
+            this.rings.push({ x: bm.tx, y: bm.ty, r: 4, max: bm.radius * 0.62, col: '#fde047' });
+          }
+          if (bKills > 0) {
+            this.kills += bKills;
+            this.goldAcc += bKills * sp.goldPerKill;
+            this.addPop(bm.tx, bm.ty - 14, `💥 ${bKills}처치!`, '#fde047');
+          } else {
+            this.addPop(bm.tx, bm.ty - 12, '💥 폭격!', '#fb923c');
+          }
+          if (!demo) {
+            sfx.artillery();
+            this.addShake(bm.triple ? 3.8 : 4.4);
+          }
         }
         swapPop(this.bombs, i);
+      }
+    }
+
+    // Active poison gas clouds (periodic fixed-area DoT)
+    for (let i = this.poisonClouds.length - 1; i >= 0; i--) {
+      const pc = this.poisonClouds[i];
+      pc.rem -= dt;
+      pc.tickCd -= dt;
+      if (pc.tickCd <= 0 && pc.rem > 0) {
+        pc.tickCd += 0.5;
+        const pr2 = pc.radius * pc.radius;
+        let pKills = 0;
+        for (let j = 0; j < this.red.length; j++) {
+          const rr = this.red[j];
+          if (rr.dead) continue;
+          const dx = rr.x - pc.x;
+          const dy = rr.y - pc.y;
+          if (dx * dx + dy * dy <= pr2) {
+            rr.hp -= rr.isBoss ? pc.dmg * 2 : pc.dmg;
+            if (rr.hp <= 0) {
+              rr.dead = true;
+              pKills++;
+              if (rr.isBoss) {
+                const isOverlord = rr.bossType === 'overlord';
+                this.goldAcc += isOverlord ? 30 : 15;
+                this.addPop(
+                  rr.x,
+                  rr.y - 16,
+                  isOverlord ? '👑 독살 패왕 격파 +30🪙!' : '👑 독살 거인 처치 +15🪙!',
+                  '#bef264',
+                );
+                if (!demo) {
+                  sfx.bossKill();
+                  this.addShake(isOverlord ? 6.5 : 5.0);
+                }
+              }
+            }
+          }
+        }
+        if (pKills > 0) {
+          this.kills += pKills;
+          this.goldAcc += pKills * sp.goldPerKill;
+        }
+        if (this.rings.length < 36) {
+          this.rings.push({ x: pc.x, y: pc.y, r: 10, max: pc.radius, col: '#84cc16' });
+        }
+      }
+      if (pc.rem <= 0) {
+        swapPop(this.poisonClouds, i);
       }
     }
 
@@ -3011,7 +3116,12 @@ export class BattleScene extends Phaser.Scene {
             id,
             cd: this.skillCDs[id],
             maxCd: SKILL_MAP[id].cd,
-            active: id === 'freeze' ? this.freezeTimer : id === 'overdrive' ? this.overdriveTimer : 0,
+            active:
+              id === 'freeze'
+                ? this.freezeTimer
+                : id === 'poison'
+                  ? this.poisonClouds.reduce((m, c) => Math.max(m, c.rem), 0)
+                  : 0,
           })),
         });
       }
@@ -4047,8 +4157,9 @@ export class BattleScene extends Phaser.Scene {
         if (ru.isBoss) {
           if (spr.visible) spr.setVisible(false);
         } else {
-          const texKey = ru.hp >= 3 ? 'unit-red-3' : ru.hp === 2 ? 'unit-red-2' : 'unit-red';
-          const tierScale = ru.hp >= 3 ? 0.9 : ru.hp === 2 ? 0.82 : 0.74;
+          const texKey =
+            ru.hp >= 4 ? 'unit-red-4' : ru.hp >= 3 ? 'unit-red-3' : ru.hp === 2 ? 'unit-red-2' : 'unit-red';
+          const tierScale = ru.hp >= 4 ? 0.96 : ru.hp >= 3 ? 0.9 : ru.hp === 2 ? 0.82 : 0.74;
           const p = projectPoint(ru.x, ru.y);
           const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * p.s;
           if (spr.texture?.key !== texKey) spr.setTexture(texKey);
@@ -4127,9 +4238,49 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
+    // Active Poison Gas Clouds (ground-plane toxic fog + rising bubbles)
+    for (let i = 0; i < this.poisonClouds.length; i++) {
+      const pc = this.poisonClouds[i];
+      const p = projectPoint(pc.x, pc.y);
+      const s = p.s;
+      const rad = pc.radius * s;
+      const fade = Math.min(1, pc.rem / 0.7);
+      const pulse = 1 + Math.sin(this.timeSec * 6 + i) * 0.04;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      const fogGrad = ctx.createRadialGradient(p.x, p.y, rad * 0.12, p.x, p.y, rad * pulse);
+      fogGrad.addColorStop(0, 'rgba(132,204,22,0.44)');
+      fogGrad.addColorStop(0.62, 'rgba(34,197,94,0.28)');
+      fogGrad.addColorStop(1, 'rgba(21,128,61,0.04)');
+      ctx.fillStyle = fogGrad;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, rad * pulse, rad * 0.54 * pulse, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(163,230,53,0.72)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Rising toxic bubbles
+      for (let bi = 0; bi < 6; bi++) {
+        const ang = bi * 1.05 + this.timeSec * 1.4;
+        const dist = (0.28 + ((bi * 0.37) % 0.58)) * rad;
+        const bx = p.x + Math.cos(ang) * dist;
+        const rise = ((this.timeSec * 22 + bi * 13) % 24) * s;
+        const by = p.y + Math.sin(ang) * dist * 0.48 - rise;
+        const br = (2.6 + (bi % 3) * 1.2) * s;
+        ctx.fillStyle = 'rgba(190,242,100,0.65)';
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Falling 2.5D Bombs (target danger reticle + shrinking shadow + descending glowing bomb)
     for (let i = 0; i < this.bombs.length; i++) {
       const bm = this.bombs[i];
+      const isPoison = !!(bm.poisonDur && bm.poisonDur > 0);
       const prog = Math.max(0, Math.min(1, bm.t / Math.max(0.01, bm.dur)));
       const p = projectPoint(bm.tx, bm.ty);
       const s = p.s;
@@ -4137,11 +4288,15 @@ export class BattleScene extends Phaser.Scene {
 
       // Ground danger zone blast preview
       ctx.save();
-      ctx.fillStyle = bm.triple ? 'rgba(244,63,94,0.18)' : 'rgba(251,146,60,0.18)';
+      ctx.fillStyle = isPoison
+        ? 'rgba(34,197,94,0.22)'
+        : bm.triple
+          ? 'rgba(244,63,94,0.18)'
+          : 'rgba(251,146,60,0.18)';
       ctx.beginPath();
       ctx.ellipse(p.x, p.y, rad, rad * 0.52, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = bm.triple ? '#fb7185' : '#fb923c';
+      ctx.strokeStyle = isPoison ? '#84cc16' : bm.triple ? '#fb7185' : '#fb923c';
       ctx.lineWidth = 2;
       ctx.setLineDash([5, 4]);
       ctx.stroke();
@@ -4158,10 +4313,13 @@ export class BattleScene extends Phaser.Scene {
       const alt = (1 - prog * prog) * 165 * s;
       const by = p.y - alt;
       const bRad = (10.5 + 3 * (1 - prog)) * s;
-      // Fire trail behind bomb
+      // Fire/toxic trail behind bomb
       const trailGrad = ctx.createLinearGradient(p.x, by - bRad * 3.2, p.x, by);
-      trailGrad.addColorStop(0, 'rgba(254,240,138,0)');
-      trailGrad.addColorStop(1, bm.triple ? 'rgba(244,63,94,0.75)' : 'rgba(251,146,60,0.75)');
+      trailGrad.addColorStop(0, isPoison ? 'rgba(190,242,100,0)' : 'rgba(254,240,138,0)');
+      trailGrad.addColorStop(
+        1,
+        isPoison ? 'rgba(74,222,128,0.82)' : bm.triple ? 'rgba(244,63,94,0.75)' : 'rgba(251,146,60,0.75)',
+      );
       ctx.fillStyle = trailGrad;
       ctx.beginPath();
       ctx.moveTo(p.x - bRad * 0.7, by);
@@ -4172,18 +4330,24 @@ export class BattleScene extends Phaser.Scene {
 
       // Bomb casing
       const orbGrad = ctx.createRadialGradient(p.x - bRad * 0.3, by - bRad * 0.3, bRad * 0.15, p.x, by, bRad);
-      orbGrad.addColorStop(0, '#64748b');
-      orbGrad.addColorStop(0.55, '#1e293b');
-      orbGrad.addColorStop(1, '#020617');
+      if (isPoison) {
+        orbGrad.addColorStop(0, '#bef264');
+        orbGrad.addColorStop(0.55, '#16a34a');
+        orbGrad.addColorStop(1, '#052e16');
+      } else {
+        orbGrad.addColorStop(0, '#64748b');
+        orbGrad.addColorStop(0.55, '#1e293b');
+        orbGrad.addColorStop(1, '#020617');
+      }
       ctx.fillStyle = orbGrad;
       ctx.beginPath();
       ctx.arc(p.x, by, bRad, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = bm.triple ? '#fb7185' : '#fb923c';
+      ctx.strokeStyle = isPoison ? '#a3e635' : bm.triple ? '#fb7185' : '#fb923c';
       ctx.lineWidth = 1.6;
       ctx.stroke();
       // Glowing spark fuse
-      ctx.fillStyle = '#fef08a';
+      ctx.fillStyle = isPoison ? '#d9f99d' : '#fef08a';
       ctx.beginPath();
       ctx.arc(p.x, by - bRad * 1.15, 3.6 * s, 0, Math.PI * 2);
       ctx.fill();
@@ -4239,16 +4403,6 @@ export class BattleScene extends Phaser.Scene {
       fGrad.addColorStop(1, `rgba(56,189,248,${fa})`);
       ctx.fillStyle = fGrad;
       ctx.fillRect(0, 0, W, H);
-    }
-    if (this.overdriveTimer > 0) {
-      const pc = projectPoint(this.canX, CAN_Y);
-      ctx.save();
-      ctx.strokeStyle = 'rgba(254,240,138,0.85)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(pc.x, pc.y, (32 + Math.sin(this.timeSec * 16) * 4) * pc.s, 17 * pc.s, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
     }
 
     this.drawCannon25D(ctx);
