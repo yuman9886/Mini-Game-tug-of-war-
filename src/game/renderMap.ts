@@ -43,51 +43,63 @@ export interface UnderlayState {
   cRope: number;
 }
 
-export function drawBlueSoldier(ctx: CanvasRenderingContext2D): void {
+export function drawBlueSoldier(ctx: CanvasRenderingContext2D, variant: 'normal' | 'frost' | 'siege' = 'normal'): void {
   const g = ctx;
+  const isFrost = variant === 'frost';
+  const isSiege = variant === 'siege';
 
   // Ground contact shadow (foreshortened 2.5D ellipse)
   g.fillStyle = 'rgba(0,0,0,0.34)';
   g.beginPath();
-  g.ellipse(12, 25, 6.8, 3.0, 0, 0, Math.PI * 2);
+  g.ellipse(12, 25, isSiege ? 7.4 : 6.8, 3.0, 0, 0, Math.PI * 2);
   g.fill();
 
   // Armored boots
-  g.fillStyle = '#0f172a';
+  g.fillStyle = isFrost ? '#0c4a6e' : isSiege ? '#1c1917' : '#0f172a';
   rRect(g, 8.2, 21.5, 3.1, 4.2, 1.2);
   g.fill();
   rRect(g, 12.7, 21.5, 3.1, 4.2, 1.2);
   g.fill();
 
   // Upright spear / blade tip on right side (facing up-field)
-  g.strokeStyle = '#cbd5e1';
-  g.lineWidth = 1.6;
+  g.strokeStyle = isFrost ? '#bae6fd' : isSiege ? '#fbbf24' : '#cbd5e1';
+  g.lineWidth = isSiege ? 2.0 : 1.6;
   g.beginPath();
   g.moveTo(18.5, 20);
   g.lineTo(19.5, 5.5);
   g.stroke();
-  g.fillStyle = '#e0f2fe';
+  g.fillStyle = isFrost ? '#f0f9ff' : isSiege ? '#fde047' : '#e0f2fe';
   g.beginPath();
-  g.moveTo(19.5, 2.5);
-  g.lineTo(21.4, 7.2);
-  g.lineTo(17.7, 7.2);
+  g.moveTo(19.5, 2.2);
+  g.lineTo(21.6, 7.2);
+  g.lineTo(17.5, 7.2);
   g.closePath();
   g.fill();
 
   // Buckler shield rim on left side
-  g.fillStyle = '#1d4ed8';
-  g.strokeStyle = '#fbbf24';
-  g.lineWidth = 1.2;
+  g.fillStyle = isFrost ? '#38bdf8' : isSiege ? '#f59e0b' : '#1d4ed8';
+  g.strokeStyle = isFrost ? '#e0f2fe' : isSiege ? '#fef08a' : '#fbbf24';
+  g.lineWidth = isSiege ? 1.5 : 1.2;
   g.beginPath();
-  g.ellipse(5.8, 17, 2.6, 4.4, -0.15, 0, Math.PI * 2);
+  g.ellipse(5.8, 17, isSiege ? 3.0 : 2.6, isSiege ? 4.8 : 4.4, -0.15, 0, Math.PI * 2);
   g.fill();
   g.stroke();
 
-  // 2.5D rear-view torso & flowing royal blue cape
+  // 2.5D rear-view torso & flowing cape
   const capeGrad = g.createLinearGradient(12, 11, 12, 23);
-  capeGrad.addColorStop(0, '#3b82f6');
-  capeGrad.addColorStop(0.55, '#1d4ed8');
-  capeGrad.addColorStop(1, '#172554');
+  if (isFrost) {
+    capeGrad.addColorStop(0, '#bae6fd');
+    capeGrad.addColorStop(0.55, '#0284c7');
+    capeGrad.addColorStop(1, '#0c4a6e');
+  } else if (isSiege) {
+    capeGrad.addColorStop(0, '#ef4444');
+    capeGrad.addColorStop(0.55, '#991b1b');
+    capeGrad.addColorStop(1, '#450a0a');
+  } else {
+    capeGrad.addColorStop(0, '#3b82f6');
+    capeGrad.addColorStop(0.55, '#1d4ed8');
+    capeGrad.addColorStop(1, '#172554');
+  }
   g.fillStyle = capeGrad;
   g.beginPath();
   g.moveTo(7.2, 12.2);
@@ -97,39 +109,59 @@ export function drawBlueSoldier(ctx: CanvasRenderingContext2D): void {
   g.closePath();
   g.fill();
 
-  // Gold cape hem & shoulder armor pauldrons
-  g.fillStyle = '#93c5fd';
+  // Cape hem & shoulder armor pauldrons
+  g.fillStyle = isFrost ? '#e0f2fe' : isSiege ? '#fbbf24' : '#93c5fd';
   g.fillRect(6.8, 21.2, 10.4, 1.2);
-  g.fillStyle = '#cbd5e1';
+  g.fillStyle = isFrost ? '#e0f2fe' : isSiege ? '#fbbf24' : '#cbd5e1';
   g.beginPath();
-  g.ellipse(7.5, 13.0, 2.7, 2.2, 0, 0, Math.PI * 2);
-  g.ellipse(16.5, 13.0, 2.7, 2.2, 0, 0, Math.PI * 2);
+  g.ellipse(7.5, 13.0, isSiege ? 3.1 : 2.7, 2.2, 0, 0, Math.PI * 2);
+  g.ellipse(16.5, 13.0, isSiege ? 3.1 : 2.7, 2.2, 0, 0, Math.PI * 2);
   g.fill();
 
   // 3D Knight helmet (seen slightly from behind/top)
-  g.fillStyle = '#1e3a8a';
+  g.fillStyle = isFrost ? '#0369a1' : isSiege ? '#451a03' : '#1e3a8a';
   g.beginPath();
   g.arc(12, 9.8, 5.2, 0, Math.PI * 2);
   g.fill();
   const helmGrad = g.createRadialGradient(10.4, 7.6, 0.8, 12, 9.4, 5.2);
-  helmGrad.addColorStop(0, '#e0f2fe');
-  helmGrad.addColorStop(0.5, '#60a5fa');
-  helmGrad.addColorStop(1, '#1e40af');
+  if (isFrost) {
+    helmGrad.addColorStop(0, '#ffffff');
+    helmGrad.addColorStop(0.5, '#7dd3fc');
+    helmGrad.addColorStop(1, '#0284c7');
+  } else if (isSiege) {
+    helmGrad.addColorStop(0, '#fef08a');
+    helmGrad.addColorStop(0.5, '#d97706');
+    helmGrad.addColorStop(1, '#78350f');
+  } else {
+    helmGrad.addColorStop(0, '#e0f2fe');
+    helmGrad.addColorStop(0.5, '#60a5fa');
+    helmGrad.addColorStop(1, '#1e40af');
+  }
   g.fillStyle = helmGrad;
   g.beginPath();
   g.arc(12, 9.1, 4.9, 0, Math.PI * 2);
   g.fill();
 
-  // Crest plume on top of helmet
-  g.fillStyle = '#fde047';
-  g.beginPath();
-  g.ellipse(12, 4.6, 1.6, 2.6, 0, 0, Math.PI * 2);
-  g.fill();
+  // Crest plume / ice crystal ornament on top of helmet
+  if (isFrost) {
+    g.fillStyle = '#e0f2fe';
+    g.beginPath();
+    g.moveTo(12, 1.6);
+    g.lineTo(14.2, 5.0);
+    g.lineTo(12, 7.2);
+    g.lineTo(9.8, 5.0);
+    g.closePath();
+    g.fill();
+  } else {
+    g.fillStyle = isSiege ? '#f87171' : '#fde047';
+    g.beginPath();
+    g.ellipse(12, 4.6, 1.6, 2.6, 0, 0, Math.PI * 2);
+    g.fill();
+  }
   g.fillStyle = '#fff';
   g.beginPath();
   g.arc(10.3, 7.3, 1.3, 0, Math.PI * 2);
   g.fill();
-
 }
 
 export function drawRedSoldier(ctx: CanvasRenderingContext2D, tier: 1 | 2 | 3 | 4): void {

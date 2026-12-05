@@ -84,6 +84,63 @@ function normalizeSkillKey(v: unknown): SkillKey | null {
   return null;
 }
 
+export type CannonKey = 'royal' | 'frost' | 'siege';
+
+export interface CannonDef {
+  id: CannonKey;
+  icon: string;
+  name: string;
+  cost: number;
+  rateMult: number;
+  propMult: number;
+  castleMult: number;
+  desc: string;
+}
+
+export const CANNONS: CannonDef[] = [
+  {
+    id: 'royal',
+    icon: '🛡️',
+    name: '왕실 표준포',
+    cost: 0,
+    rateMult: 1.0,
+    propMult: 1.0,
+    castleMult: 1.0,
+    desc: '균형 잡힌 기본 왕실 3연장포',
+  },
+  {
+    id: 'frost',
+    icon: '❄️',
+    name: '서리 산탄포',
+    cost: 1800,
+    rateMult: 1.15,
+    propMult: 0.9,
+    castleMult: 0.95,
+    desc: '연사 +15% · 넓은 산개 · 4발마다 빙결(1.8초 -45%) 서리병 출격',
+  },
+  {
+    id: 'siege',
+    icon: '🔥',
+    name: '황제 공성포',
+    cost: 6500,
+    rateMult: 0.8,
+    propMult: 1.35,
+    castleMult: 1.35,
+    desc: 'power 2배 중장병 · 기물/성채 +35% · 처치 시 15% 소형 화염 폭발',
+  },
+];
+
+export const CANNON_MAP: Record<CannonKey, CannonDef> = {
+  royal: CANNONS[0],
+  frost: CANNONS[1],
+  siege: CANNONS[2],
+};
+
+function normalizeCannonKey(v: unknown): CannonKey | null {
+  if (v === 'royal' || v === 'frost' || v === 'siege') return v;
+  return null;
+}
+
 export interface SaveData {
   gold: number;
   unlocked: number;
@@ -99,6 +156,8 @@ export interface SaveData {
   skills: SkillKey[];
   equippedSkills: SkillKey[];
   skillLv: Record<SkillKey, number>;
+  cannons: CannonKey[];
+  equippedCannon: CannonKey;
 }
 
 export interface ThemeInfo {
@@ -275,6 +334,8 @@ export function defaultSave(): SaveData {
     skills: [],
     equippedSkills: [],
     skillLv: { freeze: 1, poison: 1, meteor: 1 },
+    cannons: ['royal'],
+    equippedCannon: 'royal',
   };
 }
 
@@ -364,6 +425,16 @@ export function loadSave(): SaveData {
           s.skillLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(99, Math.floor(lv))) : 1;
         });
       }
+      if (Array.isArray(raw.cannons)) {
+        const ownedC: CannonKey[] = ['royal'];
+        for (const item of raw.cannons) {
+          const ck = normalizeCannonKey(item);
+          if (ck && !ownedC.includes(ck)) ownedC.push(ck);
+        }
+        s.cannons = ownedC;
+      }
+      const eqCan = normalizeCannonKey(raw.equippedCannon);
+      s.equippedCannon = eqCan && s.cannons.includes(eqCan) ? eqCan : 'royal';
     }
   } catch {
     // ignore corrupted save

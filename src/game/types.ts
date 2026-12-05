@@ -16,6 +16,7 @@ export interface BlueUnit {
   spread: number;
   animPhase: number;
   power: number;
+  variant?: 'normal' | 'frost' | 'siege';
   dead: boolean;
 }
 
@@ -34,6 +35,7 @@ export interface RedUnit {
   isElite?: boolean;
   cleaveCd?: number;
   cleaveSw?: number;
+  slowTimer?: number;
   animPhase: number;
   dead: boolean;
 }

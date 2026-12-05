@@ -914,14 +914,22 @@ export function drawBatteringRam(ctx: CanvasRenderingContext2D, ram: RamUnit, ti
 }
 
 
-export function drawCannonBody(ctx: CanvasRenderingContext2D, wheelRot: number, barrels: [number, number, number]): void {
+export function drawCannonBody(
+  ctx: CanvasRenderingContext2D,
+  wheelRot: number,
+  barrels: [number, number, number],
+  cannonId: 'royal' | 'frost' | 'siege' = 'royal',
+): void {
+  const isFrost = cannonId === 'frost';
+  const isSiege = cannonId === 'siege';
+
   ctx.save();
   ctx.translate(48, 66);
 
   // 3D Ground Shadow under cannon carriage
   ctx.fillStyle = 'rgba(0,0,0,0.42)';
   ctx.beginPath();
-  ctx.ellipse(0, 9, 27, 13, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 9, isSiege ? 29 : 27, 13, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // 3D Carriage Wheels (4 wheels seen in 3/4 rear perspective)
@@ -929,93 +937,153 @@ export function drawCannonBody(ctx: CanvasRenderingContext2D, wheelRot: number, 
   const wx = [-22, 16];
   for (let i = 0; i < 2; i++) {
     for (let j = 0; j < 2; j++) {
-      ctx.fillStyle = '#1c0f06';
+      ctx.fillStyle = isFrost ? '#0c4a6e' : '#1c0f06';
       rRect(ctx, wx[i], wy[j], 6.5, 12.5, 2.5);
       ctx.fill();
-      ctx.fillStyle = '#8b5732';
+      ctx.fillStyle = isFrost ? '#38bdf8' : isSiege ? '#57534e' : '#8b5732';
       rRect(ctx, wx[i] + 1, wy[j] + 1, 4.5, 10.5, 1.5);
       ctx.fill();
-      ctx.fillStyle = '#f59e0b';
+      ctx.fillStyle = isFrost ? '#e0f2fe' : '#f59e0b';
       ctx.fillRect(wx[i] + 1.5, wy[j] + 1 + ((Math.abs(wheelRot * 8) | 0) % 7), 3.5, 2.6);
     }
   }
 
-  // 3 Elevated Forward-Pointing Artillery Barrels (pointing up the 3D battlefield)
-  for (let bIdx = 0; bIdx < 3; bIdx++) {
-    const bx2 = (bIdx - 1) * 9.5;
-    const rec = barrels[bIdx] * 5.5;
-    // Barrel shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(bx2 - 3, -24 + rec, 7, 16);
-    // Tapered 3D gun barrel (narrower at top muzzle for perspective!)
-    const brlGrad = ctx.createLinearGradient(bx2 - 4, 0, bx2 + 4, 0);
-    brlGrad.addColorStop(0, '#334155');
-    brlGrad.addColorStop(0.45, '#94a3b8');
-    brlGrad.addColorStop(1, '#1e293b');
+  // Forward-Pointing Artillery Barrel(s)
+  if (isSiege) {
+    const rec = Math.max(barrels[0], barrels[1], barrels[2]) * 6.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.fillRect(-9, -30 + rec, 18, 20);
+    const brlGrad = ctx.createLinearGradient(-10, 0, 10, 0);
+    brlGrad.addColorStop(0, '#1c1917');
+    brlGrad.addColorStop(0.45, '#57534e');
+    brlGrad.addColorStop(1, '#0c0a09');
     ctx.fillStyle = brlGrad;
     ctx.beginPath();
-    ctx.moveTo(bx2 - 3.0, -34 + rec);
-    ctx.lineTo(bx2 + 3.0, -34 + rec);
-    ctx.lineTo(bx2 + 4.2, -12 + rec);
-    ctx.lineTo(bx2 - 4.2, -12 + rec);
+    ctx.moveTo(-7.2, -40 + rec);
+    ctx.lineTo(7.2, -40 + rec);
+    ctx.lineTo(9.8, -11 + rec);
+    ctx.lineTo(-9.8, -11 + rec);
     ctx.closePath();
     ctx.fill();
-    // Brass muzzle ring
+    // Golden siege reinforcement bands & muzzle ring
     ctx.fillStyle = '#fbbf24';
-    rRect(ctx, bx2 - 3.8, -35 + rec, 7.6, 3.6, 1.2);
+    rRect(ctx, -8.8, -41 + rec, 17.6, 4.6, 1.6);
     ctx.fill();
-    if (barrels[bIdx] > 0.55) {
-      ctx.fillStyle = '#fef08a';
+    rRect(ctx, -9.2, -25 + rec, 18.4, 3.2, 1.2);
+    ctx.fill();
+    if (rec > 3.2) {
+      ctx.fillStyle = '#fb923c';
       ctx.beginPath();
-      ctx.moveTo(bx2, -45 + rec);
-      ctx.lineTo(bx2 + 5, -37 + rec);
-      ctx.lineTo(bx2, -33 + rec);
-      ctx.lineTo(bx2 - 5, -37 + rec);
+      ctx.moveTo(0, -54 + rec);
+      ctx.lineTo(9, -43 + rec);
+      ctx.lineTo(0, -37 + rec);
+      ctx.lineTo(-9, -43 + rec);
       ctx.closePath();
       ctx.fill();
+    }
+  } else {
+    for (let bIdx = 0; bIdx < 3; bIdx++) {
+      const bx2 = (bIdx - 1) * 9.5;
+      const rec = barrels[bIdx] * 5.5;
+      // Barrel shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(bx2 - 3, -24 + rec, 7, 16);
+      // Tapered 3D gun barrel (narrower at top muzzle for perspective!)
+      const brlGrad = ctx.createLinearGradient(bx2 - 4, 0, bx2 + 4, 0);
+      if (isFrost) {
+        brlGrad.addColorStop(0, '#0369a1');
+        brlGrad.addColorStop(0.45, '#bae6fd');
+        brlGrad.addColorStop(1, '#0c4a6e');
+      } else {
+        brlGrad.addColorStop(0, '#334155');
+        brlGrad.addColorStop(0.45, '#94a3b8');
+        brlGrad.addColorStop(1, '#1e293b');
+      }
+      ctx.fillStyle = brlGrad;
+      ctx.beginPath();
+      ctx.moveTo(bx2 - 3.0, -34 + rec);
+      ctx.lineTo(bx2 + 3.0, -34 + rec);
+      ctx.lineTo(bx2 + 4.2, -12 + rec);
+      ctx.lineTo(bx2 - 4.2, -12 + rec);
+      ctx.closePath();
+      ctx.fill();
+      // Muzzle ring
+      ctx.fillStyle = isFrost ? '#e0f2fe' : '#fbbf24';
+      rRect(ctx, bx2 - 3.8, -35 + rec, 7.6, 3.6, 1.2);
+      ctx.fill();
+      if (barrels[bIdx] > 0.55) {
+        ctx.fillStyle = isFrost ? '#7dd3fc' : '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(bx2, -45 + rec);
+        ctx.lineTo(bx2 + 5, -37 + rec);
+        ctx.lineTo(bx2, -33 + rec);
+        ctx.lineTo(bx2 - 5, -37 + rec);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
   }
 
   // 3D Vertical Rear Armor Plate (visible because camera looks from behind!)
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = isFrost ? '#082f49' : isSiege ? '#1c1917' : '#0f172a';
   rRect(ctx, -18, 4, 36, 13, 5);
   ctx.fill();
-  ctx.fillStyle = '#1e3a8a';
+  ctx.fillStyle = isFrost ? '#0369a1' : isSiege ? '#7f1d1d' : '#1e3a8a';
   rRect(ctx, -16.5, 4, 33, 10.5, 4);
   ctx.fill();
 
   // Main Top Deck Chassis (beveled 2.5D armor box)
   const deckGrad = ctx.createLinearGradient(0, -16, 0, 10);
-  deckGrad.addColorStop(0, '#3b82f6');
-  deckGrad.addColorStop(0.6, '#1d4ed8');
-  deckGrad.addColorStop(1, '#172554');
+  if (isFrost) {
+    deckGrad.addColorStop(0, '#7dd3fc');
+    deckGrad.addColorStop(0.6, '#0284c7');
+    deckGrad.addColorStop(1, '#0c4a6e');
+  } else if (isSiege) {
+    deckGrad.addColorStop(0, '#dc2626');
+    deckGrad.addColorStop(0.6, '#7f1d1d');
+    deckGrad.addColorStop(1, '#1c1917');
+  } else {
+    deckGrad.addColorStop(0, '#3b82f6');
+    deckGrad.addColorStop(0.6, '#1d4ed8');
+    deckGrad.addColorStop(1, '#172554');
+  }
   ctx.fillStyle = deckGrad;
   rRect(ctx, -18, -16, 36, 25, 7);
   ctx.fill();
-  ctx.strokeStyle = '#fbbf24';
+  ctx.strokeStyle = isFrost ? '#e0f2fe' : '#fbbf24';
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  // Inner deck plate & gold rivets
-  ctx.fillStyle = '#2563eb';
+  // Inner deck plate & rivets
+  ctx.fillStyle = isFrost ? '#38bdf8' : isSiege ? '#450a0a' : '#2563eb';
   rRect(ctx, -13, -12, 26, 17, 4.5);
   ctx.fill();
-  ctx.fillStyle = '#fde047';
+  ctx.fillStyle = isFrost ? '#f0f9ff' : '#fde047';
   ctx.fillRect(-14.5, -13, 2.6, 2.6);
   ctx.fillRect(11.9, -13, 2.6, 2.6);
   ctx.fillRect(-14.5, 3, 2.6, 2.6);
   ctx.fillRect(11.9, 3, 2.6, 2.6);
 
-  // Glowing Royal Power Core Gem on top deck
+  // Glowing Power Core Gem on top deck
   const coreGrad = ctx.createRadialGradient(-1.5, -5, 1, 0, -3.5, 6.5);
-  coreGrad.addColorStop(0, '#e0f2fe');
-  coreGrad.addColorStop(0.55, '#38bdf8');
-  coreGrad.addColorStop(1, '#0284c7');
+  if (isFrost) {
+    coreGrad.addColorStop(0, '#ffffff');
+    coreGrad.addColorStop(0.55, '#bae6fd');
+    coreGrad.addColorStop(1, '#0284c7');
+  } else if (isSiege) {
+    coreGrad.addColorStop(0, '#fef08a');
+    coreGrad.addColorStop(0.55, '#f97316');
+    coreGrad.addColorStop(1, '#991b1b');
+  } else {
+    coreGrad.addColorStop(0, '#e0f2fe');
+    coreGrad.addColorStop(0.55, '#38bdf8');
+    coreGrad.addColorStop(1, '#0284c7');
+  }
   ctx.fillStyle = coreGrad;
   ctx.beginPath();
   ctx.arc(0, -3.5, 6.2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#fde047';
+  ctx.strokeStyle = isFrost ? '#e0f2fe' : '#fde047';
   ctx.lineWidth = 2;
   ctx.stroke();
 

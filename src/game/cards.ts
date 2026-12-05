@@ -6,7 +6,9 @@ export type CardKey =
   | 'skill_haste'
   | 'instant_hero'
   | 'instant_barrage'
-  | 'chill_aura';
+  | 'chill_aura'
+  | 'gold_rush'
+  | 'swift_march';
 
 export interface TacticalCardDef {
   id: CardKey;
@@ -82,6 +84,22 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     desc: '적군 전체 이동속도 -18% 상시 둔화',
     tone: 'util',
   },
+  {
+    id: 'gold_rush',
+    icon: '🪙',
+    name: '황금 약탈',
+    tag: '전술',
+    desc: '이번 전투 처치·성채 골드 획득량 +40%',
+    tone: 'util',
+  },
+  {
+    id: 'swift_march',
+    icon: '🏃',
+    name: '기동 강행군',
+    tag: '공격',
+    desc: '아군 이동속도 +25% & 성기사·공성추 체력 +30%',
+    tone: 'atk',
+  },
 ];
 
 export const CARD_MAP: Record<CardKey, TacticalCardDef> = {
@@ -93,6 +111,8 @@ export const CARD_MAP: Record<CardKey, TacticalCardDef> = {
   instant_hero: TACTICAL_CARDS[5],
   instant_barrage: TACTICAL_CARDS[6],
   chill_aura: TACTICAL_CARDS[7],
+  gold_rush: TACTICAL_CARDS[8],
+  swift_march: TACTICAL_CARDS[9],
 };
 
 export function pickTacticalCards(exclude: CardKey[], count = 3): TacticalCardDef[] {

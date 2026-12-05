@@ -11,6 +11,8 @@ import {
   getGoldMult,
   SKILLS,
   SKILL_MAP,
+  CANNONS,
+  CANNON_MAP,
   defaultSave,
   loadSave,
   writeSave,
@@ -23,7 +25,7 @@ import {
   starKey,
   totalStars,
 } from './game/stages';
-import type { SaveData, UpgradeKey, SkillKey } from './game/stages';
+import type { SaveData, UpgradeKey, SkillKey, CannonKey } from './game/stages';
 import { BattleScene } from './game/BattleScene';
 import type { HudSnapshot, HudSkillState, BattleResult, TacticalCardDef } from './game/BattleScene';
 import { sfx } from './game/audio';
@@ -53,7 +55,7 @@ let S: SaveData = loadSave();
 sfx.setMuted(S.muted);
 let resetArm = false;
 let lastWin = false;
-let upgSubTab: 'stat' | 'skill' = 'stat';
+let upgSubTab: 'stat' | 'cannon' | 'skill' = 'stat';
 let bannerTimer: number | null = null;
 let tutTimer: number | null = null;
 let tutActive = false;
@@ -200,7 +202,7 @@ function syncUI(): void {
   }
   setText('stBadge', th.badge);
   const bossNote = sp.hasOverlord ? ' · 최종 보스 추가' : '';
-  const cardNote = S.stage >= 10 || (isEndless && S.unlocked >= 10) ? ' · 🃏 전술 카드' : '';
+  const cardNote = S.stage >= 10 || (isEndless && S.unlocked >= 10) ? ' · 🃏 전술 카드(최대 3회)' : '';
   setText(
     'stInfo',
     isEndless
@@ -230,9 +232,10 @@ function syncUI(): void {
   if (btnPrev) btnPrev.className = S.stage > 1 ? 'b-wood' : 'b-off';
   if (btnNext) btnNext.className = S.stage < S.unlocked ? 'b-wood' : 'b-off';
 
-  setText('statRate', `${getFireRate(S.upg.rate).toFixed(1)}/초`);
+  const eqCan = CANNON_MAP[S.equippedCannon] ?? CANNON_MAP.royal;
+  setText('statRate', `${(getFireRate(S.upg.rate) * eqCan.rateMult).toFixed(1)}/초`);
   setText('statMulti', `${getMultiCount(S.upg.multi).toFixed(2)}명`);
-  setText('statRope', getRopeDmg(S.upg.rope).toFixed(2));
+  setText('statRope', (getRopeDmg(S.upg.rope) * eqCan.propMult).toFixed(2));
   setText('statGold', `${Math.round(getGoldMult(S.upg.gold) * 100)}%`);
 
   (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
@@ -263,13 +266,49 @@ function syncUI(): void {
     }
   });
 
-  // Upgrade sub-tabs (Stat vs Skill)
+  // Upgrade sub-tabs (Stat / Cannon / Skill)
   const bStat = $id('btnUpgTabStat');
+  const bCan = $id('btnUpgTabCannon');
   const bSkill = $id('btnUpgTabSkill');
   if (bStat) bStat.className = upgSubTab === 'stat' ? 'b-gold' : 'b-off';
+  if (bCan) bCan.className = upgSubTab === 'cannon' ? 'b-gold' : 'b-off';
   if (bSkill) bSkill.className = upgSubTab === 'skill' ? 'b-gold' : 'b-off';
   $id('upgPaneStat')?.classList.toggle('hidden', upgSubTab !== 'stat');
+  $id('upgPaneCannon')?.classList.toggle('hidden', upgSubTab !== 'cannon');
   $id('upgPaneSkill')?.classList.toggle('hidden', upgSubTab !== 'skill');
+
+  // Cannon class shop & equip
+  setText('equippedCannonLbl', `${eqCan.icon} ${eqCan.name}`);
+  for (const cn of CANNONS) {
+    const owned = S.cannons.includes(cn.id);
+    const equipped = S.equippedCannon === cn.id;
+    const stEl = $id(`stCannon_${cn.id}`);
+    const btn = $id(`btnCannon_${cn.id}`);
+    if (stEl) {
+      if (equipped) {
+        stEl.textContent = '장착중';
+        stEl.style.color = '#fde047';
+      } else if (owned) {
+        stEl.textContent = '보유중';
+        stEl.style.color = '#86efac';
+      } else {
+        stEl.textContent = '미보유';
+        stEl.style.color = '#93c5fd';
+      }
+    }
+    if (btn) {
+      if (!owned) {
+        btn.textContent = `🪙 ${formatGold(cn.cost)}`;
+        btn.className = S.gold >= cn.cost ? 'b-gold' : 'b-off';
+      } else if (equipped) {
+        btn.textContent = '장착중';
+        btn.className = 'b-blue';
+      } else {
+        btn.textContent = '장착하기';
+        btn.className = 'b-wood';
+      }
+    }
+  }
 
   // Equipped skill slots & shop items
   setText('skillSlotCount', String(S.equippedSkills.length));
@@ -525,6 +564,21 @@ function buyKey(k: UpgradeKey): void {
   }
 }
 
+function handleCannonAction(id: CannonKey): void {
+  const def = CANNON_MAP[id];
+  if (!S.cannons.includes(id)) {
+    if (S.gold < def.cost) return;
+    S.gold -= def.cost;
+    S.cannons.push(id);
+    S.equippedCannon = id;
+  } else {
+    S.equippedCannon = id;
+  }
+  save();
+  battleScene.startDemo(S.stage);
+  syncUI();
+}
+
 function handleSkillAction(id: SkillKey): void {
   const def = SKILL_MAP[id];
   if (!S.skills.includes(id)) {
@@ -596,10 +650,17 @@ const actions: Record<string, () => void> = {
     upgSubTab = 'stat';
     syncUI();
   },
+  upgTabCannon: () => {
+    upgSubTab = 'cannon';
+    syncUI();
+  },
   upgTabSkill: () => {
     upgSubTab = 'skill';
     syncUI();
   },
+  cannon_royal: () => handleCannonAction('royal'),
+  cannon_frost: () => handleCannonAction('frost'),
+  cannon_siege: () => handleCannonAction('siege'),
   skill_freeze: () => handleSkillAction('freeze'),
   skill_poison: () => handleSkillAction('poison'),
   skill_meteor: () => handleSkillAction('meteor'),
