@@ -144,6 +144,24 @@ class SoundFX {
     this.tone(494, 988, 0.22, 'triangle', 0.11, 0.1);
   }
 
+  public skillFreeze(): void {
+    if (!this.canPlay('skFreeze', 200)) return;
+    this.tone(980, 520, 0.18, 'sine', 0.1, 0);
+    this.tone(1320, 880, 0.24, 'triangle', 0.09, 0.06);
+  }
+
+  public skillOverdrive(): void {
+    if (!this.canPlay('skOverdrive', 200)) return;
+    this.tone(340, 720, 0.14, 'sawtooth', 0.09, 0);
+    this.tone(520, 1040, 0.22, 'triangle', 0.11, 0.09);
+  }
+
+  public skillMeteor(): void {
+    if (!this.canPlay('skMeteor', 200)) return;
+    this.tone(320, 68, 0.32, 'sawtooth', 0.13, 0);
+    this.tone(180, 48, 0.36, 'triangle', 0.12, 0.08);
+  }
+
   public win(): void {
     if (!this.canPlay('win', 400)) return;
     this.tone(523, 523, 0.12, 'triangle', 0.1, 0);
