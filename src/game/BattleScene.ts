@@ -109,6 +109,7 @@ interface BombDropFx {
   dmg: number;
   radius: number;
   triple: boolean;
+  meteor?: boolean;
 }
 
 interface PendingBomb {
@@ -117,6 +118,14 @@ interface PendingBomb {
   radius: number;
   triple: boolean;
   seq: number;
+  meteor?: boolean;
+}
+
+export interface HudSkillState {
+  id: SkillKey;
+  cd: number;
+  maxCd: number;
+  active: number;
 }
 
 export interface HudSnapshot {
@@ -127,6 +136,7 @@ export interface HudSnapshot {
   spawnRate: number;
   blue: number;
   red: number;
+  skills: HudSkillState[];
 }
 
 export interface BattleResult {
@@ -208,6 +218,9 @@ export class BattleScene extends Phaser.Scene {
   private tracers: TracerFx[] = [];
   private bombs: BombDropFx[] = [];
   private pendingBombs: PendingBomb[] = [];
+  private skillCDs: Record<SkillKey, number> = { freeze: 0, overdrive: 0, meteor: 0 };
+  private freezeTimer = 0;
+  private overdriveTimer = 0;
 
   private spAcc = 0;
 
@@ -250,6 +263,10 @@ export class BattleScene extends Phaser.Scene {
   private onKeyDown = (e: KeyboardEvent) => {
     this.keys[e.code] = true;
     sfx.unlock();
+    if (this.mode === 'PLAYING' && !this.paused) {
+      if (e.code === 'Digit1') this.castSkill(0);
+      else if (e.code === 'Digit2') this.castSkill(1);
+    }
   };
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys[e.code] = false;
@@ -374,6 +391,79 @@ export class BattleScene extends Phaser.Scene {
 
   public getSpeed(): number {
     return this.speedMult;
+  }
+
+  public castSkill(slotIdx: number): boolean {
+    if (this.mode !== 'PLAYING' || this.paused) return false;
+    const s = this.cb.getSave();
+    const id = s.equippedSkills[slotIdx];
+    if (!id || this.skillCDs[id] > 0) return false;
+    const def = SKILL_MAP[id];
+    const sp = this.spec;
+    this.skillCDs[id] = def.cd;
+    this.hudAcc = 1;
+
+    if (id === 'freeze') {
+      this.freezeTimer = def.dur;
+      let fKills = 0;
+      for (let i = 0; i < this.red.length; i++) {
+        const rr = this.red[i];
+        if (rr.dead) continue;
+        if (!rr.isBoss || rr.hp <= 1) {
+          rr.hp -= 1;
+          if (rr.hp <= 0) {
+            rr.dead = true;
+            fKills++;
+            if (rr.isBoss) {
+              const isOverlord = rr.bossType === 'overlord';
+              this.goldAcc += isOverlord ? 30 : 15;
+              this.addPop(
+                rr.x,
+                rr.y - 16,
+                isOverlord ? '👑 빙결 패왕 격파 +30🪙!' : '👑 빙결 거인 처치 +15🪙!',
+                '#7dd3fc',
+              );
+              sfx.bossKill();
+              this.addShake(isOverlord ? 6.5 : 5.0);
+            }
+          }
+        }
+      }
+      if (fKills > 0) {
+        this.kills += fKills;
+        this.goldAcc += fKills * sp.goldPerKill;
+      }
+      this.rings.push({ x: W * 0.5, y: NECK_Y - 60, r: 12, max: 170, col: '#38bdf8' });
+      this.addPop(W * 0.5, NECK_Y - 70, fKills > 0 ? `❄️ 빙결! ${fKills}처치` : '❄️ 전장 동결!', '#7dd3fc');
+      sfx.skillFreeze();
+      this.addShake(3.2);
+      this.cb.onBanner?.('❄️ 혹한의 동결! 적군 3.5초 빙결!');
+      return true;
+    }
+
+    if (id === 'overdrive') {
+      this.overdriveTimer = def.dur;
+      this.rings.push({ x: this.canX, y: CAN_Y - 12, r: 8, max: 62, col: '#fde047' });
+      this.addPop(this.canX, CAN_Y - 40, '⚡ 광폭 연사 발동!', '#fde047');
+      sfx.skillOverdrive();
+      this.addShake(2.8);
+      this.cb.onBanner?.('⚡ 광폭 연사! 5초간 화력 폭주!');
+      return true;
+    }
+
+    const cycle = sp.endless ? 0 : Math.floor((s.stage - 1) / 4);
+    const mDmg = 5 + cycle;
+    const mRad = 72;
+    this.launchBomb(mDmg, mRad, true, true);
+    this.pendingBombs.push(
+      { delay: 0.26, dmg: mDmg, radius: mRad, triple: true, seq: 2, meteor: true },
+      { delay: 0.52, dmg: mDmg, radius: mRad, triple: true, seq: 3, meteor: true },
+      { delay: 0.78, dmg: mDmg, radius: mRad, triple: true, seq: 4, meteor: true },
+    );
+    sfx.skillMeteor();
+    this.addShake(5.0);
+    this.cb.onBanner?.('☄️ 왕실 운석 폭격 개시!');
+    return true;
   }
 
   private addShake(amount: number): void {
@@ -1343,6 +1433,9 @@ export class BattleScene extends Phaser.Scene {
     this.tracers = [];
     this.bombs = [];
     this.pendingBombs = [];
+    this.skillCDs = { freeze: 0, overdrive: 0, meteor: 0 };
+    this.freezeTimer = 0;
+    this.overdriveTimer = 0;
     this.spAcc = 0;
     this.lRope = sp.lHP;
     this.cRope = sp.cHP;
@@ -1470,11 +1563,12 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private consumeShrineSoldier(b: BlueUnit, sp: StageSpec): void {
+  private consumeShrineSoldier(b: BlueUnit, rDmg: number, sp: StageSpec): void {
     b.dead = true;
     this.underlayDirty = true;
     this.rings.push({ x: 316, y: PROP_Y - 8, r: 4, max: 18, col: '#93c5fd' });
-    if (--this.shrine <= 0) {
+    this.shrine = Math.max(0, this.shrine - rDmg);
+    if (this.shrine <= 0) {
       this.shrine = sp.shrineMax;
       // Spawn aligned toward the open soldier route (LEFT if center rope is still up, else CENTER)
       const hx = this.cRope > 0 ? 116 : 210;
@@ -1535,20 +1629,23 @@ export class BattleScene extends Phaser.Scene {
     return { x: bestX, y: Math.min(BREACH_Y - 12, bestY + 12) };
   }
 
-  private launchBomb(dmg: number, radius: number, triple: boolean): void {
+  private launchBomb(dmg: number, radius: number, triple: boolean, meteor = false): void {
     const target = this.pickBombTarget(radius);
     this.bombs.push({
       tx: target.x,
       ty: target.y,
       t: 0,
-      dur: 0.44,
+      dur: meteor ? 0.38 : 0.44,
       dmg,
       radius,
       triple,
+      meteor,
     });
-    const srcX = triple ? 325.5 : 94.5;
-    if (this.tracers.length < 18) {
-      this.tracers.push({ x1: srcX, y1: PROP_Y - 16, x2: target.x, y2: target.y, t: 0.24, maxT: 0.24 });
+    if (!meteor) {
+      const srcX = triple ? 325.5 : 94.5;
+      if (this.tracers.length < 18) {
+        this.tracers.push({ x1: srcX, y1: PROP_Y - 16, x2: target.x, y2: target.y, t: 0.24, maxT: 0.24 });
+      }
     }
   }
 
@@ -1867,7 +1964,16 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    const fRate = 3.0 * (1 + (s.upg.rate - 1) * UPG_STEP.rate);
+    if (!demo) {
+      this.skillCDs.freeze = Math.max(0, this.skillCDs.freeze - dt);
+      this.skillCDs.overdrive = Math.max(0, this.skillCDs.overdrive - dt);
+      this.skillCDs.meteor = Math.max(0, this.skillCDs.meteor - dt);
+      this.freezeTimer = Math.max(0, this.freezeTimer - dt);
+      this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
+    }
+
+    const ovActive = !demo && this.overdriveTimer > 0;
+    const fRate = 3.0 * (1 + (s.upg.rate - 1) * UPG_STEP.rate) * (ovActive ? 2.0 : 1.0);
     this.fireCD -= dt;
     for (let bi = 0; bi < 3; bi++) {
       this.barrels[bi] = Math.max(0, this.barrels[bi] - dt * 5);
@@ -1876,7 +1982,7 @@ export class BattleScene extends Phaser.Scene {
       this.fireCD = 1 / fRate;
       const avgMulti = 1 + (s.upg.multi - 1) * UPG_STEP.multi;
       const baseCnt = Math.floor(avgMulti);
-      const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0);
+      const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0) + (ovActive ? 2 : 0);
       for (let c = 0; c < cnt; c++) {
         const sx = Math.max(58, Math.min(362, this.canX + (c - (cnt - 1) * 0.5) * 9));
         let ln: Lane;
@@ -1896,7 +2002,7 @@ export class BattleScene extends Phaser.Scene {
       const pb = this.pendingBombs[i];
       pb.delay -= dt;
       if (pb.delay <= 0) {
-        this.launchBomb(pb.dmg, pb.radius, pb.triple);
+        this.launchBomb(pb.dmg, pb.radius, pb.triple, !!pb.meteor);
         swapPop(this.pendingBombs, i);
       }
     }
@@ -1979,7 +2085,7 @@ export class BattleScene extends Phaser.Scene {
         }
       }
       if ((this.turShellCD -= dt) <= 0 && this.red.length > 0) {
-        this.turShellCD = Math.max(2.0, 2.7 - Math.floor((s.stage - 1) / 3) * 0.15);
+        this.turShellCD = sp.endless ? 2.7 : Math.max(2.0, 2.7 - Math.floor((s.stage - 1) / 4) * 0.15);
         // Fire strategic anti-armor AoE shells at highest-priority threats (lowest Y / high HP)
         const picks: RedUnit[] = [];
         for (let sIdx = 0; sIdx < sp.turShells; sIdx++) {
@@ -2027,6 +2133,20 @@ export class BattleScene extends Phaser.Scene {
               if (rr.hp <= 0) {
                 rr.dead = true;
                 blastKills++;
+                if (rr.isBoss) {
+                  const isOverlord = rr.bossType === 'overlord';
+                  this.goldAcc += isOverlord ? 30 : 15;
+                  this.addPop(
+                    rr.x,
+                    rr.y - 16,
+                    isOverlord ? '👑 포격 패왕 격파 +30🪙!' : '👑 포격 거인 처치 +15🪙!',
+                    isOverlord ? '#e9d5ff' : '#fde047',
+                  );
+                  if (!demo) {
+                    sfx.bossKill();
+                    this.addShake(isOverlord ? 6.5 : 5.0);
+                  }
+                }
               }
             }
           }
@@ -2170,7 +2290,7 @@ export class BattleScene extends Phaser.Scene {
         ((b.originLane === 'RIGHT' && b.y <= PROP_Y + 18) ||
           (b.y <= PROP_Y + 18 && b.y >= SEAL_TOP + 2 && b.x >= DIV_R))
       ) {
-        this.consumeShrineSoldier(b, sp);
+        this.consumeShrineSoldier(b, rDmg, sp);
         continue;
       }
       if (
@@ -2280,7 +2400,7 @@ export class BattleScene extends Phaser.Scene {
       if (ti === 2 && b.originLane === 'RIGHT') {
         b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
         if (b.y <= PROP_Y + 18) {
-          this.consumeShrineSoldier(b, sp);
+          this.consumeShrineSoldier(b, rDmg, sp);
         }
         continue;
       }
@@ -2568,8 +2688,9 @@ export class BattleScene extends Phaser.Scene {
       r.vx += (wantVx - r.vx) * steerRate;
       r.vy += (wantVy - r.vy) * steerRate;
       const bossSpdScale = r.isBoss ? (r.bossType === 'overlord' ? 0.6 : 0.68) : 1.0;
-      r.x += r.vx * bossSpdScale * dt;
-      r.y += r.vy * bossSpdScale * dt;
+      const freezeSlow = !demo && this.freezeTimer > 0 ? 0.2 : 1.0;
+      r.x += r.vx * bossSpdScale * freezeSlow * dt;
+      r.y += r.vy * bossSpdScale * freezeSlow * dt;
       const wb4 = wallBounds(ti, r.y);
       r.x = Math.max(wb4[0] + RED_WALL_PAD, Math.min(wb4[1] - RED_WALL_PAD, r.x));
       r.y = Math.max(122, r.y);
@@ -2876,6 +2997,12 @@ export class BattleScene extends Phaser.Scene {
           spawnRate: this.curSpawnRate,
           blue: totB,
           red: totR,
+          skills: s.equippedSkills.map((id) => ({
+            id,
+            cd: this.skillCDs[id],
+            maxCd: SKILL_MAP[id].cd,
+            active: id === 'freeze' ? this.freezeTimer : id === 'overdrive' ? this.overdriveTimer : 0,
+          })),
         });
       }
       if (!sp.endless && this.timeSec >= sp.duration && totR === 0) {
@@ -3788,7 +3915,7 @@ export class BattleScene extends Phaser.Scene {
         uCtx.fillStyle = '#fde047';
         uCtx.font = '900 12px ' + FONT;
         uCtx.textAlign = 'center';
-        uCtx.fillText('⚡ ' + this.shrine, 0, 20);
+        uCtx.fillText('⚡ ' + Math.ceil(this.shrine), 0, 20);
         uCtx.restore();
       } else if (ti === 3) {
         // Bay A: 2.5D Single Heavy Bomb Mortar (infinite refill)
@@ -4095,6 +4222,25 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // 2.5D Player Cannon (foreground)
+    if (this.freezeTimer > 0) {
+      const fa = Math.min(0.28, this.freezeTimer * 0.14);
+      const fGrad = ctx.createRadialGradient(W * 0.5, H * 0.48, 120, W * 0.5, H * 0.48, 360);
+      fGrad.addColorStop(0, 'rgba(56,189,248,0)');
+      fGrad.addColorStop(1, `rgba(56,189,248,${fa})`);
+      ctx.fillStyle = fGrad;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (this.overdriveTimer > 0) {
+      const pc = projectPoint(this.canX, CAN_Y);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(254,240,138,0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(pc.x, pc.y, (32 + Math.sin(this.timeSec * 16) * 4) * pc.s, 17 * pc.s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     this.drawCannon25D(ctx);
 
     this.overlayTex.refresh();
