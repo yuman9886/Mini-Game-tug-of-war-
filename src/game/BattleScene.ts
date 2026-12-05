@@ -407,14 +407,15 @@ export class BattleScene extends Phaser.Scene {
     bgCtx.strokeStyle = ti === 0 ? '#6e4727' : ti === 1 ? '#475569' : '#374151';
     bgCtx.stroke();
 
-    if (ti === 2) {
-      // Completely seal off the right knight-statue bay from the bottleneck (DIV_R..368, y=388..408)
+    if (ti === 1 || ti === 2) {
+      // Completely seal off the right turret / knight-statue bay from the bottleneck
+      const wallRight = ti === 1 ? 378 : 368;
       bgCtx.fillStyle = '#1f2937';
-      bgCtx.fillRect(DIV_R - 3, 388, 368 - (DIV_R - 3), 20);
+      bgCtx.fillRect(DIV_R - 3, 388, wallRight - (DIV_R - 3), 20);
       bgCtx.fillStyle = '#475569';
-      bgCtx.fillRect(DIV_R - 3, 388, 368 - (DIV_R - 3), 7);
+      bgCtx.fillRect(DIV_R - 3, 388, wallRight - (DIV_R - 3), 7);
       bgCtx.fillStyle = '#6b7280';
-      for (let bx = DIV_R + 1; bx < 364; bx += 16) {
+      for (let bx = DIV_R + 1; bx < wallRight - 4; bx += 16) {
         bgCtx.fillRect(bx, 384, 10, 5);
       }
       bgCtx.fillStyle = '#334155';
@@ -574,13 +575,12 @@ export class BattleScene extends Phaser.Scene {
   private isLaneBlockedForRed(ti: number, x: number): boolean {
     if (this.lRope > 0 && x < DIV_L + 3) return true;
     if (this.cRope > 0 && x >= DIV_L - 3 && x <= DIV_R + 3) return true;
-    if (ti === 1 && this.turHP > 0 && x > DIV_R - 3) return true;
-    if (ti === 2 && x > DIV_R - 4) return true;
+    if ((ti === 1 || ti === 2) && x > DIV_R - 4) return true;
     return false;
   }
 
   private enforceRedRopeBlock(ti: number, r: RedUnit): void {
-    if (ti === 2 && r.y >= 390 && r.x > DIV_R - RED_WALL_PAD) {
+    if ((ti === 1 || ti === 2) && r.y >= 390 && r.x > DIV_R - RED_WALL_PAD) {
       r.x = DIV_R - RED_WALL_PAD;
     }
     if (r.y > 474 && this.isLaneBlockedForRed(ti, r.x)) {
@@ -836,9 +836,17 @@ export class BattleScene extends Phaser.Scene {
     if (ti === 1 && this.turHP <= 0) {
       if ((this.turCD -= dt) <= 0) {
         this.turCD = 1.7;
-        this.addPop(318, 386, '🔥 다연장 지원 +6', '#fde047');
+        // Spawn turret reinforcements right before the bottleneck (NECK_Y = 368)
+        const nbT = wallBounds(ti, NECK_Y + 12);
+        const spanT = Math.max(40, nbT[1] - nbT[0] - 28);
+        this.addPop((nbT[0] + nbT[1]) * 0.5, NECK_Y + 8, '🔥 다연장 지원 +6', '#fde047');
+        if (this.tracers.length < 18) {
+          this.tracers.push({ x1: 318, y1: 416, x2: (nbT[0] + nbT[1]) * 0.5, y2: NECK_Y + 12, t: 0.2, maxT: 0.2 });
+        }
         for (let m = 0; m < 6; m++) {
-          this.spawnBlue(288 + (m % 3) * 18, 396 - Math.floor(m / 3) * 10, 'RIGHT', true, false);
+          const tx = nbT[0] + 14 + ((m % 3) / 2) * spanT + (Math.random() - 0.5) * 6;
+          const ty = NECK_Y + 8 + Math.floor(m / 3) * 8;
+          this.spawnBlue(tx, ty, 'CENTER', true, false);
         }
       }
       if ((this.turShellCD -= dt) <= 0 && this.red.length > 0) {
@@ -875,7 +883,7 @@ export class BattleScene extends Phaser.Scene {
           const tx = picks[p].x;
           const ty = picks[p].y;
           if (this.tracers.length < 18) {
-            this.tracers.push({ x1: 318, y1: 392, x2: tx, y2: ty, t: 0.24, maxT: 0.24 });
+            this.tracers.push({ x1: 318, y1: 418, x2: tx, y2: ty, t: 0.24, maxT: 0.24 });
           }
           if (this.rings.length < 36) {
             this.rings.push({ x: tx, y: ty, r: 6, max: 28, col: '#fbbf24' });
@@ -999,17 +1007,23 @@ export class BattleScene extends Phaser.Scene {
         }
         continue;
       }
-      if (ti === 1 && b.originLane === 'RIGHT' && this.turHP > 0 && b.y <= 432 && b.x > 282) {
-        this.turHP = Math.max(0, this.turHP - rDmg);
-        this.underlayDirty = true;
+      if (ti === 1 && ((b.originLane === 'RIGHT' && b.y <= 456) || (b.y <= 456 && b.y >= 390 && b.x >= DIV_R))) {
         b.dead = true;
-        this.rings.push({ x: 318, y: 410, r: 4, max: 18, col: '#fde047' });
-        if (this.turHP <= 0) {
-          this.addPop(318, 384, '⚡ 황금 화포 점령!', '#fde047');
-          if (!demo) {
-            sfx.ropeBreak();
-            this.addShake(4.8);
+        this.rings.push({ x: 318, y: 434, r: 4, max: 16, col: '#fde047' });
+        if (this.turHP > 0) {
+          this.turHP = Math.max(0, this.turHP - rDmg);
+          this.underlayDirty = true;
+          if (this.turHP <= 0) {
+            this.addPop(318, 404, '⚡ 황금 화포 점령!', '#fde047');
+            if (!demo) {
+              sfx.ropeBreak();
+              this.addShake(4.8);
+            }
           }
+        } else {
+          // Overcharge captured turret slightly when shooting the sealed turret bay
+          this.turCD = Math.max(0, this.turCD - 0.06);
+          this.turShellCD = Math.max(0, this.turShellCD - 0.08);
         }
         continue;
       }
@@ -1076,6 +1090,28 @@ export class BattleScene extends Phaser.Scene {
       b.x += vx * dt;
       b.y += vy * dt;
 
+      if (ti === 1 && b.originLane === 'RIGHT') {
+        b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
+        if (b.y <= 456) {
+          b.dead = true;
+          this.rings.push({ x: 318, y: 434, r: 4, max: 16, col: '#fde047' });
+          if (this.turHP > 0) {
+            this.turHP = Math.max(0, this.turHP - rDmg);
+            this.underlayDirty = true;
+            if (this.turHP <= 0) {
+              this.addPop(318, 404, '⚡ 황금 화포 점령!', '#fde047');
+              if (!demo) {
+                sfx.ropeBreak();
+                this.addShake(4.8);
+              }
+            }
+          } else {
+            this.turCD = Math.max(0, this.turCD - 0.06);
+            this.turShellCD = Math.max(0, this.turShellCD - 0.08);
+          }
+        }
+        continue;
+      }
       if (ti === 2 && b.originLane === 'RIGHT') {
         b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
         if (b.y <= 452) {
@@ -1095,12 +1131,12 @@ export class BattleScene extends Phaser.Scene {
       } else if (!b.tier1Used) {
         if (b.originLane === 'LEFT' && this.lRope <= 0 && b.prevY >= 442 && b.y < 442) {
           b.tier1Used = true;
-          const lm = ti === 1 ? 2 : 3;
+          const lm = ti === 1 ? 2 : 4;
           this.multBlue(b, lm, 'x' + lm, ti === 1 ? '#38bdf8' : '#60a5fa');
         } else if (b.originLane === 'CENTER' && this.cRope <= 0 && b.prevY >= 422 && b.y < 422) {
           b.tier1Used = true;
           this.multBlue(b, 6, 'x6', '#c084fc');
-        } else if (b.originLane === 'RIGHT' && ti !== 2 && b.prevY >= 442 && b.y < 442) {
+        } else if (b.originLane === 'RIGHT' && ti === 0 && b.prevY >= 442 && b.y < 442) {
           b.tier1Used = true;
           this.multBlue(b, 2, 'x2', '#38bdf8');
         }
@@ -1112,14 +1148,14 @@ export class BattleScene extends Phaser.Scene {
       }
       const wbb = wallBounds(ti, b.y);
       b.x = Math.max(wbb[0] + 5, Math.min(wbb[1] - 5, b.x));
-      if (ti === 2 && b.originLane === 'CENTER' && b.y >= 392) {
+      if ((ti === 1 || ti === 2) && b.originLane === 'CENTER' && b.y >= 392) {
         b.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, b.x));
       }
       b.y = Math.max(122, b.y);
     }
 
     const slow = !demo && this.timeSec < 3.0 ? 0.8 : 1.0;
-    const hidLane = this.canX < DIV_L ? 0 : this.canX > DIV_R ? (ti === 2 ? 1 : 2) : 1;
+    const hidLane = this.canX < DIV_L ? 0 : this.canX > DIV_R ? (ti === 0 ? 2 : 1) : 1;
 
     let blueUpperCnt = 0;
     let blueUpperX = 0;
@@ -1146,12 +1182,12 @@ export class BattleScene extends Phaser.Scene {
       blueUpperY /= blueUpperCnt;
     }
 
-    const cs = ti === 2 ? [104, 210, 210] : [104, 210, 316];
+    const cs = ti === 0 ? [104, 210, 316] : [104, 210, 210];
     const sps = [34, 44, 36];
     const openLanes: number[] = [];
     if (this.lRope <= 0) openLanes.push(0);
     if (this.cRope <= 0) openLanes.push(1);
-    if (ti !== 2 && !(ti === 1 && this.turHP > 0)) openLanes.push(2);
+    if (ti === 0) openLanes.push(2);
     if (openLanes.length === 0) openLanes.push(ti === 0 ? 2 : 0);
 
     let weakLane = openLanes[0];
@@ -1570,7 +1606,7 @@ export class BattleScene extends Phaser.Scene {
       const u = this.blue[i];
       const w1 = wallBounds(ti, u.y);
       u.x = Math.max(w1[0] + 5, Math.min(w1[1] - 5, u.x));
-      if (ti === 2 && u.y >= 392) {
+      if ((ti === 1 || ti === 2) && u.y >= 392) {
         if (u.originLane === 'CENTER') u.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, u.x));
         else if (u.originLane === 'RIGHT') u.x = Math.max(DIV_R + 5, Math.min(362, u.x));
       }
@@ -1687,14 +1723,14 @@ export class BattleScene extends Phaser.Scene {
         const cap = this.turHP <= 0;
         const rt = 1 - this.turHP / Math.max(1, this.turMax);
         uCtx.fillStyle = cap ? '#1e3a8a' : '#92400e';
-        rRect(uCtx, 286, 384, 64, 44, 10);
+        rRect(uCtx, 286, 412, 64, 44, 10);
         uCtx.fill();
         uCtx.fillStyle = cap ? '#60a5fa' : '#fbbf24';
-        rRect(uCtx, 290, 380, 56, 40, 9);
+        rRect(uCtx, 290, 408, 56, 40, 9);
         uCtx.fill();
         for (let p = 0; p < 19; p++) {
           uCtx.beginPath();
-          uCtx.arc(318 + BARREL_19[p][0], 400 + BARREL_19[p][1], 2.6, 0, 6.283);
+          uCtx.arc(318 + BARREL_19[p][0], 428 + BARREL_19[p][1], 2.6, 0, 6.283);
           uCtx.fillStyle = cap || p / 19 < rt ? '#2563eb' : '#451a03';
           uCtx.fill();
         }
@@ -1703,9 +1739,9 @@ export class BattleScene extends Phaser.Scene {
         uCtx.strokeStyle = '#1e1108';
         uCtx.lineWidth = 3.5;
         const tt = cap ? '지원 가동!' : String(Math.ceil(this.turHP));
-        uCtx.strokeText(tt, 318, 434);
+        uCtx.strokeText(tt, 318, 462);
         uCtx.fillStyle = '#fff';
-        uCtx.fillText(tt, 318, 434);
+        uCtx.fillText(tt, 318, 462);
       } else if (ti === 2) {
         uCtx.fillStyle = '#cbd5e1';
         rRect(uCtx, 286, 410, 60, 44, 6);
@@ -1896,9 +1932,8 @@ export class BattleScene extends Phaser.Scene {
     } else if (ti === 1) {
       this.drawGate(ctx, 58, DIV_L - 4, 442, 'x2', '#38bdf8', '#0284c7');
       this.drawGate(ctx, DIV_L + 4, DIV_R - 4, 422, 'x6', '#a855f7', '#6b21a8');
-      this.drawGate(ctx, DIV_R + 4, 366, 442, 'x2', '#38bdf8', '#0284c7');
     } else {
-      this.drawGate(ctx, 58, DIV_L - 4, 442, 'x3', '#3b82f6', '#1d4ed8');
+      this.drawGate(ctx, 58, DIV_L - 4, 442, 'x4', '#3b82f6', '#1d4ed8');
       this.drawGate(ctx, DIV_L + 4, DIV_R - 4, 422, 'x6', '#a855f7', '#6b21a8');
       this.drawGate(ctx, DIV_R + 4, 366, 442, 'x2', '#38bdf8', '#0284c7');
     }

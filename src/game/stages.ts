@@ -52,7 +52,7 @@ export interface StageSpec {
 export const THEMES: ThemeInfo[] = [
   {
     name: '설원 협곡 요새',
-    badge: '병목 x3 · 좌측 x3 · 중앙 x6 · 우측 x2',
+    badge: '병목 x3 · 좌측 x4 · 중앙 x6 · 우측 x2',
     tip: '우측 <b>x2</b>로 선봉을 저지하며 중앙 밧줄을 끊어 <b>x6 → x3</b> 화력으로 후반 <b>3HP</b> 적군을 돌파하세요!',
   },
   {
@@ -236,8 +236,22 @@ export function wallBounds(ti: number, y: number): [number, number] {
     }
     return [56, 364];
   }
-  const topL = ti === 0 ? 18 : 46;
-  const topR = ti === 0 ? 402 : 374;
+  if (ti === 1) {
+    if (y < 265) return [46, 374];
+    if (y < NECK_Y) {
+      const k = (y - 265) / (NECK_Y - 265);
+      const s = k * k * (3 - 2 * k);
+      return [46 + 86 * s, 374 - (374 - DIV_R) * s];
+    }
+    if (y < 396) {
+      const t = (y - NECK_Y) / (396 - NECK_Y);
+      return [132 - 76 * t, DIV_R];
+    }
+    const k3 = Math.max(0, (y - 432) / (H - 432));
+    return [56 - 14 * k3, 374 + 8 * k3];
+  }
+  const topL = 18;
+  const topR = 402;
   if (y < 265) return [topL, topR];
   if (y < NECK_Y) {
     const k = (y - 265) / (NECK_Y - 265);
