@@ -38,6 +38,24 @@
       </div>
     </div>
 
+    <!-- In-Battle Circular Skill Buttons (Bottom-Right, Max 2) -->
+    <div id="skillDock" class="hidden">
+      <button type="button" id="skillBtn0" data-act="castSkill0" class="skill-orb sk-ice hidden" aria-label="스킬 1">
+        <span class="sk-sweep"></span>
+        <span class="sk-ico" id="skillIco0">❄️</span>
+        <span class="sk-lbl" id="skillLbl0">동결</span>
+        <span class="sk-cd hidden" id="skillCd0"></span>
+        <span class="sk-key">1</span>
+      </button>
+      <button type="button" id="skillBtn1" data-act="castSkill1" class="skill-orb sk-gold hidden" aria-label="스킬 2">
+        <span class="sk-sweep"></span>
+        <span class="sk-ico" id="skillIco1">⚡</span>
+        <span class="sk-lbl" id="skillLbl1">광폭</span>
+        <span class="sk-cd hidden" id="skillCd1"></span>
+        <span class="sk-key">2</span>
+      </button>
+    </div>
+
     <!-- Warning Banner & First-Play Tutorial Overlay (non-blocking) -->
     <div id="warnBanner" class="hidden">⚠️ 경고! 공성 거인 돌격!</div>
     <div id="tutOverlay" class="hidden">
@@ -97,27 +115,69 @@
       </div>
 
       <div id="screenUpgrade" class="screen hidden">
-        <div class="wood card" style="display:flex;flex-direction:column;gap:7px">
+        <div class="wood card" style="display:flex;flex-direction:column;gap:8px">
           <div class="ribbon">왕실 병기 강화소</div>
-          <div class="row" style="margin-bottom:2px">
-            <span style="font-size:11px;color:#fde68a;font-weight:800">영구 능력치 강화 (자동 저장)</span>
-            <button type="button" id="btnReset" data-act="resetSave" class="b-wood" style="padding:4px 8px;font-size:10px">초기화</button>
+
+          <!-- Upgrade Sub-Tabs: Stat Upgrade vs Tactical Skills -->
+          <div class="grid2">
+            <button type="button" id="btnUpgTabStat" data-act="upgTabStat" class="b-gold" style="padding:7px 6px;font-size:12px">⚒️ 능력치 강화</button>
+            <button type="button" id="btnUpgTabSkill" data-act="upgTabSkill" class="b-off" style="padding:7px 6px;font-size:12px">✨ 전술 스킬</button>
           </div>
-          <div class="well row" style="padding:8px 9px">
-            <div><div style="font-size:12.5px;font-weight:800">⚡ 발사 속도 <span id="lv_rate" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">포신 연사 속도 +9% 증가</div></div>
-            <button type="button" id="buy_rate" data-act="upgRate" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 80</button>
+
+          <!-- Tab 1: Existing Stat Upgrades -->
+          <div id="upgPaneStat" style="display:flex;flex-direction:column;gap:7px">
+            <div class="row" style="margin-bottom:1px">
+              <span style="font-size:11px;color:#fde68a;font-weight:800">영구 능력치 강화 (자동 저장)</span>
+              <button type="button" id="btnReset" data-act="resetSave" class="b-wood" style="padding:4px 8px;font-size:10px">초기화</button>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div><div style="font-size:12.5px;font-weight:800">⚡ 발사 속도 <span id="lv_rate" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">포신 연사 속도 +9% 증가</div></div>
+              <button type="button" id="buy_rate" data-act="upgRate" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 80</button>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div><div style="font-size:12.5px;font-weight:800">👥 연사 병력 <span id="lv_multi" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">포격당 병력 +0.35명 증가</div></div>
+              <button type="button" id="buy_multi" data-act="upgMulti" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 120</button>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div><div style="font-size:12.5px;font-weight:800">🪓 기물 타격력 <span id="lv_rope" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">밧줄·화포·성소·폭탄 타격력 +25% 증가</div></div>
+              <button type="button" id="buy_rope" data-act="upgRope" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 95</button>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div><div style="font-size:12.5px;font-weight:800">👑 전리품 보너스 <span id="lv_gold" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">적 처치 코인 획득량 +13%</div></div>
+              <button type="button" id="buy_gold" data-act="upgGold" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 90</button>
+            </div>
           </div>
-          <div class="well row" style="padding:8px 9px">
-            <div><div style="font-size:12.5px;font-weight:800">👥 연사 병력 <span id="lv_multi" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">포격당 병력 +0.35명 증가</div></div>
-            <button type="button" id="buy_multi" data-act="upgMulti" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 120</button>
-          </div>
-          <div class="well row" style="padding:8px 9px">
-            <div><div style="font-size:12.5px;font-weight:800">🪓 기물 타격력 <span id="lv_rope" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">밧줄·화포·성소 타격력 +25% 증가</div></div>
-            <button type="button" id="buy_rope" data-act="upgRope" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 95</button>
-          </div>
-          <div class="well row" style="padding:8px 9px">
-            <div><div style="font-size:12.5px;font-weight:800">👑 전리품 보너스 <span id="lv_gold" style="color:#93c5fd">Lv.1</span></div><div style="font-size:10px;color:#d6b28d">적 처치 코인 획득량 +13%</div></div>
-            <button type="button" id="buy_gold" data-act="upgGold" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 90</button>
+
+          <!-- Tab 2: Skill Shop & Equip (Max 2 Slots) -->
+          <div id="upgPaneSkill" class="hidden" style="display:flex;flex-direction:column;gap:7px">
+            <div class="well row" style="padding:7px 9px">
+              <span style="font-size:11px;color:#fde68a;font-weight:800">우하단 스킬 슬롯 (<span id="skillSlotCount">0</span>/2)</span>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span id="skillSlot0" class="slot-pill">1: 비어있음</span>
+                <span id="skillSlot1" class="slot-pill">2: 비어있음</span>
+              </div>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">❄️ 혹한의 동결 <span id="stSkill_freeze" style="font-size:10px;color:#93c5fd">미보유</span></div>
+                <div style="font-size:10px;color:#d6b28d;margin-top:1px">적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 쿨 14초</div>
+              </div>
+              <button type="button" id="btnSkill_freeze" data-act="skill_freeze" class="b-gold" style="padding:7px 9px;font-size:11px;min-width:78px">🪙 220</button>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">⚡ 광폭 연사 <span id="stSkill_overdrive" style="font-size:10px;color:#93c5fd">미보유</span></div>
+                <div style="font-size:10px;color:#d6b28d;margin-top:1px">5초간 대포 연사력 2배 + 포격당 병력 +2명 · 쿨 16초</div>
+              </div>
+              <button type="button" id="btnSkill_overdrive" data-act="skill_overdrive" class="b-gold" style="padding:7px 9px;font-size:11px;min-width:78px">🪙 480</button>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">☄️ 왕실 운석 폭격 <span id="stSkill_meteor" style="font-size:10px;color:#93c5fd">미보유</span></div>
+                <div style="font-size:10px;color:#d6b28d;margin-top:1px">적 밀집군에 초대형 운석 4연발 (보스 2배 피해) · 쿨 20초</div>
+              </div>
+              <button type="button" id="btnSkill_meteor" data-act="skill_meteor" class="b-gold" style="padding:7px 9px;font-size:11px;min-width:78px">🪙 850</button>
+            </div>
           </div>
         </div>
       </div>
