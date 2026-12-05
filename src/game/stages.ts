@@ -22,6 +22,65 @@ export const FONT = "'Pretendard Variable',Pretendard,-apple-system,sans-serif";
 
 export type UpgradeKey = 'rate' | 'multi' | 'rope' | 'gold';
 export type PlayMode = 'std' | 'hard' | 'endless';
+export type SkillKey = 'freeze' | 'overdrive' | 'meteor';
+
+export interface SkillDef {
+  id: SkillKey;
+  icon: string;
+  name: string;
+  short: string;
+  cost: number;
+  cd: number;
+  dur: number;
+  theme: 'ice' | 'gold' | 'fire';
+  desc: string;
+}
+
+export const SKILLS: readonly SkillDef[] = [
+  {
+    id: 'freeze',
+    icon: '❄️',
+    name: '혹한의 동결',
+    short: '동결',
+    cost: 220,
+    cd: 14,
+    dur: 3.5,
+    theme: 'ice',
+    desc: '적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 쿨 14초',
+  },
+  {
+    id: 'overdrive',
+    icon: '⚡',
+    name: '광폭 연사',
+    short: '광폭',
+    cost: 480,
+    cd: 16,
+    dur: 5.0,
+    theme: 'gold',
+    desc: '5초간 대포 연사력 2배 + 포격당 병력 +2명 · 쿨 16초',
+  },
+  {
+    id: 'meteor',
+    icon: '☄️',
+    name: '왕실 운석 폭격',
+    short: '운석',
+    cost: 850,
+    cd: 20,
+    dur: 0,
+    theme: 'fire',
+    desc: '적 밀집군에 초대형 운석 4연발 (보스 2배 피해) · 쿨 20초',
+  },
+];
+
+export const SKILL_MAP: Record<SkillKey, SkillDef> = {
+  freeze: SKILLS[0],
+  overdrive: SKILLS[1],
+  meteor: SKILLS[2],
+};
+
+function isSkillKey(v: unknown): v is SkillKey {
+  return v === 'freeze' || v === 'overdrive' || v === 'meteor';
+}
 
 export interface SaveData {
   gold: number;
@@ -35,6 +94,8 @@ export interface SaveData {
   bestEndless: number;
   bestEndlessKills: number;
   upg: Record<UpgradeKey, number>;
+  skills: SkillKey[];
+  equippedSkills: SkillKey[];
 }
 
 export interface ThemeInfo {
@@ -144,6 +205,8 @@ export function defaultSave(): SaveData {
     bestEndless: 0,
     bestEndlessKills: 0,
     upg: { rate: 1, multi: 1, rope: 1, gold: 1 },
+    skills: [],
+    equippedSkills: [],
   };
 }
 
@@ -204,6 +267,22 @@ export function loadSave(): SaveData {
           const lv = Number(raw.upg[k]);
           s.upg[k] = Number.isFinite(lv) ? Math.max(1, Math.min(99, Math.floor(lv))) : 1;
         });
+      }
+      if (Array.isArray(raw.skills)) {
+        const owned: SkillKey[] = [];
+        for (const item of raw.skills) {
+          if (isSkillKey(item) && !owned.includes(item)) owned.push(item);
+        }
+        s.skills = owned;
+      }
+      if (Array.isArray(raw.equippedSkills)) {
+        const eq: SkillKey[] = [];
+        for (const item of raw.equippedSkills) {
+          if (isSkillKey(item) && s.skills.includes(item) && !eq.includes(item) && eq.length < 2) {
+            eq.push(item);
+          }
+        }
+        s.equippedSkills = eq;
       }
     }
   } catch {
@@ -309,7 +388,6 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
 export function getEnemySpawnRate(sp: StageSpec, timeSec: number): number {
   if (!Number.isFinite(timeSec) || timeSec < 0) return 0;
   if (sp.endless) {
-    // Endless mode: continuous growth forever, crisp competitive escalation
     const base = Math.max(1, sp.baseRate);
     return base * Math.pow(1.045, timeSec);
   }
@@ -320,12 +398,6 @@ export function getEnemySpawnRate(sp: StageSpec, timeSec: number): number {
   return base * Math.pow(peak / base, progress);
 }
 
-/**
- * Enemy HP scales gradually from 1 -> 2 -> 3 (max 3) over stage duration (or 45s in endless).
- * - 0%..30%: 1 HP
- * - 30%..65%: smooth ramp from 1 HP to 2 HP
- * - 65%..100%: smooth ramp from 2 HP to 3 HP
- */
 export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.random()): number {
   if (!Number.isFinite(timeSec) || timeSec <= 0) return 1;
   const rampDur = sp.endless ? 45 : Math.max(1, sp.duration);
