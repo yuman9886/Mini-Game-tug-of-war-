@@ -1,0 +1,1476 @@
+import {
+  W,
+  H,
+  MAP_TOP,
+  NECK_Y,
+  SEAL_TOP,
+  SEAL_BOT,
+  DIV_TOP,
+  GATE_MID_Y,
+  PROP_Y,
+  GATE_SIDE_Y,
+  STAIR_Y,
+  ROPE_Y,
+  DIV_BOT,
+  DIV_L,
+  DIV_R,
+  DIV4_1,
+  DIV4_2,
+  DIV4_3,
+  BREACH_Y,
+  CAN_Y,
+  FONT,
+  projectPoint,
+  wallBounds,
+  rRect,
+} from './stages';
+import { BARREL_19 } from './types';
+
+export interface UnderlayState {
+  ti: number;
+  turHP: number;
+  turMax: number;
+  shrine: number;
+  bombAHP: number;
+  bombAMax: number;
+  bombDHP: number;
+  bombDMax: number;
+  catapultHP: number;
+  catapultMax: number;
+  ramCharge: number;
+  ramChargeMax: number;
+  lRope: number;
+  cRope: number;
+}
+
+export function drawBlueSoldier(ctx: CanvasRenderingContext2D): void {
+  const g = ctx;
+
+  // Ground contact shadow (foreshortened 2.5D ellipse)
+  g.fillStyle = 'rgba(0,0,0,0.34)';
+  g.beginPath();
+  g.ellipse(12, 25, 6.8, 3.0, 0, 0, Math.PI * 2);
+  g.fill();
+
+  // Armored boots
+  g.fillStyle = '#0f172a';
+  rRect(g, 8.2, 21.5, 3.1, 4.2, 1.2);
+  g.fill();
+  rRect(g, 12.7, 21.5, 3.1, 4.2, 1.2);
+  g.fill();
+
+  // Upright spear / blade tip on right side (facing up-field)
+  g.strokeStyle = '#cbd5e1';
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.moveTo(18.5, 20);
+  g.lineTo(19.5, 5.5);
+  g.stroke();
+  g.fillStyle = '#e0f2fe';
+  g.beginPath();
+  g.moveTo(19.5, 2.5);
+  g.lineTo(21.4, 7.2);
+  g.lineTo(17.7, 7.2);
+  g.closePath();
+  g.fill();
+
+  // Buckler shield rim on left side
+  g.fillStyle = '#1d4ed8';
+  g.strokeStyle = '#fbbf24';
+  g.lineWidth = 1.2;
+  g.beginPath();
+  g.ellipse(5.8, 17, 2.6, 4.4, -0.15, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+
+  // 2.5D rear-view torso & flowing royal blue cape
+  const capeGrad = g.createLinearGradient(12, 11, 12, 23);
+  capeGrad.addColorStop(0, '#3b82f6');
+  capeGrad.addColorStop(0.55, '#1d4ed8');
+  capeGrad.addColorStop(1, '#172554');
+  g.fillStyle = capeGrad;
+  g.beginPath();
+  g.moveTo(7.2, 12.2);
+  g.lineTo(16.8, 12.2);
+  g.lineTo(18.0, 22.8);
+  g.lineTo(6.0, 22.8);
+  g.closePath();
+  g.fill();
+
+  // Gold cape hem & shoulder armor pauldrons
+  g.fillStyle = '#93c5fd';
+  g.fillRect(6.8, 21.2, 10.4, 1.2);
+  g.fillStyle = '#cbd5e1';
+  g.beginPath();
+  g.ellipse(7.5, 13.0, 2.7, 2.2, 0, 0, Math.PI * 2);
+  g.ellipse(16.5, 13.0, 2.7, 2.2, 0, 0, Math.PI * 2);
+  g.fill();
+
+  // 3D Knight helmet (seen slightly from behind/top)
+  g.fillStyle = '#1e3a8a';
+  g.beginPath();
+  g.arc(12, 9.8, 5.2, 0, Math.PI * 2);
+  g.fill();
+  const helmGrad = g.createRadialGradient(10.4, 7.6, 0.8, 12, 9.4, 5.2);
+  helmGrad.addColorStop(0, '#e0f2fe');
+  helmGrad.addColorStop(0.5, '#60a5fa');
+  helmGrad.addColorStop(1, '#1e40af');
+  g.fillStyle = helmGrad;
+  g.beginPath();
+  g.arc(12, 9.1, 4.9, 0, Math.PI * 2);
+  g.fill();
+
+  // Crest plume on top of helmet
+  g.fillStyle = '#fde047';
+  g.beginPath();
+  g.ellipse(12, 4.6, 1.6, 2.6, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(10.3, 7.3, 1.3, 0, Math.PI * 2);
+  g.fill();
+
+}
+
+export function drawRedSoldier(ctx: CanvasRenderingContext2D, tier: 1 | 2 | 3 | 4): void {
+  const g = ctx;
+
+  const bodyDark = tier === 4 ? '#064e3b' : tier === 2 ? '#7c2d12' : '#450a0a';
+  const bodyMain = tier === 4 ? '#16a34a' : tier === 2 ? '#f97316' : tier === 3 ? '#dc2626' : '#ef4444';
+  const bodyHi = tier === 4 ? '#86efac' : tier === 2 ? '#fed7aa' : tier === 3 ? '#fde047' : '#fca5a5';
+  const trim = tier === 4 ? '#4ade80' : tier === 3 ? '#facc15' : tier === 2 ? '#fdba74' : '#94a3b8';
+
+  // Ground contact shadow
+  g.fillStyle = 'rgba(0,0,0,0.36)';
+  g.beginPath();
+  g.ellipse(13, 27, 7.4, 3.2, 0, 0, Math.PI * 2);
+  g.fill();
+
+  // Tier 3 & 4 cape billowing behind
+  if (tier >= 3) {
+    g.fillStyle = tier === 4 ? '#14532d' : '#7f1d1d';
+    g.beginPath();
+    g.moveTo(6.5, 13);
+    g.lineTo(19.5, 13);
+    g.lineTo(22.2, 26);
+    g.lineTo(3.8, 26);
+    g.closePath();
+    g.fill();
+  }
+
+  // Boots
+  g.fillStyle = '#111827';
+  rRect(g, 8.5, 22.8, 3.5, 4.5, 1.2);
+  g.fill();
+  rRect(g, 14.0, 22.8, 3.5, 4.5, 1.2);
+  g.fill();
+
+  // Weapon on right hand
+  g.strokeStyle = tier === 4 ? '#86efac' : tier === 3 ? '#fde047' : '#cbd5e1';
+  g.lineWidth = tier >= 3 ? 2.0 : 1.6;
+  g.beginPath();
+  g.moveTo(20.4, 21.5);
+  g.lineTo(22.2, 10.5);
+  g.stroke();
+  g.fillStyle = tier === 4 ? '#bbf7d0' : tier === 3 ? '#fef08a' : '#e2e8f0';
+  g.beginPath();
+  g.moveTo(22.2, 8.2);
+  g.lineTo(24.5, 12.6);
+  g.lineTo(20.0, 12.6);
+  g.closePath();
+  g.fill();
+
+  // 2.5D upright armored chestplate (front view facing player)
+  const torsoGrad = g.createLinearGradient(8, 12, 18, 24);
+  torsoGrad.addColorStop(0, bodyMain);
+  torsoGrad.addColorStop(1, bodyDark);
+  g.fillStyle = torsoGrad;
+  rRect(g, 7.2, 13.0, 11.6, 10.6, 3.2);
+  g.fill();
+  g.strokeStyle = trim;
+  g.lineWidth = tier >= 3 ? 1.4 : 1.0;
+  g.stroke();
+
+  // Belt buckle
+  g.fillStyle = '#1e293b';
+  g.fillRect(7.4, 20.4, 11.2, 2.0);
+  g.fillStyle = trim;
+  g.fillRect(11.6, 20.1, 2.8, 2.5);
+
+  // Shoulder pauldrons
+  g.fillStyle = tier === 4 ? '#22c55e' : tier === 3 ? '#f59e0b' : bodyDark;
+  g.beginPath();
+  g.ellipse(7.0, 14.6, 3.0, 2.4, 0, 0, Math.PI * 2);
+  g.ellipse(19.0, 14.6, 3.0, 2.4, 0, 0, Math.PI * 2);
+  g.fill();
+
+  // Shield on left arm for tier 2, 3 & 4
+  if (tier >= 2) {
+    g.fillStyle = tier === 4 ? '#064e3b' : tier === 3 ? '#7f1d1d' : '#431407';
+    g.strokeStyle = trim;
+    g.lineWidth = 1.3;
+    g.beginPath();
+    g.moveTo(3.2, 15.0);
+    g.lineTo(8.8, 15.0);
+    g.lineTo(8.4, 21.8);
+    g.lineTo(6.0, 24.4);
+    g.lineTo(3.6, 21.8);
+    g.closePath();
+    g.fill();
+    g.stroke();
+  }
+
+  // Horns for tier 2, 3 & 4, iron spike for tier 1
+  if (tier >= 2) {
+    g.fillStyle = tier === 4 ? '#bbf7d0' : tier === 3 ? '#fef08a' : '#e2e8f0';
+    g.beginPath();
+    g.moveTo(8.6, 8.0);
+    g.lineTo(4.4, 3.0);
+    g.lineTo(10.6, 6.2);
+    g.closePath();
+    g.fill();
+    g.beginPath();
+    g.moveTo(17.4, 8.0);
+    g.lineTo(21.6, 3.0);
+    g.lineTo(15.4, 6.2);
+    g.closePath();
+    g.fill();
+  } else {
+    g.fillStyle = '#cbd5e1';
+    g.beginPath();
+    g.moveTo(13, 2.2);
+    g.lineTo(14.8, 6.6);
+    g.lineTo(11.2, 6.6);
+    g.closePath();
+    g.fill();
+  }
+
+  // 3D Helmet head
+  g.fillStyle = bodyDark;
+  g.beginPath();
+  g.arc(13, 10.2, 5.4, 0, Math.PI * 2);
+  g.fill();
+  const hGrad = g.createRadialGradient(11.4, 8.2, 0.8, 13, 9.8, 5.3);
+  hGrad.addColorStop(0, bodyHi);
+  hGrad.addColorStop(0.55, bodyMain);
+  hGrad.addColorStop(1, bodyDark);
+  g.fillStyle = hGrad;
+  g.beginPath();
+  g.arc(13, 9.7, 5.0, 0, Math.PI * 2);
+  g.fill();
+  if (tier >= 3) {
+    g.strokeStyle = tier === 4 ? '#4ade80' : '#facc15';
+    g.lineWidth = 1.2;
+    g.stroke();
+  }
+
+  // Dark visor slit + glowing eyes looking toward player
+  g.fillStyle = '#0f172a';
+  rRect(g, 9.3, 9.4, 7.4, 2.8, 1.1);
+  g.fill();
+  g.fillStyle = tier === 4 ? '#bef264' : tier === 3 ? '#fef08a' : tier === 2 ? '#fdba74' : '#fee2e2';
+  g.fillRect(10.4, 10.1, 1.9, 1.5);
+  g.fillRect(13.7, 10.1, 1.9, 1.5);
+
+}
+
+export function draw3DWallStrip(
+  ctx: CanvasRenderingContext2D,
+  wx1: number,
+  wy1: number,
+  wx2: number,
+  wy2: number,
+  thick: number,
+  height: number,
+  topCol: string,
+  frontCol: string,
+  sideCol: string,
+): void {
+  const pTopL = projectPoint(wx1 - thick, wy1);
+  const pTopR = projectPoint(wx2 + thick, wy1);
+  const pBotL = projectPoint(wx1 - thick, wy2);
+  const pBotR = projectPoint(wx2 + thick, wy2);
+  const hTop = height * pTopL.s;
+  const hBot = height * pBotL.s;
+
+  // Ground drop shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath();
+  ctx.moveTo(pTopL.x + 3, pTopL.y + 2);
+  ctx.lineTo(pTopR.x + 6, pTopR.y + 3);
+  ctx.lineTo(pBotR.x + 8, pBotR.y + 5);
+  ctx.lineTo(pBotL.x + 3, pBotL.y + 4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Left / right visible side wall faces
+  ctx.fillStyle = sideCol;
+  ctx.beginPath();
+  ctx.moveTo(pTopL.x, pTopL.y - hTop);
+  ctx.lineTo(pBotL.x, pBotL.y - hBot);
+  ctx.lineTo(pBotL.x, pBotL.y);
+  ctx.lineTo(pTopL.x, pTopL.y);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(pTopR.x, pTopR.y - hTop);
+  ctx.lineTo(pBotR.x, pBotR.y - hBot);
+  ctx.lineTo(pBotR.x, pBotR.y);
+  ctx.lineTo(pTopR.x, pTopR.y);
+  ctx.closePath();
+  ctx.fill();
+
+  // Front face facing the player
+  ctx.fillStyle = frontCol;
+  ctx.beginPath();
+  ctx.moveTo(pBotL.x, pBotL.y - hBot);
+  ctx.lineTo(pBotR.x, pBotR.y - hBot);
+  ctx.lineTo(pBotR.x, pBotR.y);
+  ctx.lineTo(pBotL.x, pBotL.y);
+  ctx.closePath();
+  ctx.fill();
+
+  // Beveled top cap
+  ctx.fillStyle = topCol;
+  ctx.beginPath();
+  ctx.moveTo(pTopL.x, pTopL.y - hTop);
+  ctx.lineTo(pTopR.x, pTopR.y - hTop);
+  ctx.lineTo(pBotR.x, pBotR.y - hBot);
+  ctx.lineTo(pBotL.x, pBotL.y - hBot);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+
+export function drawBgMap(ctx: CanvasRenderingContext2D, ti: number): void {
+  const bgCtx = ctx;
+
+  // 1. Atmospheric 3D horizon sky & surrounding valley/chasm backdrop
+  const skyGrad = bgCtx.createLinearGradient(0, 0, 0, H);
+  if (ti === 0) {
+    skyGrad.addColorStop(0, '#0c1c36');
+    skyGrad.addColorStop(0.14, '#1e40af');
+    skyGrad.addColorStop(0.23, '#7dd3fc');
+    skyGrad.addColorStop(0.28, '#e0f2fe');
+    skyGrad.addColorStop(0.55, '#cbd5e1');
+    skyGrad.addColorStop(1, '#94a3b8');
+  } else if (ti === 1) {
+    skyGrad.addColorStop(0, '#0f172a');
+    skyGrad.addColorStop(0.13, '#451a03');
+    skyGrad.addColorStop(0.22, '#b45309');
+    skyGrad.addColorStop(0.28, '#f59e0b');
+    skyGrad.addColorStop(0.45, '#334155');
+    skyGrad.addColorStop(1, '#0f172a');
+  } else if (ti === 2) {
+    skyGrad.addColorStop(0, '#02040a');
+    skyGrad.addColorStop(0.15, '#1e1b4b');
+    skyGrad.addColorStop(0.25, '#312e81');
+    skyGrad.addColorStop(0.36, '#0f172a');
+    skyGrad.addColorStop(1, '#020617');
+  } else if (ti === 4) {
+    skyGrad.addColorStop(0, '#0a1024');
+    skyGrad.addColorStop(0.14, '#1e293b');
+    skyGrad.addColorStop(0.24, '#7c2d12');
+    skyGrad.addColorStop(0.35, '#1e1b24');
+    skyGrad.addColorStop(0.7, '#0f172a');
+    skyGrad.addColorStop(1, '#090d16');
+  } else {
+    skyGrad.addColorStop(0, '#120408');
+    skyGrad.addColorStop(0.14, '#450a0a');
+    skyGrad.addColorStop(0.24, '#9a3412');
+    skyGrad.addColorStop(0.34, '#291512');
+    skyGrad.addColorStop(0.7, '#1c0c0a');
+    skyGrad.addColorStop(1, '#0c0505');
+  }
+  bgCtx.fillStyle = skyGrad;
+  bgCtx.fillRect(0, 0, W, H);
+
+  // Distant horizon landscape silhouettes (mountains / citadel spires / abyssal moon / volcanic caldera / imperial siege ramparts)
+  if (ti === 0) {
+    bgCtx.fillStyle = '#334155';
+    bgCtx.beginPath();
+    bgCtx.moveTo(0, 172);
+    bgCtx.lineTo(36, 114);
+    bgCtx.lineTo(84, 146);
+    bgCtx.lineTo(138, 96);
+    bgCtx.lineTo(192, 134);
+    bgCtx.lineTo(258, 92);
+    bgCtx.lineTo(318, 138);
+    bgCtx.lineTo(376, 108);
+    bgCtx.lineTo(W, 158);
+    bgCtx.lineTo(W, 180);
+    bgCtx.lineTo(0, 180);
+    bgCtx.closePath();
+    bgCtx.fill();
+
+    // Snow caps on distant peaks
+    bgCtx.fillStyle = '#e0f2fe';
+    const peaks = [
+      [36, 114, 18],
+      [138, 96, 22],
+      [258, 92, 24],
+      [376, 108, 20],
+    ];
+    for (const [px, py, pw] of peaks) {
+      bgCtx.beginPath();
+      bgCtx.moveTo(px, py);
+      bgCtx.lineTo(px + pw, py + pw * 0.85);
+      bgCtx.lineTo(px + pw * 0.25, py + pw * 0.62);
+      bgCtx.lineTo(px - pw * 0.2, py + pw * 0.82);
+      bgCtx.lineTo(px - pw, py + pw * 0.85);
+      bgCtx.closePath();
+      bgCtx.fill();
+    }
+  } else if (ti === 1) {
+    // Sunset sun glow + distant desert mesas & battlements
+    const sunGrad = bgCtx.createRadialGradient(W * 0.5, 136, 6, W * 0.5, 136, 115);
+    sunGrad.addColorStop(0, 'rgba(254,240,138,0.65)');
+    sunGrad.addColorStop(0.5, 'rgba(245,158,11,0.22)');
+    sunGrad.addColorStop(1, 'rgba(245,158,11,0)');
+    bgCtx.fillStyle = sunGrad;
+    bgCtx.fillRect(0, 40, W, 160);
+
+    bgCtx.fillStyle = '#451a03';
+    bgCtx.beginPath();
+    bgCtx.moveTo(0, 168);
+    bgCtx.lineTo(24, 126);
+    bgCtx.lineTo(76, 126);
+    bgCtx.lineTo(96, 152);
+    bgCtx.lineTo(324, 152);
+    bgCtx.lineTo(346, 122);
+    bgCtx.lineTo(396, 122);
+    bgCtx.lineTo(W, 164);
+    bgCtx.lineTo(W, 182);
+    bgCtx.lineTo(0, 182);
+    bgCtx.closePath();
+    bgCtx.fill();
+  } else if (ti === 2) {
+    // Abyssal night moon & glowing arcane chasm mist
+    const moonGrad = bgCtx.createRadialGradient(W * 0.5, 116, 4, W * 0.5, 116, 95);
+    moonGrad.addColorStop(0, 'rgba(196,181,253,0.75)');
+    moonGrad.addColorStop(0.35, 'rgba(99,102,241,0.30)');
+    moonGrad.addColorStop(1, 'rgba(30,27,75,0)');
+    bgCtx.fillStyle = moonGrad;
+    bgCtx.fillRect(0, 30, W, 170);
+
+    // Stars
+    bgCtx.fillStyle = 'rgba(224,231,255,0.6)';
+    for (let st = 0; st < 28; st++) {
+      const sx = ((st * 73 + 19) % (W - 20)) + 10;
+      const sy = ((st * 37 + 11) % 125) + 12;
+      bgCtx.fillRect(sx, sy, st % 3 === 0 ? 2 : 1.3, st % 3 === 0 ? 2 : 1.3);
+    }
+
+    // Deep chasm glowing mist lines on left & right of bridge
+    const chasmL = bgCtx.createLinearGradient(0, 220, 0, H);
+    chasmL.addColorStop(0, 'rgba(56,189,248,0.12)');
+    chasmL.addColorStop(0.5, 'rgba(99,102,241,0.08)');
+    chasmL.addColorStop(1, 'rgba(15,23,42,0)');
+    bgCtx.fillStyle = chasmL;
+    bgCtx.fillRect(0, 200, W, H - 200);
+  } else if (ti === 4) {
+    // Stormy siege twilight sky + flanking distant citadel towers & siege braziers
+    const duskGrad = bgCtx.createRadialGradient(W * 0.5, 134, 12, W * 0.5, 134, 165);
+    duskGrad.addColorStop(0, 'rgba(245,158,11,0.45)');
+    duskGrad.addColorStop(0.5, 'rgba(153,27,27,0.24)');
+    duskGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    bgCtx.fillStyle = duskGrad;
+    bgCtx.fillRect(0, 20, W, 180);
+
+    bgCtx.fillStyle = '#1e293b';
+    bgCtx.beginPath();
+    bgCtx.moveTo(0, 174);
+    bgCtx.lineTo(18, 120);
+    bgCtx.lineTo(54, 120);
+    bgCtx.lineTo(72, 150);
+    bgCtx.lineTo(348, 150);
+    bgCtx.lineTo(366, 120);
+    bgCtx.lineTo(402, 120);
+    bgCtx.lineTo(W, 174);
+    bgCtx.lineTo(W, 186);
+    bgCtx.lineTo(0, 186);
+    bgCtx.closePath();
+    bgCtx.fill();
+
+    // Glowing siege braziers along outer chasm flanks
+    for (const [bx, by] of [
+      [24, 240],
+      [396, 240],
+      [20, 410],
+      [400, 410],
+    ]) {
+      const bGlow = bgCtx.createRadialGradient(bx, by, 2, bx, by, 24);
+      bGlow.addColorStop(0, 'rgba(251,191,36,0.72)');
+      bGlow.addColorStop(0.5, 'rgba(234,88,12,0.3)');
+      bGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      bgCtx.fillStyle = bGlow;
+      bgCtx.fillRect(bx - 24, by - 24, 48, 48);
+      bgCtx.fillStyle = '#f97316';
+      bgCtx.beginPath();
+      bgCtx.arc(bx, by, 4, 0, Math.PI * 2);
+      bgCtx.fill();
+    }
+  } else {
+    // Volcanic ember glow + jagged obsidian volcanoes + lava fissures in chasm
+    const caldera = bgCtx.createRadialGradient(W * 0.5, 130, 8, W * 0.5, 130, 150);
+    caldera.addColorStop(0, 'rgba(251,146,60,0.55)');
+    caldera.addColorStop(0.45, 'rgba(220,38,38,0.26)');
+    caldera.addColorStop(1, 'rgba(0,0,0,0)');
+    bgCtx.fillStyle = caldera;
+    bgCtx.fillRect(0, 20, W, 180);
+
+    bgCtx.fillStyle = '#271210';
+    bgCtx.beginPath();
+    bgCtx.moveTo(0, 172);
+    bgCtx.lineTo(38, 108);
+    bgCtx.lineTo(74, 142);
+    bgCtx.lineTo(130, 102);
+    bgCtx.lineTo(166, 102);
+    bgCtx.lineTo(205, 146);
+    bgCtx.lineTo(266, 98);
+    bgCtx.lineTo(298, 98);
+    bgCtx.lineTo(346, 138);
+    bgCtx.lineTo(386, 112);
+    bgCtx.lineTo(W, 162);
+    bgCtx.lineTo(W, 184);
+    bgCtx.lineTo(0, 184);
+    bgCtx.closePath();
+    bgCtx.fill();
+
+    // Glowing magma veins along chasm flanks
+    bgCtx.strokeStyle = 'rgba(249,115,22,0.45)';
+    bgCtx.lineWidth = 3;
+    const veins = [
+      [18, 220, 44, 340, 16, 480],
+      [402, 230, 376, 360, 404, 510],
+      [14, 520, 34, 640, 10, 740],
+      [406, 540, 386, 650, 410, 745],
+    ];
+    for (const [x1, y1, x2, y2, x3, y3] of veins) {
+      bgCtx.beginPath();
+      bgCtx.moveTo(x1, y1);
+      bgCtx.lineTo(x2, y2);
+      bgCtx.lineTo(x3, y3);
+      bgCtx.stroke();
+    }
+  }
+
+  // 2. Sample projected road edges along Y
+  const leftPts: Array<{ x: number; y: number; s: number; wy: number }> = [];
+  const rightPts: Array<{ x: number; y: number; s: number; wy: number }> = [];
+  for (let y = MAP_TOP; y <= H; y += 6) {
+    const b = wallBounds(ti, y);
+    const pL = projectPoint(b[0], y);
+    const pR = projectPoint(b[1], y);
+    leftPts.push({ ...pL, wy: y });
+    rightPts.push({ ...pR, wy: y });
+  }
+
+  // 3. 3D Extruded Outer Cliff / Bridge Drop Wall underneath road edges
+  const dropPx = ti === 2 ? 34 : 20;
+  bgCtx.fillStyle = ti === 0 ? '#64748b' : ti === 1 ? '#1e293b' : '#111827';
+  // Left outer cliff face
+  bgCtx.beginPath();
+  bgCtx.moveTo(leftPts[0].x - 6 * leftPts[0].s, leftPts[0].y);
+  for (let i = 1; i < leftPts.length; i++) {
+    bgCtx.lineTo(leftPts[i].x - 6 * leftPts[i].s, leftPts[i].y);
+  }
+  for (let i = leftPts.length - 1; i >= 0; i--) {
+    bgCtx.lineTo(leftPts[i].x - (14 + (ti === 2 ? 4 : 10)) * leftPts[i].s, leftPts[i].y + dropPx * leftPts[i].s);
+  }
+  bgCtx.closePath();
+  bgCtx.fill();
+
+  // Right outer cliff face
+  bgCtx.beginPath();
+  bgCtx.moveTo(rightPts[0].x + 6 * rightPts[0].s, rightPts[0].y);
+  for (let i = 1; i < rightPts.length; i++) {
+    bgCtx.lineTo(rightPts[i].x + 6 * rightPts[i].s, rightPts[i].y);
+  }
+  for (let i = rightPts.length - 1; i >= 0; i--) {
+    bgCtx.lineTo(rightPts[i].x + (14 + (ti === 2 ? 4 : 10)) * rightPts[i].s, rightPts[i].y + dropPx * rightPts[i].s);
+  }
+  bgCtx.closePath();
+  bgCtx.fill();
+
+  // Theme 2 bridge support piers plunging into the abyss
+  if (ti === 2) {
+    for (const py of [235, 345, 455, 585]) {
+      const b = wallBounds(ti, py);
+      const pL = projectPoint(b[0] - 4, py);
+      const pR = projectPoint(b[1] + 4, py);
+      bgCtx.fillStyle = '#1e293b';
+      bgCtx.fillRect(pL.x - 16 * pL.s, pL.y + 4, 14 * pL.s, 72 * pL.s);
+      bgCtx.fillRect(pR.x + 2 * pR.s, pR.y + 4, 14 * pR.s, 72 * pR.s);
+      bgCtx.fillStyle = '#334155';
+      bgCtx.fillRect(pL.x - 16 * pL.s, pL.y + 4, 5 * pL.s, 72 * pL.s);
+      bgCtx.fillRect(pR.x + 2 * pR.s, pR.y + 4, 5 * pR.s, 72 * pR.s);
+    }
+  }
+
+  // Theme 0 snowy rocky embankments & layered 2.5D snow-dusted pine trees on sides
+  if (ti === 0) {
+    const trees = [
+      [32, 224, 0.72],
+      [388, 236, 0.72],
+      [28, 312, 0.8],
+      [392, 322, 0.8],
+      [48, 396, 0.9],
+      [372, 408, 0.9],
+      [22, 530, 1.02],
+      [398, 540, 1.02],
+    ];
+    for (const [tx, ty, ts] of trees) {
+      // Ground shadow
+      bgCtx.fillStyle = 'rgba(30,58,95,0.22)';
+      bgCtx.beginPath();
+      bgCtx.ellipse(tx + 3 * ts, ty + 2 * ts, 11 * ts, 4.2 * ts, 0, 0, Math.PI * 2);
+      bgCtx.fill();
+      // Trunk
+      bgCtx.fillStyle = '#4a2e18';
+      bgCtx.fillRect(tx - 2.2 * ts, ty - 4 * ts, 4.4 * ts, 6 * ts);
+      // 3 stacked pine tiers with snow caps
+      const tiers = [
+        { yOff: -3, w: 13, h: 12 },
+        { yOff: -11, w: 10.5, h: 11 },
+        { yOff: -18, w: 7.5, h: 10 },
+      ];
+      for (const tr of tiers) {
+        bgCtx.fillStyle = '#14532d';
+        bgCtx.beginPath();
+        bgCtx.moveTo(tx, ty + (tr.yOff - tr.h) * ts);
+        bgCtx.lineTo(tx + tr.w * ts, ty + tr.yOff * ts);
+        bgCtx.lineTo(tx - tr.w * ts, ty + tr.yOff * ts);
+        bgCtx.closePath();
+        bgCtx.fill();
+        bgCtx.fillStyle = '#1e3a5f';
+        bgCtx.beginPath();
+        bgCtx.moveTo(tx, ty + (tr.yOff - tr.h) * ts);
+        bgCtx.lineTo(tx + tr.w * ts, ty + tr.yOff * ts);
+        bgCtx.lineTo(tx, ty + tr.yOff * ts);
+        bgCtx.closePath();
+        bgCtx.fill();
+        bgCtx.fillStyle = '#e0f2fe';
+        bgCtx.beginPath();
+        bgCtx.moveTo(tx, ty + (tr.yOff - tr.h) * ts);
+        bgCtx.lineTo(tx + tr.w * 0.56 * ts, ty + (tr.yOff - tr.h * 0.45) * ts);
+        bgCtx.lineTo(tx - tr.w * 0.56 * ts, ty + (tr.yOff - tr.h * 0.45) * ts);
+        bgCtx.closePath();
+        bgCtx.fill();
+      }
+    }
+  }
+
+  // 4. Playable 3D Perspective Road Floor Polygon
+  const traceRoad = () => {
+    bgCtx.beginPath();
+    bgCtx.moveTo(leftPts[0].x, leftPts[0].y);
+    for (let i = 1; i < leftPts.length; i++) bgCtx.lineTo(leftPts[i].x, leftPts[i].y);
+    for (let i = rightPts.length - 1; i >= 0; i--) bgCtx.lineTo(rightPts[i].x, rightPts[i].y);
+    bgCtx.closePath();
+  };
+
+  const floorGrad = bgCtx.createLinearGradient(0, leftPts[0].y, 0, H);
+  if (ti === 0) {
+    floorGrad.addColorStop(0, '#9e7d5e');
+    floorGrad.addColorStop(0.35, '#c2996f');
+    floorGrad.addColorStop(0.75, '#d8ae80');
+    floorGrad.addColorStop(1, '#e3bc8f');
+  } else if (ti === 1) {
+    floorGrad.addColorStop(0, '#8c765a');
+    floorGrad.addColorStop(0.35, '#b69b75');
+    floorGrad.addColorStop(0.75, '#cfb38a');
+    floorGrad.addColorStop(1, '#dcc29a');
+  } else if (ti === 2) {
+    floorGrad.addColorStop(0, '#4b5563');
+    floorGrad.addColorStop(0.35, '#6b7280');
+    floorGrad.addColorStop(0.75, '#9ca3af');
+    floorGrad.addColorStop(1, '#aeb6c2');
+  } else if (ti === 4) {
+    floorGrad.addColorStop(0, '#3f3f46');
+    floorGrad.addColorStop(0.35, '#52525b');
+    floorGrad.addColorStop(0.75, '#71717a');
+    floorGrad.addColorStop(1, '#78716c');
+  } else {
+    floorGrad.addColorStop(0, '#443330');
+    floorGrad.addColorStop(0.35, '#5c433c');
+    floorGrad.addColorStop(0.75, '#78574c');
+    floorGrad.addColorStop(1, '#8c6658');
+  }
+  traceRoad();
+  bgCtx.fillStyle = floorGrad;
+  bgCtx.fill();
+
+  // Perspective ground tiling & converging tracks clipped to road
+  bgCtx.save();
+  traceRoad();
+  bgCtx.clip();
+
+  // Perspective horizontal stone/plank courses (spacing compresses toward top!)
+  bgCtx.strokeStyle =
+    ti === 2 || ti === 4 ? 'rgba(15,23,42,0.24)' : ti === 3 ? 'rgba(24,10,8,0.28)' : 'rgba(69,36,12,0.16)';
+  bgCtx.lineWidth = 1.2;
+  for (let wy = MAP_TOP + 22; wy < H; wy += 28) {
+    const b = wallBounds(ti, wy);
+    const pL = projectPoint(b[0], wy);
+    const pR = projectPoint(b[1], wy);
+    bgCtx.beginPath();
+    bgCtx.moveTo(pL.x, pL.y);
+    bgCtx.lineTo(pR.x, pR.y);
+    bgCtx.stroke();
+  }
+
+  // Converging perspective longitudinal lane seams
+  const laneXs = ti === 3 || ti === 4 ? [DIV4_1, DIV4_2, DIV4_3] : [95, DIV_L, 210, DIV_R, 325];
+  bgCtx.strokeStyle =
+    ti === 2
+      ? 'rgba(30,41,59,0.24)'
+      : ti === 4
+        ? 'rgba(251,191,36,0.18)'
+        : ti === 3
+          ? 'rgba(249,115,22,0.18)'
+          : 'rgba(80,44,16,0.13)';
+  bgCtx.lineWidth = 1.3;
+  for (const lx of laneXs) {
+    const pTop = projectPoint(lx, MAP_TOP);
+    const pBot = projectPoint(lx, H);
+    bgCtx.beginPath();
+    bgCtx.moveTo(pTop.x, pTop.y);
+    bgCtx.lineTo(pBot.x, pBot.y);
+    bgCtx.stroke();
+  }
+
+  // Subtle glowing rune carpet along center of Stage 3 abyssal bridge
+  if (ti === 2) {
+    const cTopL = projectPoint(188, MAP_TOP);
+    const cTopR = projectPoint(232, MAP_TOP);
+    const cBotL = projectPoint(188, H);
+    const cBotR = projectPoint(232, H);
+    bgCtx.fillStyle = 'rgba(99,102,241,0.13)';
+    bgCtx.beginPath();
+    bgCtx.moveTo(cTopL.x, cTopL.y);
+    bgCtx.lineTo(cTopR.x, cTopR.y);
+    bgCtx.lineTo(cBotR.x, cBotR.y);
+    bgCtx.lineTo(cBotL.x, cBotL.y);
+    bgCtx.closePath();
+    bgCtx.fill();
+  }
+
+  // Inner parapet ambient occlusion shadow along road edges
+  bgCtx.strokeStyle = 'rgba(0,0,0,0.24)';
+  bgCtx.lineWidth = 10;
+  traceRoad();
+  bgCtx.stroke();
+
+  // Distant atmospheric haze gradient near enemy fortress
+  const hazeGrad = bgCtx.createLinearGradient(0, leftPts[0].y, 0, leftPts[0].y + 85);
+  hazeGrad.addColorStop(
+    0,
+    ti === 0
+      ? 'rgba(186,230,253,0.24)'
+      : ti === 1
+        ? 'rgba(251,191,36,0.18)'
+        : ti === 2
+          ? 'rgba(99,102,241,0.22)'
+          : ti === 4
+            ? 'rgba(245,158,11,0.22)'
+            : 'rgba(249,115,22,0.24)',
+  );
+  hazeGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  bgCtx.fillStyle = hazeGrad;
+  bgCtx.fillRect(0, leftPts[0].y, W, 90);
+
+  bgCtx.restore();
+
+  // 5. Raised 3D Left & Right Parapet Walls
+  const wallDark = ti === 0 ? '#4a2e18' : ti === 1 || ti === 4 ? '#334155' : ti === 2 ? '#1f2937' : '#291512';
+  const wallMid = ti === 0 ? '#7c4e2a' : ti === 1 || ti === 4 ? '#64748b' : ti === 2 ? '#4b5563' : '#572820';
+  const wallTop = ti === 0 ? '#c79968' : ti === 1 ? '#cbd5e1' : ti === 2 ? '#94a3b8' : ti === 4 ? '#fbbf24' : '#ea580c';
+
+  const drawSideParapet = (pts: Array<{ x: number; y: number; s: number }>, dir: -1 | 1) => {
+    // Base wall body
+    bgCtx.beginPath();
+    bgCtx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) bgCtx.lineTo(pts[i].x, pts[i].y);
+    for (let i = pts.length - 1; i >= 0; i--) {
+      bgCtx.lineTo(pts[i].x + dir * 9 * pts[i].s, pts[i].y - 7 * pts[i].s);
+    }
+    bgCtx.closePath();
+    bgCtx.fillStyle = wallDark;
+    bgCtx.fill();
+
+    // Raised bevel top coping
+    bgCtx.beginPath();
+    bgCtx.moveTo(pts[0].x, pts[0].y - 5 * pts[0].s);
+    for (let i = 1; i < pts.length; i++) bgCtx.lineTo(pts[i].x, pts[i].y - 5 * pts[i].s);
+    for (let i = pts.length - 1; i >= 0; i--) {
+      bgCtx.lineTo(pts[i].x + dir * 9 * pts[i].s, pts[i].y - 9 * pts[i].s);
+    }
+    bgCtx.closePath();
+    bgCtx.fillStyle = wallMid;
+    bgCtx.fill();
+
+    // Highlight edge line
+    bgCtx.beginPath();
+    bgCtx.moveTo(pts[0].x, pts[0].y - 5 * pts[0].s);
+    for (let i = 1; i < pts.length; i++) bgCtx.lineTo(pts[i].x, pts[i].y - 5 * pts[i].s);
+    bgCtx.strokeStyle = wallTop;
+    bgCtx.lineWidth = 1.6;
+    bgCtx.stroke();
+
+    // Periodic 3D parapet pillars / posts
+    for (let i = 4; i < pts.length - 4; i += 14) {
+      const pt = pts[i];
+      const pw = 6.5 * pt.s;
+      const ph = 11 * pt.s;
+      const px = pt.x + (dir < 0 ? -pw : 0);
+      bgCtx.fillStyle = wallDark;
+      bgCtx.fillRect(px, pt.y - ph, pw, ph);
+      bgCtx.fillStyle = wallTop;
+      bgCtx.fillRect(px, pt.y - ph, pw, 3 * pt.s);
+    }
+  };
+  drawSideParapet(leftPts, -1);
+  drawSideParapet(rightPts, 1);
+
+  // 6. Imposing 3D Enemy Fortress Wall, Twin Watchtowers & War Gate at MAP_TOP (skipped on Siege ti===4 where live destructible castle draws in overlay)
+  const nb = wallBounds(ti, MAP_TOP);
+  const pFL = projectPoint(nb[0] - 8, MAP_TOP);
+  const pFR = projectPoint(nb[1] + 8, MAP_TOP);
+  const fortW = pFR.x - pFL.x;
+  const fortY = pFL.y;
+  const fortH = 38;
+
+  if (ti === 4) {
+    bgCtx.fillStyle = '#0f172a';
+    bgCtx.fillRect(pFL.x, fortY - 6, fortW, 10);
+    bgCtx.fillStyle = '#334155';
+    bgCtx.fillRect(pFL.x + 2, fortY - 4, fortW - 4, 6);
+  } else {
+    // Main fortress curtain wall
+    const fortGrad = bgCtx.createLinearGradient(0, fortY - fortH, 0, fortY);
+    fortGrad.addColorStop(0, '#475569');
+    fortGrad.addColorStop(0.55, '#334155');
+    fortGrad.addColorStop(1, '#1e293b');
+    bgCtx.fillStyle = fortGrad;
+    bgCtx.fillRect(pFL.x, fortY - fortH, fortW, fortH + 3);
+    bgCtx.strokeStyle = '#0f172a';
+    bgCtx.lineWidth = 1.5;
+    bgCtx.strokeRect(pFL.x, fortY - fortH, fortW, fortH + 3);
+
+    // Battlement crenellations along top of enemy wall
+    bgCtx.fillStyle = '#64748b';
+    for (let bx = pFL.x + 2; bx < pFR.x - 6; bx += 13) {
+      bgCtx.fillRect(bx, fortY - fortH - 7, 8, 8);
+      bgCtx.fillStyle = '#94a3b8';
+      bgCtx.fillRect(bx, fortY - fortH - 7, 8, 2);
+      bgCtx.fillStyle = '#64748b';
+    }
+
+    // Twin flanking 3D watchtowers
+    const drawTower = (tx: number) => {
+      bgCtx.fillStyle = '#1e293b';
+      bgCtx.fillRect(tx - 15, fortY - fortH - 18, 30, fortH + 22);
+      bgCtx.fillStyle = '#334155';
+      bgCtx.fillRect(tx - 13, fortY - fortH - 16, 20, fortH + 18);
+      // Pointed roof
+      bgCtx.fillStyle = '#7f1d1d';
+      bgCtx.beginPath();
+      bgCtx.moveTo(tx, fortY - fortH - 36);
+      bgCtx.lineTo(tx + 18, fortY - fortH - 16);
+      bgCtx.lineTo(tx - 18, fortY - fortH - 16);
+      bgCtx.closePath();
+      bgCtx.fill();
+      bgCtx.fillStyle = '#b91c1c';
+      bgCtx.beginPath();
+      bgCtx.moveTo(tx, fortY - fortH - 36);
+      bgCtx.lineTo(tx + 4, fortY - fortH - 16);
+      bgCtx.lineTo(tx - 18, fortY - fortH - 16);
+      bgCtx.closePath();
+      bgCtx.fill();
+      // War banner
+      bgCtx.fillStyle = '#dc2626';
+      bgCtx.fillRect(tx - 4, fortY - fortH - 4, 8, 17);
+      bgCtx.fillStyle = '#fbbf24';
+      bgCtx.fillRect(tx - 1.5, fortY - fortH + 1, 3, 7);
+    };
+    drawTower(pFL.x + 2);
+    drawTower(pFR.x - 2);
+
+    // Central arched enemy spawn war gate (ominous crimson interior)
+    const gateX = W * 0.5;
+    bgCtx.fillStyle = '#090d16';
+    bgCtx.beginPath();
+    bgCtx.arc(gateX, fortY - 14, 21, Math.PI, 0);
+    bgCtx.lineTo(gateX + 21, fortY + 3);
+    bgCtx.lineTo(gateX - 21, fortY + 3);
+    bgCtx.closePath();
+    bgCtx.fill();
+    const gateGlow = bgCtx.createRadialGradient(gateX, fortY - 8, 2, gateX, fortY - 8, 24);
+    gateGlow.addColorStop(0, 'rgba(239,68,68,0.68)');
+    gateGlow.addColorStop(0.6, 'rgba(153,27,27,0.28)');
+    gateGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    bgCtx.fillStyle = gateGlow;
+    bgCtx.fillRect(gateX - 24, fortY - 34, 48, 38);
+    // Stone arch frame & iron portcullis bars
+    bgCtx.strokeStyle = '#64748b';
+    bgCtx.lineWidth = 3;
+    bgCtx.beginPath();
+    bgCtx.arc(gateX, fortY - 14, 21, Math.PI, 0);
+    bgCtx.stroke();
+    bgCtx.strokeStyle = 'rgba(148,163,184,0.38)';
+    bgCtx.lineWidth = 1.2;
+    for (let gx = -12; gx <= 12; gx += 8) {
+      bgCtx.beginPath();
+      bgCtx.moveTo(gateX + gx, fortY - 32);
+      bgCtx.lineTo(gateX + gx, fortY - 16);
+      bgCtx.stroke();
+    }
+  }
+
+  // 7. Sealed Bay 3D Bastion Walls & 8. 3D Extruded Lane Dividers
+  if (ti === 3 || ti === 4) {
+    const bayTop = ti === 4 ? '#b45309' : '#9a3412';
+    const bayFront = ti === 4 ? '#1e293b' : '#1c0c0a';
+    const baySide = ti === 4 ? '#475569' : '#451a03';
+    const merlonCol = ti === 4 ? '#fbbf24' : '#ea580c';
+    // Seal both Bay A (left bomb/catapult bay) and Bay D (right 3x bomb/ram bay) from bottleneck
+    draw3DWallStrip(bgCtx, 54, SEAL_TOP, DIV4_1, SEAL_BOT, 2, 16, bayTop, bayFront, baySide);
+    draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, 366, SEAL_BOT, 2, 16, bayTop, bayFront, baySide);
+    for (let bx = 62; bx < DIV4_1 - 6; bx += 18) {
+      const bp = projectPoint(bx, SEAL_TOP + 8);
+      bgCtx.fillStyle = merlonCol;
+      bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+    }
+    for (let bx = DIV4_3 + 6; bx < 360; bx += 18) {
+      const bp = projectPoint(bx, SEAL_TOP + 8);
+      bgCtx.fillStyle = merlonCol;
+      bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+    }
+    // 3 inner dividers separating 4 routes: A | B | C | D
+    draw3DWallStrip(bgCtx, DIV4_1, SEAL_TOP, DIV4_1, DIV_BOT, 3.2, 11, merlonCol, bayFront, baySide);
+    draw3DWallStrip(bgCtx, DIV4_2, DIV_TOP, DIV4_2, DIV_BOT, 3.2, 11, '#94a3b8', '#1e293b', '#475569');
+    draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, DIV4_3, DIV_BOT, 3.2, 11, merlonCol, bayFront, baySide);
+  } else {
+    if (ti === 1 || ti === 2) {
+      const wallRight = ti === 1 ? 376 : 366;
+      draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, wallRight, SEAL_BOT, 2, 16, '#64748b', '#1e293b', '#334155');
+      for (let bx = DIV_R + 6; bx < wallRight - 8; bx += 18) {
+        const bp = projectPoint(bx, SEAL_TOP + 8);
+        bgCtx.fillStyle = '#94a3b8';
+        bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+      }
+      draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, DIV_R, DIV_BOT, 3.5, 11, '#64748b', '#1e293b', '#334155');
+    }
+    draw3DWallStrip(bgCtx, DIV_L, DIV_TOP, DIV_L, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
+    if (ti === 0) {
+      draw3DWallStrip(bgCtx, DIV_R, DIV_TOP, DIV_R, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
+    }
+  }
+
+  // 9. Perspective Breach Line (BREACH_Y)
+  const wbBr = wallBounds(ti, BREACH_Y);
+  const pBrL = projectPoint(wbBr[0] + 4, BREACH_Y);
+  const pBrR = projectPoint(wbBr[1] - 4, BREACH_Y);
+  bgCtx.strokeStyle = 'rgba(239,68,68,0.28)';
+  bgCtx.lineWidth = 7;
+  bgCtx.beginPath();
+  bgCtx.moveTo(pBrL.x, pBrL.y);
+  bgCtx.lineTo(pBrR.x, pBrR.y);
+  bgCtx.stroke();
+  bgCtx.strokeStyle = 'rgba(248,113,113,0.92)';
+  bgCtx.setLineDash([8, 6]);
+  bgCtx.lineWidth = 2.4;
+  bgCtx.beginPath();
+  bgCtx.moveTo(pBrL.x, pBrL.y);
+  bgCtx.lineTo(pBrR.x, pBrR.y);
+  bgCtx.stroke();
+  bgCtx.setLineDash([]);
+
+  // 10. Player Cannon Rail Track at CAN_Y
+  const pCanL1 = projectPoint(60, CAN_Y - 12);
+  const pCanR1 = projectPoint(360, CAN_Y - 12);
+  const pCanL2 = projectPoint(60, CAN_Y + 12);
+  const pCanR2 = projectPoint(360, CAN_Y + 12);
+  bgCtx.strokeStyle = 'rgba(38,20,9,0.55)';
+  bgCtx.lineWidth = 3.5;
+  bgCtx.beginPath();
+  bgCtx.moveTo(pCanL1.x, pCanL1.y);
+  bgCtx.lineTo(pCanR1.x, pCanR1.y);
+  bgCtx.moveTo(pCanL2.x, pCanL2.y);
+  bgCtx.lineTo(pCanR2.x, pCanR2.y);
+  bgCtx.stroke();
+  bgCtx.strokeStyle = 'rgba(148,163,184,0.45)';
+  bgCtx.lineWidth = 1.4;
+  bgCtx.beginPath();
+  bgCtx.moveTo(pCanL1.x, pCanL1.y - 1);
+  bgCtx.lineTo(pCanR1.x, pCanR1.y - 1);
+  bgCtx.moveTo(pCanL2.x, pCanL2.y - 1);
+  bgCtx.lineTo(pCanR2.x, pCanR2.y - 1);
+  bgCtx.stroke();
+  // Wooden rail sleepers
+  bgCtx.strokeStyle = 'rgba(69,36,12,0.45)';
+  bgCtx.lineWidth = 3;
+  for (let rx = 68; rx <= 352; rx += 22) {
+    const rp1 = projectPoint(rx, CAN_Y - 15);
+    const rp2 = projectPoint(rx, CAN_Y + 15);
+    bgCtx.beginPath();
+    bgCtx.moveTo(rp1.x, rp1.y);
+    bgCtx.lineTo(rp2.x, rp2.y);
+    bgCtx.stroke();
+  }
+
+}
+
+export function drawGate(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  x2: number,
+  y: number,
+  txt: string,
+  c1: string,
+  c2: string,
+): void {
+  const p1 = projectPoint(x1, y);
+  const p2 = projectPoint(x2, y);
+  const s = p1.s;
+  const gx1 = p1.x;
+  const gx2 = p2.x;
+  const gy = p1.y;
+  const pillarH = 26 * s;
+  const pillarW = Math.max(4, 6.2 * s);
+  const signH = 19 * s;
+  const signY = gy - pillarH - signH * 0.4;
+
+  // Ground shadows under pillars & portal threshold
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.fillRect(gx1 + 1, gy - 2 * s, gx2 - gx1 - 2, 4.5 * s);
+
+  // Translucent glowing energy curtain under the arch (units visibly pass through!)
+  const fieldGrad = ctx.createLinearGradient(0, signY + signH, 0, gy);
+  fieldGrad.addColorStop(0, c1);
+  fieldGrad.addColorStop(1, 'rgba(255,255,255,0.04)');
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = fieldGrad;
+  ctx.fillRect(gx1 + pillarW * 0.4, signY + signH * 0.85, gx2 - gx1 - pillarW * 0.8, gy - (signY + signH * 0.85));
+  ctx.restore();
+
+  // 3D Stone & Iron Gate Pillars
+  const drawPillar = (px: number) => {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(px - pillarW * 0.5, gy - pillarH, pillarW, pillarH + 2 * s);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(px - pillarW * 0.5, gy - pillarH, pillarW * 0.45, pillarH);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(px - pillarW * 0.65, gy - pillarH - 2.5 * s, pillarW * 1.3, 3.5 * s);
+  };
+  drawPillar(gx1);
+  drawPillar(gx2);
+
+  // Elevated 3D Beveled Arch Banner
+  const bw = Math.max(16, gx2 - gx1 - 2);
+  // Underside 3D thickness lip
+  ctx.fillStyle = '#0f172a';
+  rRect(ctx, gx1 + 1, signY + 3 * s, bw, signH, 5 * s);
+  ctx.fill();
+
+  const g = ctx.createLinearGradient(0, signY, 0, signY + signH);
+  g.addColorStop(0, c1);
+  g.addColorStop(1, c2);
+  ctx.fillStyle = g;
+  rRect(ctx, gx1 + 1, signY, bw, signH, 5 * s);
+  ctx.fill();
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = Math.max(1.1, 1.5 * s);
+  ctx.stroke();
+
+  // Specular highlight strip on top edge of banner
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  rRect(ctx, gx1 + 3, signY + 1.5 * s, Math.max(6, bw - 4), 3.5 * s, 2 * s);
+  ctx.fill();
+
+  const fontPx = Math.max(10, Math.round(13.5 * s));
+  ctx.font = `900 ${fontPx}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = Math.max(2.2, 3.2 * s);
+  ctx.strokeText(txt, (gx1 + gx2) * 0.5, signY + signH * 0.72);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(txt, (gx1 + gx2) * 0.5, signY + signH * 0.72);
+}
+
+
+export function drawStageGates(ctx: CanvasRenderingContext2D, ti: number, neck: number): void {
+  const nbG = wallBounds(ti, NECK_Y);
+  drawGate(ctx, nbG[0], nbG[1], NECK_Y, 'x' + neck, '#a855f7', '#6b21a8');
+  if (ti === 3 || ti === 4) {
+    drawGate(ctx, DIV4_2 + 4, DIV4_3 - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+    drawGate(ctx, DIV4_1 + 4, DIV4_2 - 4, GATE_SIDE_Y, 'x3', '#38bdf8', '#0284c7');
+  } else if (ti === 2) {
+    drawGate(ctx, 58, DIV_L - 4, STAIR_Y[2], '+1', '#3b82f6', '#1d4ed8');
+    drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+    drawGate(ctx, 58, DIV_L - 4, STAIR_Y[1], '+1', '#3b82f6', '#1d4ed8');
+    drawGate(ctx, 58, DIV_L - 4, STAIR_Y[0], '+1', '#3b82f6', '#1d4ed8');
+  } else if (ti === 1) {
+    drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+    drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
+  } else {
+    drawGate(ctx, DIV_L + 4, DIV_R - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8');
+    drawGate(ctx, 58, DIV_L - 4, GATE_SIDE_Y, 'x4', '#3b82f6', '#1d4ed8');
+    drawGate(ctx, DIV_R + 4, 366, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7');
+  }
+}
+
+export function drawRope(ctx: CanvasRenderingContext2D, x1: number, x2: number, y: number, hp: number): void {
+  if (hp <= 0) return;
+  const p1 = projectPoint(x1, y);
+  const p2 = projectPoint(x2, y);
+  const s = p1.s;
+  const postH = 12 * s;
+  const midX = (p1.x + p2.x) * 0.5;
+  const ry = p1.y - postH * 0.7;
+
+  // Ground shadow cast by rope
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth = Math.max(3, 5.5 * s);
+  ctx.beginPath();
+  ctx.moveTo(p1.x, p1.y + 1);
+  ctx.quadraticCurveTo(midX, p1.y + 4 * s, p2.x, p2.y + 1);
+  ctx.stroke();
+
+  // 3D wooden anchor stakes
+  for (const px of [p1.x, p2.x]) {
+    ctx.fillStyle = '#3b1e0a';
+    rRect(ctx, px - 3.5 * s, p1.y - postH, 7 * s, postH + 2 * s, 2 * s);
+    ctx.fill();
+    ctx.fillStyle = '#b47b44';
+    ctx.fillRect(px - 2.5 * s, p1.y - postH, 3 * s, 3 * s);
+  }
+
+  // Braided tension rope spanning stakes
+  ctx.strokeStyle = '#291709';
+  ctx.lineWidth = Math.max(5, 8 * s);
+  ctx.beginPath();
+  ctx.moveTo(p1.x, ry);
+  ctx.quadraticCurveTo(midX, ry - 7 * s, p2.x, ry);
+  ctx.stroke();
+  ctx.strokeStyle = '#c48a4e';
+  ctx.lineWidth = Math.max(3, 4.8 * s);
+  ctx.stroke();
+  ctx.strokeStyle = '#fde68a';
+  ctx.setLineDash([4 * s, 5 * s]);
+  ctx.lineWidth = Math.max(1.2, 1.8 * s);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const fontPx = Math.max(11, Math.round(14.5 * s));
+  ctx.font = `900 ${fontPx}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = '#1e1108';
+  ctx.lineWidth = Math.max(3, 4 * s);
+  ctx.strokeText(String(Math.ceil(hp)), midX, ry - 8 * s);
+  ctx.fillStyle = '#fde047';
+  ctx.fillText(String(Math.ceil(hp)), midX, ry - 8 * s);
+}
+
+
+export function drawUnderlayProps(uCtx: CanvasRenderingContext2D, st: UnderlayState): void {
+  const ti = st.ti;
+  uCtx.clearRect(0, 0, W, H);
+  if (ti === 1) {
+    const cap = st.turHP <= 0;
+    const rt = 1 - st.turHP / Math.max(1, st.turMax);
+    const pt = projectPoint(318, PROP_Y);
+    const s = pt.s;
+
+    uCtx.save();
+    uCtx.translate(pt.x, pt.y);
+    uCtx.scale(s, s);
+    // 3D ground shadow
+    uCtx.fillStyle = 'rgba(0,0,0,0.38)';
+    rRect(uCtx, -31, -12, 66, 40, 9);
+    uCtx.fill();
+    // 3D Front Masonry/Metal Base Face
+    uCtx.fillStyle = cap ? '#172554' : '#78350f';
+    rRect(uCtx, -32, -16, 64, 42, 10);
+    uCtx.fill();
+    // Top angled golden/blue turret housing
+    const tGrad = uCtx.createLinearGradient(0, -28, 0, 14);
+    tGrad.addColorStop(0, cap ? '#93c5fd' : '#fde047');
+    tGrad.addColorStop(1, cap ? '#2563eb' : '#d97706');
+    uCtx.fillStyle = tGrad;
+    rRect(uCtx, -28, -26, 56, 38, 9);
+    uCtx.fill();
+    uCtx.strokeStyle = '#1e1108';
+    uCtx.lineWidth = 2;
+    uCtx.stroke();
+    // 19-barrel cluster tilted upward in 2.5D
+    for (let p = 0; p < 19; p++) {
+      uCtx.beginPath();
+      uCtx.ellipse(BARREL_19[p][0], -8 + BARREL_19[p][1], 2.7, 2.0, 0, 0, Math.PI * 2);
+      uCtx.fillStyle = cap || p / 19 < rt ? '#1d4ed8' : '#451a03';
+      uCtx.fill();
+    }
+    uCtx.font = '900 12px ' + FONT;
+    uCtx.textAlign = 'center';
+    uCtx.strokeStyle = '#1e1108';
+    uCtx.lineWidth = 3.5;
+    const tt = cap ? '지원 가동!' : String(Math.ceil(st.turHP));
+    uCtx.strokeText(tt, 0, 26);
+    uCtx.fillStyle = '#fff';
+    uCtx.fillText(tt, 0, 26);
+    uCtx.restore();
+  } else if (ti === 2) {
+    const ps = projectPoint(316, PROP_Y);
+    const s = ps.s;
+
+    uCtx.save();
+    uCtx.translate(ps.x, ps.y);
+    uCtx.scale(s, s);
+    // 3D Stepped Marble Pedestal
+    uCtx.fillStyle = 'rgba(0,0,0,0.36)';
+    rRect(uCtx, -28, -8, 60, 34, 6);
+    uCtx.fill();
+    uCtx.fillStyle = '#475569';
+    rRect(uCtx, -30, -10, 60, 32, 6);
+    uCtx.fill();
+    uCtx.fillStyle = '#cbd5e1';
+    rRect(uCtx, -27, -20, 54, 30, 5);
+    uCtx.fill();
+    uCtx.strokeStyle = '#334155';
+    uCtx.lineWidth = 1.8;
+    uCtx.stroke();
+
+    // 2.5D Upright Carved Silver-Gold Paladin Statue
+    uCtx.fillStyle = '#e2e8f0';
+    rRect(uCtx, -11, -36, 22, 22, 5);
+    uCtx.fill();
+    uCtx.fillStyle = '#f8fafc';
+    uCtx.beginPath();
+    uCtx.arc(0, -40, 8.5, 0, Math.PI * 2);
+    uCtx.fill();
+    uCtx.fillStyle = '#fbbf24';
+    uCtx.fillRect(-5, -47, 10, 3.5);
+    uCtx.fillStyle = '#38bdf8';
+    uCtx.beginPath();
+    uCtx.arc(0, -50, 3.2, 0, Math.PI * 2);
+    uCtx.fill();
+
+    // Charge Counter Plaque
+    uCtx.fillStyle = '#0f172a';
+    rRect(uCtx, -24, 6, 48, 19, 5);
+    uCtx.fill();
+    uCtx.strokeStyle = '#fbbf24';
+    uCtx.lineWidth = 1.2;
+    uCtx.stroke();
+    uCtx.fillStyle = '#fde047';
+    uCtx.font = '900 12px ' + FONT;
+    uCtx.textAlign = 'center';
+    uCtx.fillText('⚡ ' + Math.ceil(st.shrine), 0, 20);
+    uCtx.restore();
+  } else if (ti === 3) {
+    // Bay A: 2.5D Single Heavy Bomb Mortar (infinite refill)
+    const pA = projectPoint(94.5, PROP_Y);
+    const sA = pA.s;
+    const pctA = 1 - st.bombAHP / Math.max(1, st.bombAMax);
+    uCtx.save();
+    uCtx.translate(pA.x, pA.y);
+    uCtx.scale(sA, sA);
+    uCtx.fillStyle = 'rgba(0,0,0,0.4)';
+    rRect(uCtx, -28, -10, 58, 36, 7);
+    uCtx.fill();
+    uCtx.fillStyle = '#291512';
+    rRect(uCtx, -28, -14, 56, 36, 8);
+    uCtx.fill();
+    const aGrad = uCtx.createLinearGradient(0, -24, 0, 10);
+    aGrad.addColorStop(0, '#fb923c');
+    aGrad.addColorStop(1, '#9a3412');
+    uCtx.fillStyle = aGrad;
+    rRect(uCtx, -24, -22, 48, 32, 7);
+    uCtx.fill();
+    uCtx.strokeStyle = '#fde047';
+    uCtx.lineWidth = 1.6;
+    uCtx.stroke();
+    // Big dark iron bomb orb + lit fuse
+    uCtx.fillStyle = '#0f172a';
+    uCtx.beginPath();
+    uCtx.arc(0, -8, 10, 0, Math.PI * 2);
+    uCtx.fill();
+    uCtx.fillStyle = '#fb923c';
+    uCtx.beginPath();
+    uCtx.arc(-3, -11, 3, 0, Math.PI * 2);
+    uCtx.fill();
+    uCtx.fillStyle = '#fde047';
+    uCtx.beginPath();
+    uCtx.arc(4, -20, 3.2, 0, Math.PI * 2);
+    uCtx.fill();
+    // Refill charge bar + HP label
+    uCtx.fillStyle = '#0f172a';
+    rRect(uCtx, -22, 6, 44, 18, 5);
+    uCtx.fill();
+    if (pctA > 0.01) {
+      uCtx.fillStyle = 'rgba(251,146,60,0.45)';
+      rRect(uCtx, -21, 7, 42 * Math.min(1, pctA), 16, 4);
+      uCtx.fill();
+    }
+    uCtx.fillStyle = '#fde047';
+    uCtx.font = '900 11.5px ' + FONT;
+    uCtx.textAlign = 'center';
+    uCtx.fillText('💣 ' + Math.ceil(st.bombAHP), 0, 19);
+    uCtx.restore();
+
+    // Bay D: 2.5D Triple Staggered Bomb Battery (infinite refill)
+    const pD = projectPoint(325.5, PROP_Y);
+    const sD = pD.s;
+    const pctD = 1 - st.bombDHP / Math.max(1, st.bombDMax);
+    uCtx.save();
+    uCtx.translate(pD.x, pD.y);
+    uCtx.scale(sD, sD);
+    uCtx.fillStyle = 'rgba(0,0,0,0.4)';
+    rRect(uCtx, -28, -10, 58, 36, 7);
+    uCtx.fill();
+    uCtx.fillStyle = '#3b0712';
+    rRect(uCtx, -28, -14, 56, 36, 8);
+    uCtx.fill();
+    const dGrad = uCtx.createLinearGradient(0, -24, 0, 10);
+    dGrad.addColorStop(0, '#fb7185');
+    dGrad.addColorStop(1, '#9f1239');
+    uCtx.fillStyle = dGrad;
+    rRect(uCtx, -24, -22, 48, 32, 7);
+    uCtx.fill();
+    uCtx.strokeStyle = '#fde047';
+    uCtx.lineWidth = 1.6;
+    uCtx.stroke();
+    // 3 mini bomb warheads
+    for (const ox of [-11, 0, 11]) {
+      uCtx.fillStyle = '#0f172a';
+      uCtx.beginPath();
+      uCtx.arc(ox, -8, 6.2, 0, Math.PI * 2);
+      uCtx.fill();
+      uCtx.fillStyle = '#fde047';
+      uCtx.beginPath();
+      uCtx.arc(ox + 1.5, -15.5, 2.2, 0, Math.PI * 2);
+      uCtx.fill();
+    }
+    uCtx.fillStyle = '#0f172a';
+    rRect(uCtx, -23, 6, 46, 18, 5);
+    uCtx.fill();
+    if (pctD > 0.01) {
+      uCtx.fillStyle = 'rgba(244,63,94,0.5)';
+      rRect(uCtx, -22, 7, 44 * Math.min(1, pctD), 16, 4);
+      uCtx.fill();
+    }
+    uCtx.fillStyle = '#fef08a';
+    uCtx.font = '900 11px ' + FONT;
+    uCtx.textAlign = 'center';
+    uCtx.fillText('🔥x3 ' + Math.ceil(st.bombDHP), 0, 19);
+    uCtx.restore();
+  } else if (ti === 4) {
+    // Bay A: 2.5D Siege Catapult (infinite refill)
+    const pA = projectPoint(94.5, PROP_Y);
+    const sA = pA.s;
+    const pctA = 1 - st.catapultHP / Math.max(1, st.catapultMax);
+    uCtx.save();
+    uCtx.translate(pA.x, pA.y);
+    uCtx.scale(sA, sA);
+    uCtx.fillStyle = 'rgba(0,0,0,0.4)';
+    rRect(uCtx, -28, -10, 58, 36, 7);
+    uCtx.fill();
+    uCtx.fillStyle = '#3b210e';
+    rRect(uCtx, -28, -14, 56, 36, 8);
+    uCtx.fill();
+    const cGrad = uCtx.createLinearGradient(0, -24, 0, 10);
+    cGrad.addColorStop(0, '#d97706');
+    cGrad.addColorStop(1, '#78350f');
+    uCtx.fillStyle = cGrad;
+    rRect(uCtx, -24, -22, 48, 32, 7);
+    uCtx.fill();
+    uCtx.strokeStyle = '#fbbf24';
+    uCtx.lineWidth = 1.6;
+    uCtx.stroke();
+    // Wooden catapult throwing arm & boulder cup
+    uCtx.strokeStyle = '#451a03';
+    uCtx.lineWidth = 5;
+    uCtx.beginPath();
+    uCtx.moveTo(-10, -2);
+    uCtx.lineTo(8, -20);
+    uCtx.stroke();
+    uCtx.fillStyle = '#78716c';
+    uCtx.beginPath();
+    uCtx.arc(10, -20, 6.5, 0, Math.PI * 2);
+    uCtx.fill();
+    uCtx.fillStyle = '#f97316';
+    uCtx.beginPath();
+    uCtx.arc(11, -21, 2.5, 0, Math.PI * 2);
+    uCtx.fill();
+    // Refill charge bar + HP label
+    uCtx.fillStyle = '#0f172a';
+    rRect(uCtx, -22, 6, 44, 18, 5);
+    uCtx.fill();
+    if (pctA > 0.01) {
+      uCtx.fillStyle = 'rgba(245,158,11,0.5)';
+      rRect(uCtx, -21, 7, 42 * Math.min(1, pctA), 16, 4);
+      uCtx.fill();
+    }
+    uCtx.fillStyle = '#fde047';
+    uCtx.font = '900 11.5px ' + FONT;
+    uCtx.textAlign = 'center';
+    uCtx.fillText('🪨 ' + Math.ceil(st.catapultHP), 0, 19);
+    uCtx.restore();
+
+    // Bay D: 2.5D Battering Ram Workshop (infinite refill)
+    const pD = projectPoint(325.5, PROP_Y);
+    const sD = pD.s;
+    const pctD = 1 - st.ramCharge / Math.max(1, st.ramChargeMax);
+    uCtx.save();
+    uCtx.translate(pD.x, pD.y);
+    uCtx.scale(sD, sD);
+    uCtx.fillStyle = 'rgba(0,0,0,0.4)';
+    rRect(uCtx, -28, -10, 58, 36, 7);
+    uCtx.fill();
+    uCtx.fillStyle = '#1e293b';
+    rRect(uCtx, -28, -14, 56, 36, 8);
+    uCtx.fill();
+    const rGrad = uCtx.createLinearGradient(0, -24, 0, 10);
+    rGrad.addColorStop(0, '#60a5fa');
+    rGrad.addColorStop(1, '#1e3a8a');
+    uCtx.fillStyle = rGrad;
+    rRect(uCtx, -24, -22, 48, 32, 7);
+    uCtx.fill();
+    uCtx.strokeStyle = '#fde047';
+    uCtx.lineWidth = 1.6;
+    uCtx.stroke();
+    // Iron ram log & golden ram head
+    uCtx.fillStyle = '#78350f';
+    rRect(uCtx, -13, -15, 26, 10, 3);
+    uCtx.fill();
+    uCtx.fillStyle = '#fbbf24';
+    uCtx.beginPath();
+    uCtx.arc(0, -18, 5.5, 0, Math.PI * 2);
+    uCtx.fill();
+    uCtx.fillStyle = '#0f172a';
+    rRect(uCtx, -23, 6, 46, 18, 5);
+    uCtx.fill();
+    if (pctD > 0.01) {
+      uCtx.fillStyle = 'rgba(96,165,250,0.5)';
+      rRect(uCtx, -22, 7, 44 * Math.min(1, pctD), 16, 4);
+      uCtx.fill();
+    }
+    uCtx.fillStyle = '#fef08a';
+    uCtx.font = '900 11.5px ' + FONT;
+    uCtx.textAlign = 'center';
+    uCtx.fillText('🐏 ' + Math.ceil(st.ramCharge), 0, 19);
+    uCtx.restore();
+  }
+  if (ti === 3 || ti === 4) {
+    drawRope(uCtx, DIV4_2 + 3, DIV4_3 - 3, ROPE_Y, st.cRope);
+  } else {
+    if (ti !== 2) drawRope(uCtx, 56, DIV_L - 3, ROPE_Y, st.lRope);
+    drawRope(uCtx, DIV_L + 3, DIV_R - 3, ROPE_Y, st.cRope);
+  }
+}
