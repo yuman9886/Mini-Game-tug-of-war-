@@ -246,7 +246,7 @@ export class BattleScene extends Phaser.Scene {
     this.cannonTex = canTex;
 
     this.add.image(W * 0.5, H * 0.5, 'underlay').setDepth(5);
-    this.castleImg = this.add.image(W * 0.5, 105, 'castle-layer').setDepth(17).setVisible(this.spec.ti === 4);
+    this.castleImg = this.add.image(W * 0.5, 105, 'castle-layer').setDepth(3).setVisible(this.spec.ti === 4);
     this.gatesImg = this.add.image(W * 0.5, H * 0.5, this.ensureGatesTexture(this.spec.ti, this.spec.neck)).setDepth(18);
     this.aimGfx = this.add.graphics().setDepth(19);
     this.overlayImg = this.add.image(W * 0.5, H * 0.5, 'overlay').setDepth(20).setVisible(false);
