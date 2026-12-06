@@ -20,7 +20,10 @@ export const BREACH_Y = 628;
 export const CAN_Y = 668;
 export const FONT = "'Pretendard Variable',Pretendard,-apple-system,sans-serif";
 
-export type UpgradeKey = 'rate' | 'multi' | 'rope' | 'gold';
+export const BASE_FIRE_RATE = 3.0;
+export const SKILL_MAX_LV = 10;
+
+export type UpgradeKey = 'march' | 'multi' | 'rope' | 'gold';
 export type PlayMode = 'std' | 'hard' | 'endless';
 export type SkillKey = 'freeze' | 'poison' | 'meteor';
 
@@ -161,7 +164,7 @@ export function getCannonStats(id: CannonKey, rawLv: number): CannonStats {
   const b = lv - 1;
   if (id === 'frost') {
     return {
-      rateMult: 1.08 + b * 0.035,
+      rateMult: 1.08 + b * 0.10,
       propMult: 0.95 + b * 0.06,
       castleMult: 1.0 + b * 0.06,
       bonusMulti: b * 0.08,
@@ -179,7 +182,7 @@ export function getCannonStats(id: CannonKey, rawLv: number): CannonStats {
   }
   if (id === 'siege') {
     return {
-      rateMult: 0.65 + b * 0.015,
+      rateMult: 0.65 + b * 0.06,
       propMult: 1.3 + b * 0.08,
       castleMult: 1.35 + b * 0.09,
       bonusMulti: 0,
@@ -196,7 +199,7 @@ export function getCannonStats(id: CannonKey, rawLv: number): CannonStats {
     };
   }
   return {
-    rateMult: 1.0 + b * 0.05,
+    rateMult: 1.0 + b * 0.12,
     propMult: 1.0 + b * 0.08,
     castleMult: 1.0 + b * 0.08,
     bonusMulti: b * 0.16,
@@ -253,7 +256,7 @@ export const HEROES: HeroDef[] = [
     icon: '🚩',
     name: '왕실 군기수',
     cost: 55000,
-    desc: '이동형 x2 증폭 오라(HP+1·이속+20%) · 함성 넉백 · 기물/성채 강화',
+    desc: '주기적 x2 복제 오라(이속+20%) · 함성 넉백 · 기물/성채 강화',
   },
 ];
 
@@ -271,6 +274,7 @@ export interface HeroStats {
   awkCd: number;
   chainCount: number;
   bossDmgMult: number;
+  auraPulseCd: number;
   cloneInterval: number;
   cloneCount: number;
   auraRadius: number;
@@ -289,6 +293,7 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
       awkCd: Math.max(0.72, 0.96 - b * 0.026),
       chainCount: 5 + Math.floor(b / 3),
       bossDmgMult: 1.7,
+      auraPulseCd: 0,
       cloneInterval: 0,
       cloneCount: 0,
       auraRadius: 0,
@@ -304,7 +309,8 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
       awkCd: 0,
       chainCount: 0,
       bossDmgMult: 1,
-      cloneInterval: Math.max(1.5, 2.2 - b * 0.075),
+      auraPulseCd: Math.max(1.0, 1.6 - b * 0.067),
+      cloneInterval: Math.max(2.0, 2.8 - b * 0.089),
       cloneCount: 6 + Math.floor(b / 2),
       auraRadius: 76 + b * 2.0,
       propAuraBonus: 0.35 + b * 0.03,
@@ -318,6 +324,7 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
     awkCd: 0.56,
     chainCount: 0,
     bossDmgMult: 1,
+    auraPulseCd: 0,
     cloneInterval: 0,
     cloneCount: 0,
     auraRadius: 0,
@@ -332,7 +339,7 @@ export function getHeroDesc(id: HeroKey, rawLv: number): string {
     return `체력 ${hpPct}% · 연쇄 ${st.chainCount}체(각성+3) · 피해 +${st.dmgAdd.toFixed(1)} · 보스/정예 ×${st.bossDmgMult.toFixed(1)}`;
   }
   if (id === 'bannerman') {
-    return `이동 x2 오라(반경 ${Math.round(st.auraRadius)}px·HP+1/각성+2) · ${st.cloneInterval.toFixed(2)}초 함성 넉백 · 기물/성채 +${Math.round(st.propAuraBonus * 100)}%`;
+    return `${st.auraPulseCd.toFixed(2)}초마다 최대 ${st.cloneCount}명 x2 복제(반경 ${Math.round(st.auraRadius)}px) · ${st.cloneInterval.toFixed(2)}초 함성 · 기물/성채 +${Math.round(st.propAuraBonus * 100)}%`;
   }
   return `체력 ${hpPct}% · 휩쓸기 반경 ${Math.round(st.radius)}px · 추가 피해 +${st.dmgAdd.toFixed(1)}`;
 }
@@ -440,22 +447,22 @@ export function getStageGimmicks(st: number, endless: boolean, unlocked = st): S
 }
 
 export const UPG_STEP = {
-  rate: 0.09,
-  multi: 0.35,
+  march: 0.03,
+  multi: 0.08,
   rope: 0.25,
   gold: 0.13,
 } as const;
 
 export const UPG_MAX_LV: Record<UpgradeKey, number> = {
-  rate: 15,
-  multi: 12,
+  march: 15,
+  multi: 20,
   rope: 99,
   gold: 99,
 };
 
 const UPG_DECAY: Record<UpgradeKey, number> = {
-  rate: 0.9,
-  multi: 0.89,
+  march: 0.93,
+  multi: 1.0,
   rope: 0.94,
   gold: 0.94,
 };
@@ -474,12 +481,23 @@ export function getUpgBonus(k: UpgradeKey, lv: number): number {
   return sum;
 }
 
-export function getFireRate(lv: number): number {
-  return 3.0 * (1 + getUpgBonus('rate', lv));
+export function getMarchMult(lv: number): number {
+  return 1 + getUpgBonus('march', lv);
+}
+
+export function getMultiChance(lv: number): number {
+  const c = Math.max(1, Math.min(UPG_MAX_LV.multi, Math.floor(lv || 1)));
+  if (c <= 1) return 0;
+  if (c >= 20) return 1.5;
+  return Math.round((c - 1) * 8) / 100;
+}
+
+export function getMultiStepAt(lv: number): number {
+  return lv >= 19 ? 0.06 : 0.08;
 }
 
 export function getMultiCount(lv: number): number {
-  return 1 + getUpgBonus('multi', lv);
+  return 1 + getMultiChance(lv);
 }
 
 export function getRopeDmg(lv: number): number {
@@ -670,7 +688,7 @@ export const THEMES: ThemeInfo[] = [
 
 const SAVE_KEY = 'top_lords_timber_v7';
 const mem: Record<string, string> = {};
-const UPG_BASE: Record<UpgradeKey, number> = { rate: 80, multi: 120, rope: 95, gold: 90 };
+const UPG_BASE: Record<UpgradeKey, number> = { march: 90, multi: 95, rope: 95, gold: 90 };
 const SKILL_UPG_BASE: Record<SkillKey, number> = { poison: 90, freeze: 110, meteor: 130 };
 
 export function defaultSave(): SaveData {
@@ -685,7 +703,7 @@ export function defaultSave(): SaveData {
     stars: {},
     bestEndless: 0,
     bestEndlessKills: 0,
-    upg: { rate: 1, multi: 1, rope: 1, gold: 1 },
+    upg: { march: 1, multi: 1, rope: 1, gold: 1 },
     skills: [],
     equippedSkills: [],
     skillLv: { freeze: 1, poison: 1, meteor: 1 },
@@ -755,7 +773,7 @@ export function loadSave(): SaveData {
       const bestEK = Number(raw.bestEndlessKills);
       s.bestEndlessKills = Number.isFinite(bestEK) && bestEK >= 0 ? Math.floor(bestEK) : 0;
       if (raw.upg && typeof raw.upg === 'object') {
-        (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
+        (['march', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
           const lv = Number(raw.upg[k]);
           s.upg[k] = Number.isFinite(lv) ? Math.max(1, Math.min(UPG_MAX_LV[k], Math.floor(lv))) : 1;
         });
@@ -782,7 +800,7 @@ export function loadSave(): SaveData {
         (['freeze', 'poison', 'meteor'] as SkillKey[]).forEach((k) => {
           const rawVal = k === 'poison' ? (raw.skillLv.poison ?? raw.skillLv.overdrive) : raw.skillLv[k];
           const lv = Number(rawVal);
-          s.skillLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(99, Math.floor(lv))) : 1;
+          s.skillLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(SKILL_MAX_LV, Math.floor(lv))) : 1;
         });
       }
       if (Array.isArray(raw.cannons)) {
@@ -838,6 +856,14 @@ export function writeSave(s: SaveData): void {
 
 export function upgCost(s: SaveData, k: UpgradeKey): number {
   const lv = Math.max(1, Math.min(UPG_MAX_LV[k], Math.floor(s.upg[k] || 1)));
+  if (k === 'march') {
+    const rounded = Math.round(90 * Math.pow(1.38, lv - 1));
+    return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+  }
+  if (k === 'multi') {
+    const rounded = Math.round(95 * Math.pow(1.33, lv - 1));
+    return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+  }
   let cost = UPG_BASE[k];
   for (let i = 1; i < lv; i++) {
     const mult = Math.min(2.45, 1.45 + (i - 1) * 0.08);
@@ -848,7 +874,7 @@ export function upgCost(s: SaveData, k: UpgradeKey): number {
 }
 
 export function skillUpgCost(s: SaveData, k: SkillKey): number {
-  const lv = Math.max(1, Math.min(99, Math.floor(s.skillLv[k] || 1)));
+  const lv = Math.max(1, Math.min(SKILL_MAX_LV, Math.floor(s.skillLv[k] || 1)));
   let cost = SKILL_UPG_BASE[k];
   for (let i = 1; i < lv; i++) {
     const mult = Math.min(2.05, 1.32 + (i - 1) * 0.045);
@@ -908,7 +934,7 @@ export interface SkillStats {
 }
 
 export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
-  const lv = Math.max(1, Math.min(99, Math.floor(rawLv || 1)));
+  const lv = Math.max(1, Math.min(SKILL_MAX_LV, Math.floor(rawLv || 1)));
   const bonus = lv - 1;
   if (id === 'freeze') {
     return {
@@ -924,11 +950,11 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
   }
   if (id === 'poison') {
     return {
-      dur: 4.0 + bonus * 0.25,
+      dur: 4.0,
       freezeDmg: 0,
       freezeSlow: 0,
       poisonRadius: 70,
-      poisonTickDmg: 1,
+      poisonTickDmg: 1.0 + bonus * 0.5,
       meteorBonusDmg: 0,
       meteorRadius: 0,
       meteorCount: 0,
@@ -953,18 +979,19 @@ function fmtNum(v: number): string {
 export function getCannonDesc(id: CannonKey, rawLv: number): string {
   const st = getCannonStats(id, rawLv);
   const ratePct = Math.round(st.rateMult * 100);
+  const realRate = (BASE_FIRE_RATE * st.rateMult).toFixed(2);
   const propPct = Math.round(st.propMult * 100);
   if (id === 'frost') {
-    const bonusTxt = st.bonusMulti > 0 ? ` · 추가 +${fmtNum(st.bonusMulti)}명` : '';
+    const bonusTxt = st.bonusMulti > 0 ? ` · 추가 +${Math.round(st.bonusMulti * 100)}%` : '';
     const dmgTxt = st.frostDmgChance > 0 ? ` · ${Math.round(st.frostDmgChance * 100)}% 동상 ${st.frostDmg}피해` : '';
-    return `연사 ${ratePct}% · 전원 서리병${bonusTxt} · 사망 시 반경 ${st.frostRadius} 둔화 -${Math.round(st.frostSlow * 100)}%(${fmtNum(st.frostDur)}초)${dmgTxt}`;
+    return `연사 ${realRate}/초(${ratePct}%) · 전원 서리병${bonusTxt} · 사망 시 반경 ${st.frostRadius} 둔화 -${Math.round(st.frostSlow * 100)}%(${fmtNum(st.frostDur)}초)${dmgTxt}`;
   }
   if (id === 'siege') {
-    return `연사 ${ratePct}% · 체력 2배 중장갑병 · 기물 ${propPct}%/성채 ${Math.round(st.castleMult * 100)}% · 처치 ${Math.round(st.siegeExplodeChance * 100)}% 폭발(${st.siegeExplodeDmg}피해)`;
+    return `연사 ${realRate}/초(${ratePct}%) · 체력 2배 중장갑병 · 기물 ${propPct}%/성채 ${Math.round(st.castleMult * 100)}% · 처치 ${Math.round(st.siegeExplodeChance * 100)}% 폭발(${st.siegeExplodeDmg}피해)`;
   }
-  const bonusTxt = st.bonusMulti > 0 ? ` · 추가 출격 +${fmtNum(st.bonusMulti)}명` : '';
+  const bonusTxt = st.bonusMulti > 0 ? ` · 추가 출격 +${Math.round(st.bonusMulti * 100)}%` : '';
   const critTxt = st.royalCritChance > 0 ? ` · ${Math.round(st.royalCritChance * 100)}% 2배 근위병` : '';
-  return `연사 ${ratePct}% · 기물/성채 ${propPct}%${bonusTxt}${critTxt}`;
+  return `연사 ${realRate}/초(${ratePct}%) · 기물/성채 ${propPct}%${bonusTxt}${critTxt}`;
 }
 
 export function getSkillDesc(id: SkillKey, lv: number): string {
@@ -974,7 +1001,7 @@ export function getSkillDesc(id: SkillKey, lv: number): string {
     return `적 전체 ${fmtNum(st.dur)}초 빙결(속도 -${Math.round(st.freezeSlow * 100)}%) + 전방 ${st.freezeDmg}피해 · 종료 후 쿨 ${def.cd}초`;
   }
   if (id === 'poison') {
-    return `독가스 폭탄 투하 · ${fmtNum(st.dur)}초간 고정 범위 지속 피해 · 쿨 ${def.cd}초`;
+    return `4초 고정 독가스 · 틱당 ${fmtNum(st.poisonTickDmg)}피해(보스 1.5배) · 쿨 ${def.cd}초`;
   }
   const dmgNote = st.meteorBonusDmg > 0 ? `추가 피해 +${st.meteorBonusDmg}, ` : '';
   return `적 밀집군에 초대형 운석 ${st.meteorCount}연발 (${dmgNote}보스 2배 피해) · 쿨 ${def.cd}초`;

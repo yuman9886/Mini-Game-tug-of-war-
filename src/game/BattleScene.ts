@@ -24,11 +24,12 @@ import {
   HERO_MAP,
   MUTATORS,
   FINAL_BOSS_NAME,
+  BASE_FIRE_RATE,
   getCannonStats,
   getHeroStats,
   getSoldierHp,
-  getFireRate,
-  getMultiCount,
+  getMarchMult,
+  getMultiChance,
   getRopeDmg,
   getSkillStats,
   projectPoint,
@@ -153,6 +154,7 @@ export class BattleScene extends Phaser.Scene {
   private wheelRot = 0;
   private fireCD = 0;
   private barrels: [number, number, number] = [0, 0, 0];
+  private cannonCritFlash = 0;
 
   private blue: BlueUnit[] = [];
   private red: RedUnit[] = [];
@@ -669,6 +671,7 @@ export class BattleScene extends Phaser.Scene {
       max: hHp,
       awk,
       heroType: hType,
+      cloneCd: hType === 'bannerman' ? 0.4 : 0,
       cd: 0.35,
       sw: 0,
       auraT: 0,
@@ -971,6 +974,7 @@ export class BattleScene extends Phaser.Scene {
     this.canX = demo ? 295 : 210;
     this.fireCD = 0;
     this.barrels = [0, 0, 0];
+    this.cannonCritFlash = 0;
     this.blue = [];
     this.red = [];
     this.heroes = [];
@@ -2363,10 +2367,11 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.goblinFeverTimer = Math.max(0, this.goblinFeverTimer - dt);
+    this.cannonCritFlash = Math.max(0, this.cannonCritFlash - dt * 7);
     const canFire = CANNON_MAP[s.equippedCannon] ?? CANNON_MAP.royal;
     const canSt = getCannonStats(canFire.id, s.cannonLv?.[canFire.id] ?? 1);
     const fRate =
-      getFireRate(s.upg.rate) *
+      BASE_FIRE_RATE *
       this.cardRateMult *
       canSt.rateMult *
       (this.goblinFeverTimer > 0 ? 1.3 : 1.0) *
@@ -2377,9 +2382,22 @@ export class BattleScene extends Phaser.Scene {
     }
     if (this.fireCD <= 0) {
       this.fireCD = 1 / fRate;
-      const avgMulti = getMultiCount(s.upg.multi) + this.cardExtraMulti + canSt.bonusMulti + (this.goblinFeverTimer > 0 ? 1 : 0);
-      const baseCnt = Math.floor(avgMulti);
-      const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0);
+      const totalShotVal =
+        1.0 +
+        getMultiChance(s.upg.multi) +
+        canSt.bonusMulti +
+        this.cardExtraMulti +
+        (this.goblinFeverTimer > 0 ? 1.0 : 0);
+      const baseCnt = Math.floor(totalShotVal);
+      const critProb = totalShotVal - baseCnt;
+      const isCritShot = critProb > 0 && Math.random() < critProb;
+      const cnt = baseCnt + (isCritShot ? 1 : 0);
+      if (isCritShot) {
+        this.cannonCritFlash = 1;
+        if (this.rings.length < 36) {
+          this.rings.push({ x: this.canX, y: CAN_Y - 26, r: 5, max: 22, col: '#fde047' });
+        }
+      }
       const spreadStep = canFire.id === 'frost' ? 14 : 9;
       const baseSoldierHp = getSoldierHp(s.soldierHpLv);
       const unitPower = baseSoldierHp * canSt.hpMult;
@@ -2621,7 +2639,7 @@ export class BattleScene extends Phaser.Scene {
           if (dx * dx + dy * dy <= br2) {
             const hitDmg = isPoison
               ? rr.isBoss
-                ? Math.max(bm.dmg * 2, 2)
+                ? bm.dmg * 1.5
                 : bm.dmg
               : rr.isBoss
                 ? Math.max(bm.dmg * 2, 5)
@@ -2639,9 +2657,10 @@ export class BattleScene extends Phaser.Scene {
             x: bm.tx,
             y: bm.ty,
             radius: bm.radius,
-            rem: bm.poisonDur!,
-            maxDur: bm.poisonDur!,
+            rem: 4.0,
+            maxDur: 4.0,
             tickCd: 0.5,
+            ticksLeft: 7,
             dmg: bm.poisonTickDmg ?? 1,
           });
           if (this.rings.length < 36) {
@@ -2703,13 +2722,15 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Active poison gas clouds (periodic fixed-area DoT)
+    // Active poison gas clouds (periodic fixed-area DoT: 1 impact + 7 ticks = 8 total hits)
     for (let i = this.poisonClouds.length - 1; i >= 0; i--) {
       const pc = this.poisonClouds[i];
       pc.rem -= dt;
       pc.tickCd -= dt;
-      if (pc.tickCd <= 0 && pc.rem > 0) {
+      const remTicks = pc.ticksLeft ?? 0;
+      if (pc.tickCd <= 0 && remTicks > 0) {
         pc.tickCd += 0.5;
+        pc.ticksLeft = remTicks - 1;
         const pr2 = pc.radius * pc.radius;
         let pKills = 0;
         for (let j = 0; j < this.red.length; j++) {
@@ -2718,7 +2739,7 @@ export class BattleScene extends Phaser.Scene {
           const dx = rr.x - pc.x;
           const dy = rr.y - pc.y;
           if (dx * dx + dy * dy <= pr2) {
-            rr.hp -= rr.isBoss ? pc.dmg * 2 : pc.dmg;
+            rr.hp -= rr.isBoss ? pc.dmg * 1.5 : pc.dmg;
             if (rr.hp <= 0) {
               rr.dead = true;
               pKills++;
@@ -2734,7 +2755,7 @@ export class BattleScene extends Phaser.Scene {
           this.rings.push({ x: pc.x, y: pc.y, r: 10, max: pc.radius, col: '#84cc16' });
         }
       }
-      if (pc.rem <= 0) {
+      if (pc.rem <= 0 && (pc.ticksLeft ?? 0) <= 0) {
         swapPop(this.poisonClouds, i);
       }
     }
@@ -2968,21 +2989,20 @@ export class BattleScene extends Phaser.Scene {
     }
 
     let bannerPropBonus = 0;
-    const livingBanners: HeroUnit[] = [];
     for (let hi = 0; hi < this.heroes.length; hi++) {
       const hr = this.heroes[hi];
       if (!hr.dead && hr.heroType === 'bannerman') {
-        livingBanners.push(hr);
+        bannerPropBonus = getHeroStats('bannerman', s.heroLv?.bannerman ?? 1).propAuraBonus;
+        break;
       }
     }
-    const bmSt = livingBanners.length > 0 ? getHeroStats('bannerman', s.heroLv?.bannerman ?? 1) : null;
-    if (bmSt) bannerPropBonus = bmSt.propAuraBonus;
     const rDmg =
       getRopeDmg(s.upg.rope) *
       this.cardPropMult *
       canSt.propMult *
       (1 + bannerPropBonus) *
       (this.hasMut('iron_front') ? 1.35 : 1);
+    const marchMult = getMarchMult(s.upg.march);
     const nbP = wallBounds(ti, NECK_Y);
     const pMid = (nbP[0] + nbP[1]) * 0.5;
     const pHalf = (nbP[1] - nbP[0] - 16) * 0.5;
@@ -3091,7 +3111,7 @@ export class BattleScene extends Phaser.Scene {
         continue;
       }
 
-      const bSpd = (b.y > DIV_BOT + 10 ? 162.8 : 58.0) * this.cardSpeedMult;
+      const bSpd = (b.y > DIV_BOT + 10 ? 162.8 : 58.0) * marchMult * this.cardSpeedMult;
       let vx = 0;
       let vy = -bSpd;
       if (b.y > DIV_TOP) {
@@ -3172,34 +3192,6 @@ export class BattleScene extends Phaser.Scene {
       const bannerSpd = b.bannerBuffed ? 1.2 : 1.0;
       b.x += vx * imprintSpd * bannerSpd * dt;
       b.y += vy * imprintSpd * bannerSpd * dt;
-
-      if (!b.dead && !b.bannerBuffed && bmSt && livingBanners.length > 0) {
-        for (let bi = 0; bi < livingBanners.length; bi++) {
-          const bm = livingBanners[bi];
-          const bmAuraRad = bmSt.auraRadius + (bm.awk ? 24 : 0);
-          const dxB = b.x - bm.x;
-          const dyB = b.y - bm.y;
-          if (dxB * dxB + dyB * dyB <= bmAuraRad * bmAuraRad) {
-            b.bannerBuffed = true;
-            const hpAdd = bm.awk ? 2 : 1;
-            b.power = Math.min(48, b.power + hpAdd);
-            this.spawnBlue(
-              b.x + (Math.random() - 0.5) * 12,
-              b.y + 4,
-              b.originLane,
-              b.tier1Used,
-              b.neckUsed,
-              b.power,
-              b.variant,
-              true,
-            );
-            if (this.rings.length < 36 && Math.random() < 0.14) {
-              this.rings.push({ x: b.x, y: b.y, r: 3, max: 14, col: '#fde047' });
-            }
-            break;
-          }
-        }
-      }
 
       const wzImp = !b.dead && !b.windImprint ? this.getWindZoneAt(b.x, b.y) : null;
       if (wzImp) {
@@ -4214,6 +4206,46 @@ export class BattleScene extends Phaser.Scene {
       }
 
       hr.sw = Math.max(0, hr.sw - dt * 3.2);
+      if (hType === 'bannerman') {
+        hr.cloneCd = (hr.cloneCd ?? 0.4) - dt;
+        if (hr.cloneCd <= 0) {
+          const auraRad = hSt.auraRadius + (hr.awk ? 24 : 0);
+          const auraR2 = auraRad * auraRad;
+          let cloned = 0;
+          const bSnapLen = this.blue.length;
+          for (let bi = 0; bi < bSnapLen && cloned < hSt.cloneCount; bi++) {
+            const bu = this.blue[bi];
+            if (bu.dead || bu.bannerBuffed || bu.power <= 0) continue;
+            const dxb = bu.x - hr.x;
+            const dyb = bu.y - hr.y;
+            if (dxb * dxb + dyb * dyb <= auraR2) {
+              bu.bannerBuffed = true;
+              bu.power = Math.min(48, bu.power + (hr.awk ? 2 : 1));
+              this.spawnBlue(
+                bu.x + (Math.random() - 0.5) * 12,
+                bu.y + 4,
+                bu.originLane,
+                bu.tier1Used,
+                bu.neckUsed,
+                bu.power,
+                bu.variant,
+                true,
+              );
+              cloned++;
+            }
+          }
+          if (cloned > 0) {
+            hr.cloneCd = hSt.auraPulseCd;
+            hr.sw = Math.max(hr.sw, 0.7);
+            if (this.rings.length < 36) {
+              this.rings.push({ x: hr.x, y: hr.y, r: 8, max: auraRad, col: '#fde047' });
+            }
+            this.addPop(hr.x, hr.y - 22, `🚩 x2 증폭 +${cloned}!`, '#fde047');
+          } else {
+            hr.cloneCd = 0.25;
+          }
+        }
+      }
       if ((hr.cd -= dt) <= 0) {
         if (hType === 'archmage') {
           // Storm Archmage: mid-range chain lightning
@@ -4866,6 +4898,8 @@ export class BattleScene extends Phaser.Scene {
       this.cannonImg
         .setPosition(pCan.x, pCan.y + recoil * 3.5 * s)
         .setScale(baseSc * (1 + recoil * 0.05), baseSc * (1 - recoil * 0.08));
+      if (this.cannonCritFlash > 0.1) this.cannonImg.setTint(0xfef08a);
+      else this.cannonImg.clearTint();
     } else {
       if (this.cannonImg.texture?.key !== 'cannon-spr') {
         this.cannonImg.setTexture('cannon-spr').setOrigin(0.5, 66 / 112);

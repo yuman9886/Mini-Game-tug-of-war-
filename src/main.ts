@@ -4,9 +4,11 @@ import {
   W,
   H,
   UPG_MAX_LV,
+  SKILL_MAX_LV,
   getUpgStepAt,
-  getFireRate,
-  getMultiCount,
+  getMarchMult,
+  getMultiChance,
+  getMultiStepAt,
   getRopeDmg,
   getGoldMult,
   SKILLS,
@@ -312,18 +314,19 @@ function syncUI(): void {
 
   const eqCan = CANNON_MAP[S.equippedCannon] ?? CANNON_MAP.royal;
   const canSt = getCannonStats(eqCan.id, S.cannonLv?.[eqCan.id] ?? 1);
-  const totalMulti = getMultiCount(S.upg.multi) + canSt.bonusMulti;
-  setText('statRate', `${(getFireRate(S.upg.rate) * canSt.rateMult).toFixed(1)}/초`);
+  const marchPct = Math.round((getMarchMult(S.upg.march) - 1) * 100);
+  const totalExtraPct = Math.round((getMultiChance(S.upg.multi) + canSt.bonusMulti) * 100);
+  setText('statMarch', `+${marchPct}%`);
   setText(
     'statMulti',
     S.upg.multi >= UPG_MAX_LV.multi
-      ? `${totalMulti.toFixed(1)}명·HP${getSoldierHp(S.soldierHpLv)}`
-      : `${totalMulti.toFixed(2)}명`,
+      ? `추가 +${totalExtraPct}%·HP${getSoldierHp(S.soldierHpLv)}`
+      : `추가 +${totalExtraPct}%`,
   );
   setText('statRope', (getRopeDmg(S.upg.rope) * canSt.propMult).toFixed(2));
   setText('statGold', `${Math.round(getGoldMult(S.upg.gold) * 100)}%`);
 
-  (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
+  (['march', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
     const lv = S.upg[k];
     const maxLv = UPG_MAX_LV[k];
     const isMax = lv >= maxLv;
@@ -351,7 +354,7 @@ function syncUI(): void {
       return;
     }
     if (k === 'multi') {
-      setText('title_multi', '👥 연사 병력');
+      setText('title_multi', '👥 추가 발사');
     }
     const cost = upgCost(S, k);
     if (lvEl) {
@@ -359,15 +362,20 @@ function syncUI(): void {
       lvEl.style.color = isMax ? '#fde047' : '#93c5fd';
     }
     const step = getUpgStepAt(k, lv);
-    const descMsg = isMax
-      ? '최대 레벨 도달'
-      : k === 'rate'
-        ? `포신 연사 속도 +${(step * 100).toFixed(1)}% (점감 · 최대 Lv.${maxLv})`
-        : k === 'multi'
-          ? `포격당 병력 +${step.toFixed(2)}명 (점감 · 최대 Lv.${maxLv})`
-          : k === 'rope'
-            ? `밧줄·화포·성소·폭탄 타격력 +${(step * 100).toFixed(1)}%`
-            : `적 처치 코인 획득량 +${(step * 100).toFixed(1)}%`;
+    let descMsg: string;
+    if (isMax) {
+      descMsg = '최대 레벨 도달';
+    } else if (k === 'march') {
+      descMsg = `아군 보병 이속 +${(step * 100).toFixed(1)}% (점감 · 최대 Lv.${maxLv})`;
+    } else if (k === 'multi') {
+      const curPct = Math.round(getMultiChance(lv) * 100);
+      const stepPct = Math.round(getMultiStepAt(lv) * 100);
+      descMsg = `추가 발사 확률 +${stepPct}% (현재 ${curPct}% · 100%↑ 2명 확정 · 최대 Lv.${maxLv})`;
+    } else if (k === 'rope') {
+      descMsg = `밧줄·화포·성소·폭탄 타격력 +${(step * 100).toFixed(1)}%`;
+    } else {
+      descMsg = `적 처치 코인 획득량 +${(step * 100).toFixed(1)}%`;
+    }
     setText(`desc_${k}`, descMsg);
     if (btn) {
       btn.textContent = isMax ? 'MAX' : `🪙 ${formatGold(cost)}`;
@@ -510,7 +518,8 @@ function syncUI(): void {
   }
   for (const sk of SKILLS) {
     const owned = S.skills.includes(sk.id);
-    const lv = S.skillLv[sk.id] || 1;
+    const lv = Math.max(1, Math.min(SKILL_MAX_LV, S.skillLv[sk.id] || 1));
+    const isMax = lv >= SKILL_MAX_LV;
     const eqIdx = S.equippedSkills.indexOf(sk.id);
     const lvEl = $id(`lvSkill_${sk.id}`);
     const descEl = $id(`descSkill_${sk.id}`);
@@ -518,7 +527,8 @@ function syncUI(): void {
     const btn = $id(`btnSkill_${sk.id}`);
     const upgBtn = $id(`upgSkill_${sk.id}`);
     if (lvEl) {
-      lvEl.textContent = `Lv.${lv}`;
+      lvEl.textContent = isMax ? `Lv.${lv} MAX` : `Lv.${lv}/${SKILL_MAX_LV}`;
+      lvEl.style.color = isMax ? '#fde047' : '#93c5fd';
       lvEl.classList.toggle('hidden', !owned);
     }
     if (descEl) {
@@ -551,6 +561,9 @@ function syncUI(): void {
     if (upgBtn) {
       if (!owned) {
         upgBtn.className = 'b-off hidden';
+      } else if (isMax) {
+        upgBtn.textContent = 'MAX';
+        upgBtn.className = 'b-off';
       } else {
         const uCost = skillUpgCost(S, sk.id);
         upgBtn.textContent = `강화 🪙 ${formatGold(uCost)}`;
@@ -1021,10 +1034,12 @@ function handleSkillAction(id: SkillKey): void {
 
 function upgradeSkill(id: SkillKey): void {
   if (!S.skills.includes(id)) return;
+  const curLv = Math.max(1, Math.floor(S.skillLv[id] || 1));
+  if (curLv >= SKILL_MAX_LV) return;
   const cost = skillUpgCost(S, id);
   if (S.gold < cost) return;
   S.gold -= cost;
-  S.skillLv[id] = Math.min(99, (S.skillLv[id] || 1) + 1);
+  S.skillLv[id] = Math.min(SKILL_MAX_LV, curLv + 1);
   save();
   syncUI();
 }
@@ -1467,7 +1482,7 @@ const actions: Record<string, () => void> = {
       syncUI();
     }
   },
-  upgRate: () => buyKey('rate'),
+  upgMarch: () => buyKey('march'),
   upgMulti: () => buyKey('multi'),
   upgRope: () => buyKey('rope'),
   upgGold: () => buyKey('gold'),
@@ -1640,7 +1655,7 @@ const actions: Record<string, () => void> = {
   },
   copyRecord: () => {
     copyStr(
-      `🏰 [캐논 러시]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)} · 무한 최고 ${S.bestEndless.toFixed(1)}초\n업그레이드: 연사 Lv.${S.upg.rate} / 병력 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
+      `🏰 [캐논 러시]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)} · 무한 최고 ${S.bestEndless.toFixed(1)}초\n업그레이드: 행군 Lv.${S.upg.march} / 추가발사 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
     );
     shareToast('🏅 내 부대 전적과 게임 주소가 복사되었습니다!');
   },
@@ -1690,14 +1705,14 @@ const actions: Record<string, () => void> = {
   devSt45: () => applyDevStage(45),
   devAllMax: () => {
     enterDevSandbox(S);
-    S.upg = { rate: UPG_MAX_LV.rate, multi: UPG_MAX_LV.multi, rope: 30, gold: 30 };
+    S.upg = { march: UPG_MAX_LV.march, multi: UPG_MAX_LV.multi, rope: 30, gold: 30 };
     S.soldierHpLv = SOLDIER_HP_MAX_LV;
     S.cannons = ['royal', 'frost', 'siege'];
     S.cannonLv = { royal: CANNON_MAX_LV, frost: CANNON_MAX_LV, siege: CANNON_MAX_LV };
     S.heroes = ['paladin', 'archmage', 'bannerman'];
     S.heroLv = { paladin: HERO_MAX_LV, archmage: HERO_MAX_LV, bannerman: HERO_MAX_LV };
     S.skills = ['poison', 'freeze', 'meteor'];
-    S.skillLv = { poison: 10, freeze: 10, meteor: 10 };
+    S.skillLv = { poison: SKILL_MAX_LV, freeze: SKILL_MAX_LV, meteor: SKILL_MAX_LV };
     S.gold = Math.max(S.gold, 999_999_999);
     save();
     battleScene.startDemo(S.stage);

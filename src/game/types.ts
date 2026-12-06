@@ -81,6 +81,7 @@ export interface HeroUnit {
   awk: boolean;
   heroType?: HeroKey;
   auraT?: number;
+  cloneCd?: number;
   cd: number;
   sw: number;
   dead: boolean;
@@ -149,6 +150,7 @@ export interface PoisonCloud {
   rem: number;
   maxDur: number;
   tickCd: number;
+  ticksLeft?: number;
   dmg: number;
 }
 
