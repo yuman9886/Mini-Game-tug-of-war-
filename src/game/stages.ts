@@ -277,35 +277,35 @@ export function unitPerspScale(s: number): number {
 export interface StageGimmicks {
   movingBanner: boolean;
   cursedBanner: boolean;
-  runeTotem: boolean;
+  goldGoblin: boolean;
   windZone: boolean;
 }
 
 export function getStageGimmicks(st: number, endless: boolean, unlocked = st): StageGimmicks {
   const lv = endless ? unlocked : st;
   if (lv <= 5) {
-    return { movingBanner: false, cursedBanner: false, runeTotem: false, windZone: false };
+    return { movingBanner: false, cursedBanner: false, goldGoblin: false, windZone: false };
   }
   if (lv <= 10) {
-    return { movingBanner: true, cursedBanner: false, runeTotem: false, windZone: false };
+    return { movingBanner: true, cursedBanner: false, goldGoblin: false, windZone: false };
   }
   if (lv <= 15) {
-    return { movingBanner: true, cursedBanner: true, runeTotem: false, windZone: false };
+    return { movingBanner: true, cursedBanner: true, goldGoblin: false, windZone: false };
   }
   if (lv <= 20) {
-    return { movingBanner: true, cursedBanner: true, runeTotem: true, windZone: false };
+    return { movingBanner: true, cursedBanner: true, goldGoblin: true, windZone: false };
   }
   if (endless || st % 5 === 0) {
-    return { movingBanner: true, cursedBanner: true, runeTotem: true, windZone: true };
+    return { movingBanner: true, cursedBanner: true, goldGoblin: true, windZone: true };
   }
   const rot = (st - 21) % 3;
   if (rot === 0) {
-    return { movingBanner: true, cursedBanner: true, runeTotem: false, windZone: true };
+    return { movingBanner: true, cursedBanner: true, goldGoblin: false, windZone: true };
   }
   if (rot === 1) {
-    return { movingBanner: false, cursedBanner: false, runeTotem: true, windZone: true };
+    return { movingBanner: false, cursedBanner: false, goldGoblin: true, windZone: true };
   }
-  return { movingBanner: true, cursedBanner: true, runeTotem: true, windZone: false };
+  return { movingBanner: true, cursedBanner: true, goldGoblin: true, windZone: false };
 }
 
 export const UPG_STEP = {
@@ -768,6 +768,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
   const heroHpScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
   const isStage1Theme = ti === 0;
   const isSiege = !endless && ti === 4;
+  const midRopeBoost = !endless && safeSt >= 6 ? 1.1 : 1.0;
   const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 ? 30 : 32;
   const heroHp = Math.round(65 * heroHpScale);
   const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1));
@@ -802,8 +803,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     rampShift: endless ? 0 : Math.min(0.16, (safeSt - 1) * 0.018),
     bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1) * (1 + post10 * 0.18) * (cardEra ? 1.32 : 1)),
     overlordHp: Math.round((20 + safeSt * 6) * (hard ? 1.35 : 1.05) * (1 + post10 * 0.2) * (cardEra ? 1.32 : 1)),
-    cHP: Math.round(baseCenterHp * topRopeScale),
-    lHP: ti === 0 ? Math.round(14 * propScale) : 0,
+    cHP: Math.round(baseCenterHp * topRopeScale * midRopeBoost),
+    lHP: ti === 0 ? Math.round(14 * propScale * midRopeBoost) : 0,
     turHP: Math.round(26 * propScale),
     turReinforce: 6 + cycle * 2 + (hard && !endless ? 1 : 0),
     turInterval: Math.max(1.2, 1.7 - cycle * 0.14),

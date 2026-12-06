@@ -203,7 +203,6 @@ function syncUI(): void {
   const th = getThemeCopy(sp);
   setText('lobbyGold', formatGold(S.gold));
   setText('hudGold', formatGold(S.gold));
-  setText('hudTheme', th.name);
   setText('stTitle', isEndless ? `♾️ ${th.name}` : `STAGE ${S.stage} · ${th.name}`);
   const stStarEl = $id('stStars');
   if (stStarEl) {
@@ -438,31 +437,28 @@ function syncUI(): void {
 
 function showHud(hud: HudSnapshot): void {
   setText('hudStage', hud.endless ? '♾️' : `ST ${hud.stage}`);
-  const waveEl = $id('hudWave');
-  if (waveEl) {
-    if (hud.endless) {
-      waveEl.textContent = `${Math.floor(hud.timeSec)}s · ${Math.round(hud.spawnRate)}/s`;
-      waveEl.className = hud.timeSec < 25 ? 'chip b-blue' : hud.timeSec < 50 ? 'chip b-gold' : 'chip b-red';
-    } else if (hud.castleMaxHp && hud.castleMaxHp > 0) {
-      waveEl.textContent = `🏰 성채 ${Math.ceil(hud.castleHp ?? 0)}/${hud.castleMaxHp}`;
-      waveEl.className = 'chip b-gold';
-    } else if (hud.timeSec >= hud.duration) {
-      waveEl.textContent = '🔥 섬멸전';
-      waveEl.className = 'chip b-red';
-    } else {
-      const progress = hud.timeSec / Math.max(1, hud.duration);
-      waveEl.textContent = `${Math.floor(hud.timeSec)}s · ${Math.round(hud.spawnRate)}/s`;
-      waveEl.className = progress < 0.45 ? 'chip b-blue' : progress < 0.78 ? 'chip b-gold' : 'chip b-red';
-    }
-  }
   setText('hudGold', formatGold(S.gold));
-  setText('hudBlue', hud.blue.toLocaleString());
-  setText('hudRed', hud.red.toLocaleString());
-  const pct = hud.blue + hud.red > 0 ? Math.round((hud.blue / (hud.blue + hud.red)) * 100) : 50;
-  const bBlue = $id('barBlue');
-  const bRed = $id('barRed');
-  if (bBlue) bBlue.style.width = `${pct}%`;
-  if (bRed) bRed.style.width = `${100 - pct}%`;
+  const fuseTrack = $id('fuseTrack');
+  const fuseRope = $id('fuseRope');
+  if (fuseTrack && fuseRope) {
+    let remPct = 100;
+    let isUrgent = false;
+    let isEndless = false;
+    if (hud.endless) {
+      isEndless = true;
+      remPct = ((30 - (hud.timeSec % 30)) / 30) * 100;
+    } else if (hud.castleMaxHp && hud.castleMaxHp > 0) {
+      remPct = Math.max(0, Math.min(100, ((hud.castleHp ?? 0) / hud.castleMaxHp) * 100));
+      isUrgent = remPct <= 20;
+    } else {
+      const remSec = Math.max(0, hud.duration - hud.timeSec);
+      remPct = Math.max(0, Math.min(100, (remSec / Math.max(1, hud.duration)) * 100));
+      isUrgent = remSec <= 10;
+    }
+    fuseTrack.classList.toggle('endless', isEndless);
+    fuseTrack.classList.toggle('urgent', isUrgent);
+    fuseRope.style.width = `${remPct.toFixed(1)}%`;
+  }
   syncSkillDock(hud.skills);
 }
 
@@ -532,9 +528,9 @@ function showBriefModal(info: BriefingInfo): void {
   if (tipEl) {
     const gm = getStageGimmicks(info.stage, info.endless, S.unlocked);
     const gmTags: string[] = [];
-    if (gm.cursedBanner) gmTags.push('🔴 정화 배너');
+    if (gm.cursedBanner) gmTags.push('🔴 저주 봉쇄 배너');
     else if (gm.movingBanner) gmTags.push('✨ 이동 배너');
-    if (gm.runeTotem) gmTags.push('🔮 룬 토템');
+    if (gm.goldGoblin) gmTags.push('💰 황금 고블린');
     if (gm.windZone) gmTags.push('🌪️ 바람 지대');
     const gmHtml =
       gmTags.length > 0

@@ -184,6 +184,51 @@ class SoundFX {
     this.tone(1046, 1046, 0.3, 'triangle', 0.12, 0.32);
   }
 
+  public goblinLaugh(): void {
+    if (!this.canPlay('goblinLaugh', 800)) return;
+    const c = this.ensureCtx();
+    if (!c) return;
+    const now = c.currentTime;
+    const delays = [0, 0.095, 0.19, 0.29];
+    const sweeps: ReadonlyArray<[number, number, number]> = [
+      [480, 690, 430],
+      [540, 770, 460],
+      [600, 840, 500],
+      [520, 730, 390],
+    ];
+    for (let i = 0; i < delays.length; i++) {
+      const t0 = now + delays[i];
+      const [fStart, fPeak, fEnd] = sweeps[i];
+      try {
+        const osc = c.createOscillator();
+        const flt = c.createBiquadFilter();
+        const gain = c.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(fStart, t0);
+        osc.frequency.exponentialRampToValueAtTime(fPeak, t0 + 0.03);
+        osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + 0.075);
+
+        flt.type = 'bandpass';
+        flt.frequency.setValueAtTime(1350 + i * 140, t0);
+        flt.Q.setValueAtTime(5.5, t0);
+
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.11, t0 + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.075);
+
+        osc.connect(flt);
+        flt.connect(gain);
+        gain.connect(c.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.082);
+      } catch {
+        // ignore audio errors
+      }
+    }
+    this.tone(1760, 2340, 0.08, 'sine', 0.055, 0.35);
+    this.tone(2340, 3120, 0.1, 'sine', 0.045, 0.41);
+  }
+
   public lose(): void {
     if (!this.canPlay('lose', 400)) return;
     this.tone(330, 294, 0.16, 'sawtooth', 0.09, 0);

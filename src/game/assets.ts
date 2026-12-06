@@ -22,6 +22,7 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'actor-elite', path: 'assets/units/elite.png', displayH: 46 },
   { key: 'actor-giant', path: 'assets/units/boss-giant.png', displayH: 64 },
   { key: 'actor-overlord', path: 'assets/units/boss-overlord.png', displayH: 76 },
+  { key: 'actor-goblin', path: 'assets/units/goblin-gold.png', displayH: 48 },
   // Cannons (3)
   { key: 'cannon-royal', path: 'assets/props/cannon-royal.png', displayH: 94 },
   { key: 'cannon-frost', path: 'assets/props/cannon-frost.png', displayH: 94 },

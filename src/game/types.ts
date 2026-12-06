@@ -203,16 +203,18 @@ export const HERO_BODY_RAD = 17;
 export const HERO_COLLIDE_DIST = HERO_BODY_RAD + RED_HIT_RAD;
 export const HERO_MIN_Y = 210;
 export const SIEGE_GATE_Y = 194;
-export const MOVING_BANNER_Y = 452 - 56;
+export const MOVING_BANNER_Y = 594;
+export const GOBLIN_Y = 626;
 
-export interface RuneTotemState {
+export interface GoldGoblinState {
   active: boolean;
   x: number;
   y: number;
+  dir: -1 | 1;
   hp: number;
   maxHp: number;
-  redProg: number;
-  redMax: number;
+  flash: number;
+  anim: number;
 }
 
 export interface WindZoneState {

@@ -12,7 +12,7 @@ import type {
   TracerFx,
   RingFx,
   PopFx,
-  RuneTotemState,
+  GoldGoblinState,
 } from './types';
 
 export interface CastleRenderState {
@@ -44,7 +44,8 @@ export interface DynamicOverlayState {
   timeSec: number;
   movingBanner?: { x: number; halfW: number; y: number } | null;
   boostedGate?: { x1: number; x2: number; y: number; lbl: string } | null;
-  totem?: RuneTotemState | null;
+  goblin?: GoldGoblinState | null;
+  skipGoblinBody?: boolean;
   skipActorBody?: { giant?: boolean; overlord?: boolean; elite?: boolean; paladin?: boolean; ram?: boolean };
   bannerMovingImg?: HTMLImageElement | null;
   bannerBoostImg?: HTMLImageElement | null;
@@ -729,33 +730,33 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
     ctx.fill();
   }
 
-  // Castle Boss HP Bar positioned cleanly over lower gate crest (clear of top HUD)
+  // Compact Castle Boss HP Bar positioned cleanly above gate crest
   if (isSiege) {
-    const barW = Math.min(200, fortW * 0.82);
+    const barW = Math.min(132, fortW * 0.56);
     const barX = W * 0.5 - barW * 0.5;
-    const barY = Math.max(96, baseY - 24);
+    const barY = Math.max(66, drawY + 4);
     ctx.fillStyle = '#0f172a';
-    rRect(ctx, barX - 2, barY - 2, barW + 4, 14, 5);
+    rRect(ctx, barX - 1.5, barY - 1.5, barW + 3, 11, 4);
     ctx.fill();
     const hpGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
     hpGrad.addColorStop(0, '#f59e0b');
     hpGrad.addColorStop(1, '#ef4444');
     ctx.fillStyle = hpGrad;
-    rRect(ctx, barX, barY, barW * ratio, 10, 4);
+    rRect(ctx, barX, barY, barW * ratio, 8, 3);
     ctx.fill();
     ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 1.4;
-    rRect(ctx, barX - 2, barY - 2, barW + 4, 14, 5);
+    ctx.lineWidth = 1.2;
+    rRect(ctx, barX - 1.5, barY - 1.5, barW + 3, 11, 4);
     ctx.stroke();
 
-    ctx.font = '900 10.5px ' + FONT;
+    ctx.font = '900 9.5px ' + FONT;
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 3;
-    const label = `🏰 적 성채 ${Math.ceil(st.castleHP)} / ${st.castleMaxHP}`;
-    ctx.strokeText(label, W * 0.5, barY - 5);
+    ctx.lineWidth = 2.6;
+    const label = `🏰 ${Math.ceil(st.castleHP)}`;
+    ctx.strokeText(label, W * 0.5, barY - 3.5);
     ctx.fillStyle = '#fef08a';
-    ctx.fillText(label, W * 0.5, barY - 5);
+    ctx.fillText(label, W * 0.5, barY - 3.5);
   }
   ctx.restore();
 }
@@ -1157,87 +1158,97 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
       st.gateArchImg,
     );
   }
-  if (st.totem && st.totem.active) {
-    const tm = st.totem;
-    const p = projectPoint(tm.x, tm.y);
-    const s = p.s;
-    const pulse = 0.72 + Math.sin(st.timeSec * 6) * 0.25;
-    const hpRatio = Math.max(0, Math.min(1, tm.hp / Math.max(1, tm.maxHp)));
-    const redRatio = Math.max(0, Math.min(1, tm.redProg / Math.max(0.1, tm.redMax)));
+  if (st.goblin && st.goblin.active) {
+    const gb = st.goblin;
+    const p = projectPoint(gb.x, gb.y);
+    const s = unitPerspScale(p.s);
+    const bounce = Math.abs(Math.sin(gb.anim)) * 3.5;
+    const hpRatio = Math.max(0, Math.min(1, gb.hp / Math.max(1, gb.maxHp)));
+    const pulse = 0.65 + Math.sin(st.timeSec * 8) * 0.25;
 
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(s, s);
 
-    // Outer arcane ground aura + red capture progress ring
-    ctx.fillStyle = 'rgba(15,23,42,0.45)';
+    // Golden ground shadow & coin aura
+    ctx.fillStyle = 'rgba(15,23,42,0.44)';
     ctx.beginPath();
-    ctx.ellipse(0, 2, 23, 10.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, 17, 7.5, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.strokeStyle = `rgba(96,165,250,${0.45 * pulse})`;
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = `rgba(250,204,21,${0.55 * pulse})`;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(0, 1, 21, 9.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 1.5, 19, 8.5, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    if (redRatio > 0.01) {
-      ctx.strokeStyle = '#f43f5e';
-      ctx.lineWidth = 3.4;
+    // Canvas2D fallback body if custom sprite not loaded
+    if (!st.skipGoblinBody) {
+      ctx.save();
+      ctx.translate(0, -bounce);
+      ctx.scale(gb.dir < 0 ? -1 : 1, 1);
+
+      // Bulging gold sack on back
+      ctx.fillStyle = '#ca8a04';
       ctx.beginPath();
-      ctx.ellipse(0, 1, 24, 11, 0, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * redRatio);
+      ctx.ellipse(-7, -18, 10, 11, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#713f12';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(-9, -22, 3.2, 0, Math.PI * 2);
+      ctx.arc(-4, -20, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Goblin body & tunic
+      ctx.fillStyle = gb.flash > 0.15 ? '#fef9c3' : '#65a30d';
+      ctx.beginPath();
+      ctx.ellipse(3, -12, 7.5, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Head & pointy ears
+      ctx.fillStyle = gb.flash > 0.15 ? '#ffffff' : '#84cc16';
+      ctx.beginPath();
+      ctx.arc(6, -24, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -25);
+      ctx.lineTo(-7, -29);
+      ctx.lineTo(1, -21);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Gleaming yellow eyes
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(9, -25, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
-    // Ancient stone obelisk pedestal & tapered pillar
-    ctx.fillStyle = '#1e293b';
-    rRect(ctx, -14, -6, 28, 10, 3);
-    ctx.fill();
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    ctx.fillStyle = '#334155';
-    ctx.beginPath();
-    ctx.moveTo(-10, -5);
-    ctx.lineTo(-7, -36);
-    ctx.lineTo(0, -45);
-    ctx.lineTo(7, -36);
-    ctx.lineTo(10, -5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Glowing arcane rune crystal core
-    ctx.fillStyle = `rgba(56,189,248,${pulse})`;
-    ctx.beginPath();
-    ctx.moveTo(0, -34);
-    ctx.lineTo(4.5, -24);
-    ctx.lineTo(0, -14);
-    ctx.lineTo(-4.5, -24);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#e0f2fe';
-    ctx.beginPath();
-    ctx.arc(0, -24, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Blue capture HP bar above obelisk
-    const bw = 38;
+    // Compact overhead gold HP bar
+    const bw = 34;
+    const barY = -44 - bounce * 0.5;
     ctx.fillStyle = '#0f172a';
-    rRect(ctx, -bw * 0.5 - 1, -55, bw + 2, 7, 2.5);
+    rRect(ctx, -bw * 0.5 - 1, barY, bw + 2, 6.5, 2.5);
     ctx.fill();
-    ctx.fillStyle = '#38bdf8';
-    rRect(ctx, -bw * 0.5, -54, bw * hpRatio, 5, 2);
+    ctx.fillStyle = '#facc15';
+    rRect(ctx, -bw * 0.5, barY + 1, bw * hpRatio, 4.5, 2);
     ctx.fill();
-    ctx.font = '900 10px ' + FONT;
+    ctx.font = '900 9.5px ' + FONT;
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2.6;
-    const lbl = `🔮 ${Math.ceil(tm.hp)}`;
-    ctx.strokeText(lbl, 0, -58);
-    ctx.fillStyle = '#bae6fd';
-    ctx.fillText(lbl, 0, -58);
+    ctx.lineWidth = 2.4;
+    const lbl = `💰 ${Math.ceil(gb.hp)}`;
+    ctx.strokeText(lbl, 0, barY - 2.5);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(lbl, 0, barY - 2.5);
 
     ctx.restore();
   }

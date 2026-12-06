@@ -59,6 +59,7 @@ import {
   HERO_MIN_Y,
   SIEGE_GATE_Y,
   MOVING_BANNER_Y,
+  GOBLIN_Y,
   swapPop,
 } from './types';
 import type {
@@ -81,7 +82,7 @@ import type {
   CardKey,
   TacticalCardDef,
   BriefingInfo,
-  RuneTotemState,
+  GoldGoblinState,
   WindZoneState,
 } from './types';
 import {
@@ -157,17 +158,17 @@ export class BattleScene extends Phaser.Scene {
   private cardHeroHpMult = 1;
   private shotSeq = 0;
   private bannerX = W * 0.5;
-  private readonly bannerHalfW = 38;
+  private bannerHalfW = 38;
+  private cursedSlotIdx = 0;
   private movingBannerActive = false;
-  private gimmicks: StageGimmicks = { movingBanner: false, cursedBanner: false, runeTotem: false, windZone: false };
+  private gimmicks: StageGimmicks = { movingBanner: false, cursedBanner: false, goldGoblin: false, windZone: false };
   private bannerPurifiedTimer = 0;
-  private bannerPurifyMax = 16;
-  private bannerPurifyHp = 16;
-  private totem: RuneTotemState = { active: false, x: 210, y: 300, hp: 18, maxHp: 18, redProg: 0, redMax: 7 };
-  private nextTotemSec = 9;
-  private totemSide: -1 | 1 = -1;
-  private totemBlueBuff = 0;
-  private totemRedBuff = 0;
+  private bannerPurifyMax = 34;
+  private bannerPurifyHp = 34;
+  private goblin: GoldGoblinState = { active: false, x: 210, y: GOBLIN_Y, dir: 1, hp: 20, maxHp: 20, anim: 0, flash: 0 };
+  private nextGoblinSec = 11;
+  private goblinSide: -1 | 1 = -1;
+  private goblinFeverTimer = 0;
   private wind: WindZoneState = { active: false, side: 'L', kind: 'tailwind', y1: 185, y2: NECK_Y - 22, rem: 0, maxDur: 6.5 };
   private nextWindSec = 6;
   private windSeq = 0;
@@ -213,6 +214,7 @@ export class BattleScene extends Phaser.Scene {
   private underlayTex!: Phaser.Textures.CanvasTexture;
   private propLeftImg!: Phaser.GameObjects.Image;
   private propRightImg!: Phaser.GameObjects.Image;
+  private goblinSpr!: Phaser.GameObjects.Image;
   private movingBannerGfx!: Phaser.GameObjects.Graphics;
   private movingBannerSpr!: Phaser.GameObjects.Image;
   private movingBannerTxt!: Phaser.GameObjects.Text;
@@ -321,9 +323,11 @@ export class BattleScene extends Phaser.Scene {
     this.propLeftImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.propRightImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.castleImg = this.add.image(W * 0.5, 120, 'castle-layer').setDepth(3).setVisible(this.spec.ti === 4);
-    this.movingBannerGfx = this.add.graphics().setDepth(16.9);
+    const gbKey = hasCustomAsset('actor-goblin') ? 'actor-goblin' : 'unit-blue';
+    this.goblinSpr = this.add.image(-100, -100, gbKey).setOrigin(0.5, 0.78).setDepth(12.2).setVisible(false);
+    this.movingBannerGfx = this.add.graphics().setDepth(18.2);
     const mbKey = hasCustomAsset('banner-moving') ? 'banner-moving' : 'unit-blue';
-    this.movingBannerSpr = this.add.image(-100, -100, mbKey).setOrigin(0.5, 0.5).setDepth(17.0).setVisible(false);
+    this.movingBannerSpr = this.add.image(-100, -100, mbKey).setOrigin(0.5, 0.5).setDepth(18.3).setVisible(false);
     this.movingBannerTxt = this.add
       .text(-100, -100, '✨ x2', {
         fontFamily: "'Pretendard Variable',Pretendard,-apple-system,sans-serif",
@@ -334,7 +338,7 @@ export class BattleScene extends Phaser.Scene {
         strokeThickness: 4,
       })
       .setOrigin(0.5, 0.5)
-      .setDepth(17.1)
+      .setDepth(18.4)
       .setVisible(false);
     this.gatesImg = this.add.image(W * 0.5, H * 0.5, this.ensureGatesTexture(this.spec.ti, this.spec.neck)).setDepth(18);
     this.aimGfx = this.add.graphics().setDepth(19);
@@ -707,17 +711,26 @@ export class BattleScene extends Phaser.Scene {
     this.cardGoldMult = 1;
     this.cardSpeedMult = 1;
     this.cardHeroHpMult = 1;
-    this.bannerX = W * 0.5;
     this.gimmicks = getStageGimmicks(st, sp.endless, s.unlocked);
     this.movingBannerActive = this.gimmicks.movingBanner;
-    this.bannerPurifyMax = Math.round((14 + Math.max(0, st - 11) * 2.0) * (sp.hard ? 1.15 : 1));
+    this.cursedSlotIdx = 0;
+    this.bannerPurifyMax = Math.round((34 + Math.max(0, st - 11) * 4.5) * (sp.hard ? 1.18 : 1));
     this.bannerPurifyHp = this.bannerPurifyMax;
     this.bannerPurifiedTimer = 0;
-    this.totem = { active: false, x: 210, y: 300, hp: 18, maxHp: 18, redProg: 0, redMax: 7 };
-    this.nextTotemSec = 9;
-    this.totemSide = -1;
-    this.totemBlueBuff = 0;
-    this.totemRedBuff = 0;
+    if (this.gimmicks.cursedBanner) {
+      const slots = this.getRouteBannerSlots(sp.ti);
+      const [sMin, sMax] = slots[this.cursedSlotIdx];
+      this.bannerX = (sMin + sMax) * 0.5;
+      this.bannerHalfW = (sMax - sMin) * 0.5;
+    } else {
+      this.bannerX = W * 0.5;
+      this.bannerHalfW = 38;
+    }
+    this.goblin = { active: false, x: 210, y: GOBLIN_Y, dir: 1, hp: 20, maxHp: 20, anim: 0, flash: 0 };
+    this.nextGoblinSec = 11;
+    this.goblinSide = -1;
+    this.goblinFeverTimer = 0;
+    if (this.goblinSpr) this.goblinSpr.setVisible(false);
     this.wind = {
       active: false,
       side: 'L',
@@ -1349,10 +1362,26 @@ export class BattleScene extends Phaser.Scene {
     return { x1: DIV_R + 4, x2: 366, y: GATE_SIDE_Y, lbl: '⚡x4' };
   }
 
-  private multBlue(b: BlueUnit, m: number, lbl: string, col: string, cloneSt?: number): void {
+  private getRouteBannerSlots(ti: number): [number, number][] {
+    if (ti === 3 || ti === 4) {
+      return [
+        [58, DIV4_1 - 2],
+        [DIV4_1 + 2, DIV4_2 - 2],
+        [DIV4_2 + 2, DIV4_3 - 2],
+        [DIV4_3 + 2, 362],
+      ];
+    }
+    return [
+      [58, DIV_L - 2],
+      [DIV_L + 2, DIV_R - 2],
+      [DIV_R + 2, 362],
+    ];
+  }
+
+  private multBlue(b: BlueUnit, m: number, lbl: string, col: string, cloneSt?: number, allowPropLane = false): void {
     if (b.dead) return;
-    if (this.spec.ti === 2 && b.originLane === 'RIGHT') return;
-    if ((this.spec.ti === 3 || this.spec.ti === 4) && (b.originLane === 'A' || b.originLane === 'D')) return;
+    if (!allowPropLane && this.spec.ti === 2 && b.originLane === 'RIGHT') return;
+    if (!allowPropLane && (this.spec.ti === 3 || this.spec.ti === 4) && (b.originLane === 'A' || b.originLane === 'D')) return;
     const add = m - 1;
     this.addPop(b.x, b.y - 8, lbl, col);
     if (this.mode === 'PLAYING') sfx.gate();
@@ -1384,6 +1413,7 @@ export class BattleScene extends Phaser.Scene {
           originLane: b.originLane,
           tier1Used: b.tier1Used,
           neckUsed: b.neckUsed,
+          bannerUsed: b.bannerUsed,
           st: cloneSt ?? b.st,
           spread: Math.max(-0.92, Math.min(0.92, sp)),
           animPhase: Math.random() * Math.PI * 2,
@@ -1412,6 +1442,7 @@ export class BattleScene extends Phaser.Scene {
         originLane: b.originLane,
         tier1Used: b.tier1Used,
         neckUsed: b.neckUsed,
+        bannerUsed: b.bannerUsed,
         st: cloneSt ?? b.st,
         spread: Math.max(-0.92, Math.min(0.92, sp)),
         animPhase: Math.random() * Math.PI * 2,
@@ -1621,9 +1652,10 @@ export class BattleScene extends Phaser.Scene {
       this.skillCDs.meteor = Math.max(0, this.skillCDs.meteor - dt);
     }
 
+    this.goblinFeverTimer = Math.max(0, this.goblinFeverTimer - dt);
     const canFire = CANNON_MAP[s.equippedCannon] ?? CANNON_MAP.royal;
     const canSt = getCannonStats(canFire.id, s.cannonLv?.[canFire.id] ?? 1);
-    const fRate = getFireRate(s.upg.rate) * this.cardRateMult * canSt.rateMult;
+    const fRate = getFireRate(s.upg.rate) * this.cardRateMult * canSt.rateMult * (this.goblinFeverTimer > 0 ? 1.25 : 1.0);
     this.fireCD -= dt;
     for (let bi = 0; bi < 3; bi++) {
       this.barrels[bi] = Math.max(0, this.barrels[bi] - dt * 5);
@@ -1653,30 +1685,56 @@ export class BattleScene extends Phaser.Scene {
       if (!demo) sfx.fire();
     }
 
-    // Dynamic multiplier gimmicks: oscillating upper banner (MOVING_BANNER_Y) & 7s lane gate overcharge
+    // Dynamic multiplier gimmicks: route-entrance banner (MOVING_BANNER_Y)
     if (this.movingBannerActive) {
-      const wbB = wallBounds(ti, MOVING_BANNER_Y);
-      const bMin = wbB[0] + this.bannerHalfW + 6;
-      const bMax = wbB[1] - this.bannerHalfW - 6;
-      this.bannerX = (bMin + bMax) * 0.5 + Math.sin(this.timeSec * 1.15) * Math.max(0, (bMax - bMin) * 0.5);
-      if (this.gimmicks.cursedBanner && this.bannerPurifiedTimer > 0) {
-        this.bannerPurifiedTimer = Math.max(0, this.bannerPurifiedTimer - dt);
-        if (this.bannerPurifiedTimer <= 0) {
-          this.bannerPurifyHp = this.bannerPurifyMax;
+      if (this.gimmicks.cursedBanner) {
+        const slots = this.getRouteBannerSlots(ti);
+        if (this.bannerPurifiedTimer > 0) {
+          this.bannerPurifiedTimer = Math.max(0, this.bannerPurifiedTimer - dt);
+          if (this.bannerPurifiedTimer <= 0) {
+            this.bannerPurifyHp = this.bannerPurifyMax;
+            const candidates = slots.map((_, idx) => idx).filter((idx) => idx !== this.cursedSlotIdx);
+            this.cursedSlotIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+            const [sMin, sMax] = slots[this.cursedSlotIdx];
+            this.bannerX = (sMin + sMax) * 0.5;
+            this.bannerHalfW = (sMax - sMin) * 0.5;
+            this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '💀 저주 배너 이동!', '#fda4af');
+          }
         }
+        const [sMin, sMax] = slots[this.cursedSlotIdx] ?? slots[0];
+        this.bannerX = (sMin + sMax) * 0.5;
+        this.bannerHalfW = (sMax - sMin) * 0.5;
+      } else {
+        this.bannerHalfW = 38;
+        const wbB = wallBounds(ti, MOVING_BANNER_Y);
+        const bMin = wbB[0] + this.bannerHalfW + 6;
+        const bMax = wbB[1] - this.bannerHalfW - 6;
+        this.bannerX = (bMin + bMax) * 0.5 + Math.sin(this.timeSec * 0.58) * Math.max(0, (bMax - bMin) * 0.5);
       }
     }
-    this.totemBlueBuff = Math.max(0, this.totemBlueBuff - dt);
-    this.totemRedBuff = Math.max(0, this.totemRedBuff - dt);
-    if (!demo && this.gimmicks.runeTotem && !this.totem.active && this.timeSec >= this.nextTotemSec) {
-      const ty = ti === 4 ? SIEGE_GATE_Y + 78 : NECK_Y - 125;
-      const wbT = wallBounds(ti, ty);
-      const tx = this.totemSide < 0 ? wbT[0] + 54 : wbT[1] - 54;
-      this.totemSide = this.totemSide < 0 ? 1 : -1;
-      const maxHp = Math.round((18 + Math.max(0, this.activeStage - 16) * 2.5) * (sp.hard ? 1.15 : 1));
-      this.totem = { active: true, x: tx, y: ty, hp: maxHp, maxHp, redProg: 0, redMax: 7.0 };
-      this.rings.push({ x: tx, y: ty, r: 8, max: 42, col: '#38bdf8' });
-      this.addPop(tx, ty - 24, '🔮 룬 토템 출현!', '#bae6fd');
+    if (!demo && this.gimmicks.goldGoblin) {
+      if (!this.goblin.active && this.timeSec >= this.nextGoblinSec) {
+        const wbG = wallBounds(ti, GOBLIN_Y);
+        const dir = this.goblinSide;
+        this.goblinSide = this.goblinSide < 0 ? 1 : -1;
+        const gx = dir > 0 ? wbG[0] + 6 : wbG[1] - 6;
+        const maxHp = Math.round((20 + Math.max(0, this.activeStage - 16) * 3.0) * (sp.hard ? 1.15 : 1));
+        this.goblin = { active: true, x: gx, y: GOBLIN_Y, dir, hp: maxHp, maxHp, anim: 0, flash: 0 };
+        this.rings.push({ x: gx, y: GOBLIN_Y, r: 8, max: 38, col: '#facc15' });
+        this.addPop(gx, GOBLIN_Y - 24, '💰 황금 고블린 출현!', '#fef08a');
+        sfx.goblinLaugh();
+      } else if (this.goblin.active) {
+        this.goblin.x += this.goblin.dir * 56 * dt;
+        this.goblin.anim += dt * 12;
+        this.goblin.flash = Math.max(0, this.goblin.flash - dt * 5);
+        const wbG = wallBounds(ti, GOBLIN_Y);
+        if ((this.goblin.dir > 0 && this.goblin.x > wbG[1] + 8) || (this.goblin.dir < 0 && this.goblin.x < wbG[0] - 8)) {
+          this.goblin.active = false;
+          this.nextGoblinSec = this.timeSec + 19;
+          const popX = Math.max(wbG[0] + 24, Math.min(wbG[1] - 24, this.goblin.x));
+          this.addPop(popX, GOBLIN_Y - 20, '💨 고블린 도주!', '#cbd5e1');
+        }
+      }
     }
     if (!demo && this.gimmicks.windZone) {
       if (this.wind.active) {
@@ -2270,7 +2328,7 @@ export class BattleScene extends Phaser.Scene {
         }
       }
       b.prevX = b.x;
-      const blueBuffSpd = (this.totemBlueBuff > 0 ? 1.3 : 1.0) * this.getWindMult(b.x, b.y, true);
+      const blueBuffSpd = this.getWindMult(b.x, b.y, true);
       b.x += vx * blueBuffSpd * dt;
       b.y += vy * blueBuffSpd * dt;
 
@@ -2388,18 +2446,19 @@ export class BattleScene extends Phaser.Scene {
       ) {
         b.bannerUsed = true;
         if (!this.gimmicks.cursedBanner || this.bannerPurifiedTimer > 0) {
-          this.multBlue(b, 2, '✨x2', '#fde047');
+          this.multBlue(b, 2, '✨x2', '#fde047', undefined, true);
         } else {
-          b.power -= 1;
+          b.power -= Math.max(1, Math.ceil(b.power * 0.5));
           if (b.power <= 0) b.dead = true;
-          this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - Math.max(1, rDmg * 0.85));
+          const purifyHit = b.variant === 'siege' ? 1.5 : 1.0;
+          this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - purifyHit);
           if (this.rings.length < 36) {
             this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 16, col: '#f43f5e' });
           }
           if (this.bannerPurifyHp <= 0) {
-            this.bannerPurifiedTimer = 7.0;
+            this.bannerPurifiedTimer = 3.8;
             this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 10, max: 52, col: '#fde047' });
-            this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '✨ 저주 정화! 7초간 x2!', '#fde047');
+            this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '✨ 저주 정화! 3.8초간 x2!', '#fde047');
             if (!demo) {
               sfx.ropeBreak();
               this.addShake(3.2);
@@ -2407,27 +2466,34 @@ export class BattleScene extends Phaser.Scene {
           }
         }
       }
-      if (!b.dead && this.totem.active) {
-        const tdx = b.x - this.totem.x;
-        const tdy = b.y - this.totem.y;
-        if (tdx * tdx + tdy * tdy <= 26 * 26) {
-          this.totem.hp -= Math.max(1, rDmg) * Math.min(2, b.power);
-          b.power -= 1;
-          if (b.power <= 0) b.dead = true;
-          if (this.rings.length < 36 && Math.random() < 0.35) {
-            this.rings.push({ x: this.totem.x, y: this.totem.y, r: 5, max: 20, col: '#38bdf8' });
+      if (
+        !b.dead &&
+        this.goblin.active &&
+        Math.abs(b.y - GOBLIN_Y) <= 18 &&
+        Math.abs(b.x - this.goblin.x) <= 24
+      ) {
+        b.power -= 1;
+        if (b.power <= 0) b.dead = true;
+        this.goblin.hp -= Math.max(1, rDmg * 0.75);
+        this.goblin.flash = 1;
+        if (this.rings.length < 36 && Math.random() < 0.35) {
+          this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 4, max: 18, col: '#facc15' });
+        }
+        if (this.goblin.hp <= 0) {
+          this.goblin.active = false;
+          this.nextGoblinSec = this.timeSec + 19;
+          const bonusGold = Math.round(sp.goldPerKill * 28 * this.cardGoldMult);
+          this.goldAcc += bonusGold;
+          for (const sk of s.equippedSkills) {
+            this.skillCDs[sk] = Math.max(0, this.skillCDs[sk] - 5.0);
           }
-          if (this.totem.hp <= 0) {
-            this.totem.active = false;
-            this.nextTotemSec = this.timeSec + 18;
-            this.totemBlueBuff = 7.0;
-            this.rings.push({ x: this.totem.x, y: this.totem.y, r: 12, max: 68, col: '#38bdf8' });
-            this.addPop(this.totem.x, this.totem.y - 22, '🔮 룬 선점! 7초 광폭화!', '#bae6fd');
-            if (!demo) {
-              this.cb.onBanner?.('🔮 룬 선점! 아군 이속+30% & 폭발!');
-              sfx.heroSpawn();
-              this.addShake(4.2);
-            }
+          this.goblinFeverTimer = 5.0;
+          this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 12, max: 66, col: '#facc15' });
+          this.addPop(this.goblin.x, GOBLIN_Y - 22, `💰 +${bonusGold}G · 쿨-5s · 피버!`, '#fef08a');
+          if (!demo) {
+            this.cb.onBanner?.(`💰 황금 고블린 처치! +${bonusGold}G & 5초 연사 피버!`);
+            sfx.heroSpawn();
+            this.addShake(4.0);
           }
         }
       }
@@ -2692,7 +2758,7 @@ export class BattleScene extends Phaser.Scene {
       r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
       if (r.slowTimer <= 0) r.slowStrength = 0;
       const unitSlow = r.slowTimer > 0 ? 1 - (r.slowStrength ?? 0.4) : 1.0;
-      const redBuffSpd = (this.totemRedBuff > 0 ? 1.22 : 1.0) * this.getWindMult(r.x, r.y, false);
+      const redBuffSpd = this.getWindMult(r.x, r.y, false);
       r.prevX = r.x;
       r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * redBuffSpd * dt;
       r.y += r.vy * bossSpdScale * freezeSlow * cardSlow * unitSlow * redBuffSpd * dt;
@@ -2782,44 +2848,6 @@ export class BattleScene extends Phaser.Scene {
             this.addPop(r.x, r.y - 22, `⚔️ 휩쓸기!`, '#fda4af');
           } else {
             r.cleaveCd = 0.25;
-          }
-        }
-      }
-    }
-
-    if (this.totem.active) {
-      let touchCnt = 0;
-      const tx = this.totem.x;
-      const ty = this.totem.y;
-      for (let i = 0; i < this.red.length; i++) {
-        const rr = this.red[i];
-        if (rr.dead) continue;
-        const dx = rr.x - tx;
-        const dy = rr.y - ty;
-        if (dx * dx + dy * dy <= 28 * 28) touchCnt++;
-      }
-      if (touchCnt > 0) {
-        this.totem.redProg += Math.min(2.4 * dt, touchCnt * 0.55 * dt);
-        if (this.totem.redProg >= this.totem.redMax) {
-          this.totem.active = false;
-          this.nextTotemSec = this.timeSec + 18;
-          this.totemRedBuff = 5.0;
-          const healR2 = 75 * 75;
-          for (let i = 0; i < this.red.length; i++) {
-            const rr = this.red[i];
-            if (rr.dead) continue;
-            const dx = rr.x - tx;
-            const dy = rr.y - ty;
-            if (dx * dx + dy * dy <= healR2) {
-              rr.hp = Math.min(rr.maxHp + 1, rr.hp + 1);
-            }
-          }
-          this.rings.push({ x: tx, y: ty, r: 12, max: 75, col: '#f43f5e' });
-          this.addPop(tx, ty - 22, '⚠️ 적군 룬 탈취!', '#fda4af');
-          if (!demo) {
-            this.cb.onBanner?.('⚠️ 적군 룬 탈취! 5초간 진격 가속!');
-            sfx.bossWarn();
-            this.addShake(3.8);
           }
         }
       }
@@ -3133,15 +3161,12 @@ export class BattleScene extends Phaser.Scene {
                 }
                 const siegeProc = bu.variant === 'siege' && Math.random() < canSt.siegeExplodeChance;
                 const cardProc = !demo && this.cardExplodeChance > 0 && Math.random() < this.cardExplodeChance;
-                const totemProc = !demo && this.totemBlueBuff > 0 && Math.random() < 0.3;
-                if (siegeProc || cardProc || totemProc) {
+                if (siegeProc || cardProc) {
                   const ex = rr.x;
                   const ey = rr.y;
                   const rad = cardProc
                     ? Math.max(26, canSt.siegeExplodeRadius)
-                    : siegeProc
-                      ? canSt.siegeExplodeRadius
-                      : 24;
+                    : canSt.siegeExplodeRadius;
                   const exDmg = siegeProc ? canSt.siegeExplodeDmg : 1;
                   const rad2 = rad * rad;
                   const ecx = (ex / CELL) | 0;
@@ -3175,7 +3200,7 @@ export class BattleScene extends Phaser.Scene {
                       y: ey,
                       r: 5,
                       max: rad + 2,
-                      col: totemProc && !siegeProc && !cardProc ? '#38bdf8' : '#f97316',
+                      col: '#f97316',
                     });
                   }
                 }
@@ -3770,12 +3795,31 @@ export class BattleScene extends Phaser.Scene {
       if (this.actorPool[i].visible) this.actorPool[i].setVisible(false);
     }
 
+    const hasGoblinAsset = hasCustomAsset('actor-goblin') && this.textures.exists('actor-goblin');
+    if (this.goblin.active && hasGoblinAsset) {
+      const p = projectPoint(this.goblin.x, this.goblin.y);
+      const us = unitPerspScale(p.s);
+      const bounce = Math.abs(Math.sin(this.goblin.anim)) * 3.5 * us;
+      if (this.goblinSpr.texture?.key !== 'actor-goblin') {
+        this.goblinSpr.setTexture('actor-goblin');
+      }
+      this.goblinSpr
+        .setPosition(p.x, p.y - bounce)
+        .setScale(getAssetBaseScale(this, 'actor-goblin') * us)
+        .setFlipX(this.goblin.dir < 0);
+      if (this.goblin.flash > 0.15) this.goblinSpr.setTint(0xfef08a);
+      else this.goblinSpr.clearTint();
+      if (!this.goblinSpr.visible) this.goblinSpr.setVisible(true);
+    } else if (this.goblinSpr.visible) {
+      this.goblinSpr.setVisible(false);
+    }
+
     const boostedGate = this.getBoostedGateInfo(ti);
-    const activeTotem = this.totem.active ? this.totem : null;
+    const activeGoblin = this.goblin.active ? this.goblin : null;
 
     const hasDynamic =
       Boolean(boostedGate) ||
-      Boolean(activeTotem) ||
+      Boolean(activeGoblin) ||
       actors.length > 0 ||
       this.poisonClouds.length > 0 ||
       this.castleVolleys.length > 0 ||
@@ -3818,7 +3862,8 @@ export class BattleScene extends Phaser.Scene {
       timeSec: this.timeSec,
       movingBanner: null,
       boostedGate,
-      totem: activeTotem,
+      goblin: activeGoblin,
+      skipGoblinBody: hasGoblinAsset,
       skipActorBody,
       bannerMovingImg: this.propImgs.bannerMoving,
       bannerBoostImg: this.propImgs.bannerBoost,
