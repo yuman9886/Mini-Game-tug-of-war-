@@ -55,6 +55,7 @@ import {
   HERO_BODY_RAD,
   HERO_COLLIDE_DIST,
   HERO_MIN_Y,
+  SIEGE_GATE_Y,
   swapPop,
 } from './types';
 import type {
@@ -286,7 +287,7 @@ export class BattleScene extends Phaser.Scene {
 
     const uTex = this.textures.createCanvas('underlay', W, H);
     const oTex = this.textures.createCanvas('overlay', W, H);
-    const cTex = this.textures.createCanvas('castle-layer', W, 210);
+    const cTex = this.textures.createCanvas('castle-layer', W, 240);
     const canTex = this.textures.createCanvas('cannon-spr', 96, 112);
     if (!uTex || !oTex || !cTex || !canTex) return;
     this.underlayTex = uTex;
@@ -297,7 +298,7 @@ export class BattleScene extends Phaser.Scene {
     this.add.image(W * 0.5, H * 0.5, 'underlay').setDepth(5);
     this.propLeftImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.propRightImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
-    this.castleImg = this.add.image(W * 0.5, 105, 'castle-layer').setDepth(3).setVisible(this.spec.ti === 4);
+    this.castleImg = this.add.image(W * 0.5, 120, 'castle-layer').setDepth(3).setVisible(this.spec.ti === 4);
     this.gatesImg = this.add.image(W * 0.5, H * 0.5, this.ensureGatesTexture(this.spec.ti, this.spec.neck)).setDepth(18);
     this.aimGfx = this.add.graphics().setDepth(19);
     this.overlayImg = this.add.image(W * 0.5, H * 0.5, 'overlay').setDepth(20).setVisible(false);
@@ -728,7 +729,7 @@ export class BattleScene extends Phaser.Scene {
 
     const vanDepth = sp.ti === 0 ? 150 : 125;
     for (let i = 0; i < sp.van; i++) {
-      const ry = 124 + Math.random() * vanDepth;
+      const ry = sp.ti === 4 ? SIEGE_GATE_Y + 6 + Math.random() * 64 : 124 + Math.random() * vanDepth;
       const wb = wallBounds(sp.ti, ry);
       const pad = RED_WALL_PAD + 4;
       const span = Math.max(8, wb[1] - wb[0] - pad * 2);
@@ -845,14 +846,16 @@ export class BattleScene extends Phaser.Scene {
 
   private spawnElite(sp: StageSpec): void {
     const hp = sp.eliteHp;
-    const wb = wallBounds(sp.ti, 134);
+    const isSiegeMap = sp.ti === 4;
+    const ey = isSiegeMap ? SIEGE_GATE_Y + 6 : 134;
+    const wb = wallBounds(sp.ti, ey);
     const pad = RED_WALL_PAD + 10;
     const span = Math.max(16, wb[1] - wb[0] - pad * 2);
-    const ex = wb[0] + pad + Math.random() * span;
+    const ex = isSiegeMap ? W * 0.5 + (Math.random() - 0.5) * 44 : wb[0] + pad + Math.random() * span;
     this.red.push({
       x: ex,
-      y: 134,
-      prevY: 134,
+      y: ey,
+      prevY: ey,
       slot: 0,
       flank: 0,
       vx: 0,
@@ -866,9 +869,9 @@ export class BattleScene extends Phaser.Scene {
       dead: false,
     });
     if (this.rings.length < 36) {
-      this.rings.push({ x: ex, y: 134, r: 8, max: 32, col: '#f43f5e' });
+      this.rings.push({ x: ex, y: ey, r: 8, max: 32, col: '#f43f5e' });
     }
-    this.addPop(ex, 150, `⚔️ 정예 출현 HP ${hp}!`, '#fda4af');
+    this.addPop(ex, ey + 16, `⚔️ 정예 출현 HP ${hp}!`, '#fda4af');
   }
 
   private awardSpecialKill(rr: RedUnit, demo: boolean, prefix: string): void {
@@ -930,10 +933,10 @@ export class BattleScene extends Phaser.Scene {
         this.castleHP = this.castleMaxHP;
         return;
       }
-      this.rings.push({ x: 210, y: 152, r: 12, max: 96, col: '#fde047' });
-      this.rings.push({ x: 170, y: 156, r: 8, max: 72, col: '#f97316' });
-      this.rings.push({ x: 250, y: 156, r: 8, max: 72, col: '#ef4444' });
-      this.addPop(210, 152, '🏰 적 성채 붕괴!', '#fde047');
+      this.rings.push({ x: 210, y: SIEGE_GATE_Y + 4, r: 12, max: 96, col: '#fde047' });
+      this.rings.push({ x: 170, y: SIEGE_GATE_Y + 8, r: 8, max: 72, col: '#f97316' });
+      this.rings.push({ x: 250, y: SIEGE_GATE_Y + 8, r: 8, max: 72, col: '#ef4444' });
+      this.addPop(210, SIEGE_GATE_Y + 4, '🏰 적 성채 붕괴!', '#fde047');
       this.addShake(8.0);
       sfx.artillery();
       this.finishBattle(true);
@@ -943,12 +946,14 @@ export class BattleScene extends Phaser.Scene {
   private spawnBoss(sp: StageSpec): void {
     this.bossCount++;
     const hp = sp.endless ? sp.bossHp + (this.bossCount - 1) * 8 : sp.bossHp;
-    const wb = wallBounds(sp.ti, 136);
-    const bx = (wb[0] + wb[1]) * 0.5;
+    const isSiegeMap = sp.ti === 4;
+    const by = isSiegeMap ? SIEGE_GATE_Y + 6 : 136;
+    const wb = wallBounds(sp.ti, by);
+    const bx = isSiegeMap ? W * 0.5 + (Math.random() - 0.5) * 44 : (wb[0] + wb[1]) * 0.5;
     this.red.push({
       x: bx,
-      y: 136,
-      prevY: 136,
+      y: by,
+      prevY: by,
       slot: 0,
       flank: 0,
       vx: 0,
@@ -960,8 +965,8 @@ export class BattleScene extends Phaser.Scene {
       animPhase: 0,
       dead: false,
     });
-    this.rings.push({ x: bx, y: 136, r: 10, max: 52, col: '#ef4444' });
-    this.addPop(bx, 152, `👹 공성 거인 HP ${hp}!`, '#fca5a5');
+    this.rings.push({ x: bx, y: by, r: 10, max: 52, col: '#ef4444' });
+    this.addPop(bx, by + 16, `👹 공성 거인 HP ${hp}!`, '#fca5a5');
     if (this.mode === 'PLAYING') {
       sfx.bossWarn();
       this.addShake(5.5);
@@ -972,12 +977,14 @@ export class BattleScene extends Phaser.Scene {
   private spawnOverlordBoss(sp: StageSpec): void {
     this.bossCount++;
     const hp = sp.overlordHp;
-    const wb = wallBounds(sp.ti, 136);
-    const bx = (wb[0] + wb[1]) * 0.5;
+    const isSiegeMap = sp.ti === 4;
+    const by = isSiegeMap ? SIEGE_GATE_Y + 6 : 136;
+    const wb = wallBounds(sp.ti, by);
+    const bx = isSiegeMap ? W * 0.5 + (Math.random() - 0.5) * 44 : (wb[0] + wb[1]) * 0.5;
     this.red.push({
       x: bx,
-      y: 136,
-      prevY: 136,
+      y: by,
+      prevY: by,
       slot: 0,
       flank: 0,
       vx: 0,
@@ -989,9 +996,9 @@ export class BattleScene extends Phaser.Scene {
       animPhase: 0,
       dead: false,
     });
-    this.rings.push({ x: bx, y: 136, r: 12, max: 66, col: '#c084fc' });
-    this.rings.push({ x: bx, y: 136, r: 6, max: 46, col: '#f43f5e' });
-    this.addPop(bx, 154, `👑 심연의 패왕 HP ${hp}!`, '#e9d5ff');
+    this.rings.push({ x: bx, y: by, r: 12, max: 66, col: '#c084fc' });
+    this.rings.push({ x: bx, y: by, r: 6, max: 46, col: '#f43f5e' });
+    this.addPop(bx, by + 18, `👑 심연의 패왕 HP ${hp}!`, '#e9d5ff');
     if (this.mode === 'PLAYING') {
       sfx.overlordWarn();
       this.addShake(7.0);
@@ -1138,7 +1145,7 @@ export class BattleScene extends Phaser.Scene {
       this.catapultMax = sp.catapultHp;
       const fallback = !sp.isSiege ? this.pickBombTarget(56) : null;
       const tx = fallback ? fallback.x : 210 + (Math.random() - 0.5) * 90;
-      const ty = fallback ? fallback.y : 154;
+      const ty = fallback ? fallback.y : SIEGE_GATE_Y + 4;
       this.bombs.push({
         tx,
         ty,
@@ -1496,16 +1503,18 @@ export class BattleScene extends Phaser.Scene {
     const rate = getEnemySpawnRate(sp, this.timeSec);
     this.curSpawnRate = rate;
 
+    const topMinY = ti === 4 ? SIEGE_GATE_Y : 122;
     this.spAcc += rate * dt;
     const nAdd = this.spAcc | 0;
     if (nAdd > 0) {
       this.spAcc -= nAdd;
       const spawnBand = ti === 0 ? 52 : 20;
       for (let rs = 0; rs < nAdd; rs++) {
-        const sy = 122 + Math.random() * spawnBand;
+        const sy = ti === 4 ? SIEGE_GATE_Y + 2 + Math.random() * 10 : 122 + Math.random() * spawnBand;
         const wb0 = wallBounds(ti, sy);
         const pad = RED_WALL_PAD + 3;
         const span = Math.max(8, wb0[1] - wb0[0] - pad * 2);
+        const sx = ti === 4 ? W * 0.5 + (Math.random() - 0.5) * 64 : wb0[0] + pad + Math.random() * span;
         const eHp = getEnemyHpForTime(sp, this.timeSec);
         if (this.red.length >= MAX_RED_UNITS) {
           let merged = false;
@@ -1520,10 +1529,10 @@ export class BattleScene extends Phaser.Scene {
             }
           }
           if (!merged) {
-            this.red.push(this.createRedUnit(wb0[0] + pad + Math.random() * span, sy, eHp));
+            this.red.push(this.createRedUnit(sx, sy, eHp));
           }
         } else {
-          this.red.push(this.createRedUnit(wb0[0] + pad + Math.random() * span, sy, eHp));
+          this.red.push(this.createRedUnit(sx, sy, eHp));
         }
       }
     }
@@ -1675,13 +1684,13 @@ export class BattleScene extends Phaser.Scene {
               this.kills += bKills;
               this.goldAcc += bKills * sp.goldPerKill * this.cardGoldMult;
             }
-            this.addPop(bm.tx, 162, `🪨 성벽 강타 -${bm.siegeCastleDmg}!`, '#fde047');
+            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `🪨 성벽 강타 -${bm.siegeCastleDmg}!`, '#fde047');
             if (!demo) {
               sfx.artillery();
               this.addShake(4.8);
             }
             swapPop(this.bombs, i);
-            this.damageCastle(bm.siegeCastleDmg, bm.tx, 154, demo);
+            this.damageCastle(bm.siegeCastleDmg, bm.tx, SIEGE_GATE_Y + 4, demo);
             if (this.mode === 'RESULT') return;
             continue;
           }
@@ -1696,11 +1705,11 @@ export class BattleScene extends Phaser.Scene {
             sfx.artillery();
             this.addShake(bm.triple ? 3.8 : 4.4);
           }
-          if (bm.meteor && sp.isSiege && bm.ty <= 215) {
+          if (bm.meteor && sp.isSiege && bm.ty <= SIEGE_GATE_Y + 52) {
             const cDmg = bm.dmg * 3;
-            this.addPop(bm.tx, 162, `☄️ 성채 강타 -${cDmg}!`, '#fde047');
+            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `☄️ 성채 강타 -${cDmg}!`, '#fde047');
             swapPop(this.bombs, i);
-            this.damageCastle(cDmg, bm.tx, 154, demo);
+            this.damageCastle(cDmg, bm.tx, SIEGE_GATE_Y + 4, demo);
             if (this.mode === 'RESULT') return;
             continue;
           }
@@ -2134,20 +2143,22 @@ export class BattleScene extends Phaser.Scene {
           const td = Math.hypot(tr.x - b.x, tr.y - b.y) || 1;
           vx = ((tr.x - b.x) / td) * 58.0;
           vy = ((tr.y - b.y) / td) * 58.0;
-        } else if (sp.isSiege && b.y < 210) {
+        } else if (sp.isSiege && b.y < SIEGE_GATE_Y + 56) {
           const gateAimX = Math.max(115, Math.min(305, b.x));
-          const gd = Math.hypot(gateAimX - b.x, 148 - b.y) || 1;
+          const gateAimY = SIEGE_GATE_Y + 2;
+          const gd = Math.hypot(gateAimX - b.x, gateAimY - b.y) || 1;
           vx = ((gateAimX - b.x) / gd) * 58.0;
-          vy = Math.min(-32, ((148 - b.y) / gd) * 58.0);
+          vy = Math.min(-32, ((gateAimY - b.y) / gd) * 58.0);
         } else if (lkCnt > 0 && b.y > 235) {
           const ld = Math.hypot(lkX - b.x, lkY - b.y) || 1;
           vx = ((lkX - b.x) / ld) * 58.0;
           vy = ((lkY - b.y) / ld) * 58.0;
         } else if (sp.isSiege && !this.red.length) {
           const gateAimX = Math.max(115, Math.min(305, b.x));
-          const gd = Math.hypot(gateAimX - b.x, 148 - b.y) || 1;
+          const gateAimY = SIEGE_GATE_Y + 2;
+          const gd = Math.hypot(gateAimX - b.x, gateAimY - b.y) || 1;
           vx = ((gateAimX - b.x) / gd) * 58.0;
-          vy = Math.min(-32, ((148 - b.y) / gd) * 58.0);
+          vy = Math.min(-32, ((gateAimY - b.y) / gd) * 58.0);
         } else {
           const wf = wallBounds(ti, Math.max(140, vanY));
           const aimX = Math.max(wf[0] + 10, Math.min(wf[1] - 10, vanX + b.spread * (wf[1] - wf[0] - 22) * 0.38));
@@ -2160,9 +2171,9 @@ export class BattleScene extends Phaser.Scene {
       b.x += vx * dt;
       b.y += vy * dt;
 
-      if (sp.isSiege && b.y <= 156) {
+      if (sp.isSiege && b.y <= SIEGE_GATE_Y + 8) {
         b.dead = true;
-        this.damageCastle(b.power, b.x, 154, demo);
+        this.damageCastle(b.power, b.x, SIEGE_GATE_Y + 4, demo);
         if (this.mode === 'RESULT') return;
         continue;
       }
@@ -2284,7 +2295,7 @@ export class BattleScene extends Phaser.Scene {
         else if (b.originLane === 'C') b.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, b.x));
       }
       this.enforceDividerWalls(b.prevX, b, ti, 8);
-      b.y = Math.max(122, b.y);
+      b.y = Math.max(topMinY, b.y);
     }
 
     const slow = !demo && this.timeSec < 3.0 ? 0.8 : 1.0;
@@ -2542,7 +2553,7 @@ export class BattleScene extends Phaser.Scene {
       const wb4 = wallBounds(ti, r.y);
       r.x = Math.max(wb4[0] + RED_WALL_PAD, Math.min(wb4[1] - RED_WALL_PAD, r.x));
       this.enforceDividerWalls(r.prevX, r, ti, 9);
-      r.y = Math.max(122, r.y);
+      r.y = Math.max(topMinY, r.y);
       this.enforceRedRopeBlock(ti, r);
       if (!demo && r.y > this.deepestRedY) this.deepestRedY = r.y;
       if (!demo && r.y >= BREACH_Y) {
@@ -2698,6 +2709,7 @@ export class BattleScene extends Phaser.Scene {
       const rawDx = (targetX - hr.x) * dt * xMoveScale;
       hr.x += Math.max(-maxDx, Math.min(maxDx, rawDx));
 
+      const heroMinY = Math.max(HERO_MIN_Y, ti === 4 ? SIEGE_GATE_Y + 10 : 146);
       if (hitCenterRope || hitLeftRope) {
         // Blocked by intact rope: step down below divider to route through the open lane
         hr.y = Math.min(CAN_Y - 16, hr.y + 42 * dt);
@@ -2705,12 +2717,12 @@ export class BattleScene extends Phaser.Scene {
         // Wait at divider entrance briefly if still aligning horizontally to open lane
         const needsAlign = hr.y > DIV_BOT && hr.y < DIV_BOT + 18 && Math.abs(hr.x - openHeroLaneX) > 22;
         if (!needsAlign) {
-          hr.y = Math.max(HERO_MIN_Y, hr.y - 46.2 * dt);
+          hr.y = Math.max(heroMinY, hr.y - 46.2 * dt);
         }
       } else {
         // Blocked by enemy collision: hold frontline or yield slightly if heavily swarmed
         const swarmPush = frontBlocked >= 6 ? Math.min(12, (frontBlocked - 5) * 1.8) * dt : 0;
-        hr.y = Math.min(CAN_Y - 16, Math.max(HERO_MIN_Y, hr.y + swarmPush));
+        hr.y = Math.min(CAN_Y - 16, Math.max(heroMinY, hr.y + swarmPush));
       }
 
       // Hard clamp against intact ropes and lane dividers
@@ -2777,7 +2789,7 @@ export class BattleScene extends Phaser.Scene {
               this.awardSpecialKill(r2, demo, '');
             } else if (!r2.isBoss) {
               // Slight knockback exclusively from the swiping attack
-              r2.y = Math.max(122, r2.y - 7);
+              r2.y = Math.max(topMinY, r2.y - 7);
               r2.x += (dxH >= 0 ? 1 : -1) * 3.5;
               const wbR = wallBounds(ti, r2.y);
               r2.x = Math.max(wbR[0] + RED_WALL_PAD, Math.min(wbR[1] - RED_WALL_PAD, r2.x));
@@ -2868,7 +2880,7 @@ export class BattleScene extends Phaser.Scene {
           continue;
         }
       }
-      if (ram.y <= 162) {
+      if (ram.y <= SIEGE_GATE_Y + 14) {
         ram.dead = true;
         const gBr2 = 65 * 65;
         let gKills = 0;
@@ -2890,12 +2902,12 @@ export class BattleScene extends Phaser.Scene {
           this.kills += gKills;
           this.goldAcc += gKills * sp.goldPerKill * this.cardGoldMult;
         }
-        this.addPop(ram.x, 166, `🐏 성문 강타 -${sp.ramCastleDmg}!`, '#fde047');
+        this.addPop(ram.x, SIEGE_GATE_Y + 6, `🐏 성문 강타 -${sp.ramCastleDmg}!`, '#fde047');
         if (!demo) {
           sfx.artillery();
           this.addShake(6.2);
         }
-        this.damageCastle(sp.ramCastleDmg, ram.x, 154, demo);
+        this.damageCastle(sp.ramCastleDmg, ram.x, SIEGE_GATE_Y + 6, demo);
         if (this.mode === 'RESULT') return;
       }
     }
@@ -3026,14 +3038,14 @@ export class BattleScene extends Phaser.Scene {
         else if (u.originLane === 'D') u.x = Math.max(DIV4_3 + 5, Math.min(362, u.x));
       }
       this.enforceDividerWalls(u.prevX ?? u.x, u, ti, 8);
-      u.y = Math.max(122, u.y);
+      u.y = Math.max(topMinY, u.y);
     }
     for (let i = 0; i < this.red.length; i++) {
       const u2 = this.red[i];
       const w2 = wallBounds(ti, u2.y);
       u2.x = Math.max(w2[0] + RED_WALL_PAD, Math.min(w2[1] - RED_WALL_PAD, u2.x));
       this.enforceDividerWalls(u2.prevX ?? u2.x, u2, ti, 9);
-      u2.y = Math.max(122, u2.y);
+      u2.y = Math.max(topMinY, u2.y);
       this.enforceRedRopeBlock(ti, u2);
     }
 
@@ -3319,7 +3331,7 @@ export class BattleScene extends Phaser.Scene {
       if (this.castleDirty || this.castleFlash > 0.02) {
         this.castleDirty = false;
         const cCtx = this.castleTex.getContext();
-        cCtx.clearRect(0, 0, W, 210);
+        cCtx.clearRect(0, 0, W, 240);
         drawSiegeCastle(cCtx, {
           spec: this.spec,
           castleHP: this.castleHP,

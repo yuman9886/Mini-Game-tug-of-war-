@@ -1,6 +1,7 @@
 import { W, H, MAP_TOP, FONT, projectPoint, wallBounds, rRect } from './stages';
 import type { StageSpec } from './stages';
 import { drawGate } from './renderMap';
+import { SIEGE_GATE_Y } from './types';
 import type {
   RedUnit,
   HeroUnit,
@@ -612,19 +613,25 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
   const nb = wallBounds(4, MAP_TOP);
   const pFL = projectPoint(nb[0] - 8, MAP_TOP);
   const pFR = projectPoint(nb[1] + 8, MAP_TOP);
+  const pGate = projectPoint(210, SIEGE_GATE_Y);
   const fortW = pFR.x - pFL.x;
-  const fortY = pFL.y;
+  const fortY = pGate.y + 4;
   const fortH = 44;
   const isSiege = st.spec.isSiege;
   const ratio = isSiege ? Math.max(0, Math.min(1, st.castleHP / Math.max(1, st.castleMaxHP))) : 1;
 
+  let drawX = pFL.x;
+  let drawY = fortY - fortH;
+  let drawW = fortW;
+  let drawH = fortH + 4;
+
   ctx.save();
   if (st.castleImg) {
     const img = st.castleImg;
-    const drawW = Math.min(W - 4, fortW + 84);
-    const drawH = Math.min(148, drawW * (img.height / Math.max(1, img.width)));
-    const drawX = W * 0.5 - drawW * 0.5;
-    const drawY = Math.max(90, fortY - drawH + 22);
+    drawW = Math.min(W - 4, fortW + 84);
+    drawH = Math.min(126, drawW * (img.height / Math.max(1, img.width)));
+    drawX = W * 0.5 - drawW * 0.5;
+    drawY = Math.max(88, pGate.y + 4 - drawH);
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
   } else {
     // Main Citadel Wall
@@ -685,44 +692,46 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
     ctx.stroke();
   }
 
-  // Structural damage cracks & embers based on remaining HP
+  // Structural damage cracks & embers aligned to castle lower wall
   const gx = W * 0.5;
+  const baseY = drawY + drawH;
   if (isSiege && ratio < 0.72) {
     ctx.strokeStyle = '#090d16';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(gx - 38, fortY - 34);
-    ctx.lineTo(gx - 28, fortY - 18);
-    ctx.lineTo(gx - 34, fortY - 4);
+    ctx.moveTo(gx - 38, baseY - 38);
+    ctx.lineTo(gx - 28, baseY - 22);
+    ctx.lineTo(gx - 34, baseY - 8);
     ctx.stroke();
   }
   if (isSiege && ratio < 0.42) {
     ctx.strokeStyle = '#f97316';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(gx + 34, fortY - 38);
-    ctx.lineTo(gx + 24, fortY - 22);
-    ctx.lineTo(gx + 32, fortY - 3);
+    ctx.moveTo(gx + 34, baseY - 42);
+    ctx.lineTo(gx + 24, baseY - 26);
+    ctx.lineTo(gx + 32, baseY - 7);
     ctx.stroke();
     const ember = 0.55 + Math.sin(st.timeSec * 12) * 0.3;
     ctx.fillStyle = `rgba(249,115,22,${ember})`;
     ctx.beginPath();
-    ctx.arc(gx - 28, fortY - 20, 6, 0, Math.PI * 2);
-    ctx.arc(gx + 26, fortY - 24, 7, 0, Math.PI * 2);
+    ctx.arc(gx - 28, baseY - 24, 6, 0, Math.PI * 2);
+    ctx.arc(gx + 26, baseY - 28, 7, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // White-gold hit flash when damaged
   if (isSiege && st.castleFlash > 0.02) {
-    ctx.fillStyle = `rgba(254,240,138,${Math.min(0.5, st.castleFlash * 0.5)})`;
-    ctx.fillRect(pFL.x, fortY - fortH, fortW, fortH + 4);
+    ctx.fillStyle = `rgba(254,240,138,${Math.min(0.42, st.castleFlash * 0.42)})`;
+    rRect(ctx, drawX + 10, drawY + 12, Math.max(40, drawW - 20), Math.max(24, drawH - 16), 10);
+    ctx.fill();
   }
 
-  // Overhead Castle Boss HP Bar
+  // Castle Boss HP Bar positioned cleanly over lower gate crest (clear of top HUD)
   if (isSiege) {
-    const barW = Math.min(200, fortW * 0.78);
+    const barW = Math.min(200, fortW * 0.82);
     const barX = W * 0.5 - barW * 0.5;
-    const barY = Math.max(82, fortY - fortH - 22);
+    const barY = Math.max(96, baseY - 24);
     ctx.fillStyle = '#0f172a';
     rRect(ctx, barX - 2, barY - 2, barW + 4, 14, 5);
     ctx.fill();

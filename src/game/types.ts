@@ -202,6 +202,7 @@ export const HERO_CLEAVE_DIST = (48 + (RED_HIT_RAD - BLUE_HIT_RAD)) * 1.3 * 0.8;
 export const HERO_BODY_RAD = 17;
 export const HERO_COLLIDE_DIST = HERO_BODY_RAD + RED_HIT_RAD;
 export const HERO_MIN_Y = 210;
+export const SIEGE_GATE_Y = 194;
 
 export const BARREL_19: Array<[number, number]> = [[0, 0]];
 for (let a0 = 0; a0 < 6; a0++) {
