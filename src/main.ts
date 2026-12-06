@@ -1089,8 +1089,8 @@ const actions: Record<string, () => void> = {
     if (typeof navigator.share === 'function') {
       navigator
         .share({
-          title: '탑 로드: 크라우드 디펜스',
-          text: '왕실 군단 디펜스 같이 플레이해봐!',
+          title: '캐논 러시: 크라우드 배틀',
+          text: '왕실 군단 배틀 같이 플레이해봐!',
           url,
         })
         .catch(() => {});
@@ -1105,7 +1105,7 @@ const actions: Record<string, () => void> = {
   },
   copyRecord: () => {
     copyStr(
-      `🏰 [탑 로드: 크라우드 디펜스]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)} · 무한 최고 ${S.bestEndless.toFixed(1)}초\n업그레이드: 연사 Lv.${S.upg.rate} / 병력 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
+      `🏰 [캐논 러시: 크라우드 배틀]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)} · 무한 최고 ${S.bestEndless.toFixed(1)}초\n업그레이드: 연사 Lv.${S.upg.rate} / 병력 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
     );
     shareToast('🏅 내 부대 전적과 게임 주소가 복사되었습니다!');
   },

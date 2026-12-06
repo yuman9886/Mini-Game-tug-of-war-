@@ -1,6 +1,6 @@
-# 탑 로드: 크라우드 디펜스 (Mini-Game Tug of War)
+# 캐논 러시: 크라우드 배틀 (Mini-Game Tug of War)
 
-모바일·웹에서 바로 즐길 수 있는 2.5D 원근 크라우드 디펜스 미니게임입니다.
+모바일·웹에서 바로 즐길 수 있는 2.5D 원근 크라우드 배틀 미니게임입니다.
 
 - **플레이 링크 (GitHub Pages)**: https://yuman9886.github.io/Mini-Game-tug-of-war-/
 
