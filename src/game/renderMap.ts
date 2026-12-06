@@ -996,13 +996,12 @@ export function drawBgMap(
   drawSideParapet(leftPts, -1);
   drawSideParapet(rightPts, 1);
 
-  // 6. Imposing 3D Enemy Fortress Wall, Twin Watchtowers & War Gate at MAP_TOP (skipped on Siege ti===4 where live destructible castle draws in overlay)
+  // 6. Siege Castle Base Strip (ti === 4) or Soft Fog-of-War Road Horizon Blend (ti 0..3)
   const nb = wallBounds(ti, MAP_TOP);
   const pFL = projectPoint(nb[0] - 8, MAP_TOP);
   const pFR = projectPoint(nb[1] + 8, MAP_TOP);
   const fortW = pFR.x - pFL.x;
   const fortY = pFL.y;
-  const fortH = 38;
 
   if (ti === 4) {
     bgCtx.fillStyle = '#0f172a';
@@ -1010,85 +1009,21 @@ export function drawBgMap(
     bgCtx.fillStyle = '#334155';
     bgCtx.fillRect(pFL.x + 2, fortY - 4, fortW - 4, 6);
   } else {
-    // Main fortress curtain wall
-    const fortGrad = bgCtx.createLinearGradient(0, fortY - fortH, 0, fortY);
-    fortGrad.addColorStop(0, '#475569');
-    fortGrad.addColorStop(0.55, '#334155');
-    fortGrad.addColorStop(1, '#1e293b');
-    bgCtx.fillStyle = fortGrad;
-    bgCtx.fillRect(pFL.x, fortY - fortH, fortW, fortH + 3);
-    bgCtx.strokeStyle = '#0f172a';
-    bgCtx.lineWidth = 1.5;
-    bgCtx.strokeRect(pFL.x, fortY - fortH, fortW, fortH + 3);
-
-    // Battlement crenellations along top of enemy wall
-    bgCtx.fillStyle = '#64748b';
-    for (let bx = pFL.x + 2; bx < pFR.x - 6; bx += 13) {
-      bgCtx.fillRect(bx, fortY - fortH - 7, 8, 8);
-      bgCtx.fillStyle = '#94a3b8';
-      bgCtx.fillRect(bx, fortY - fortH - 7, 8, 2);
-      bgCtx.fillStyle = '#64748b';
-    }
-
-    // Twin flanking 3D watchtowers
-    const drawTower = (tx: number) => {
-      bgCtx.fillStyle = '#1e293b';
-      bgCtx.fillRect(tx - 15, fortY - fortH - 18, 30, fortH + 22);
-      bgCtx.fillStyle = '#334155';
-      bgCtx.fillRect(tx - 13, fortY - fortH - 16, 20, fortH + 18);
-      // Pointed roof
-      bgCtx.fillStyle = '#7f1d1d';
-      bgCtx.beginPath();
-      bgCtx.moveTo(tx, fortY - fortH - 36);
-      bgCtx.lineTo(tx + 18, fortY - fortH - 16);
-      bgCtx.lineTo(tx - 18, fortY - fortH - 16);
-      bgCtx.closePath();
-      bgCtx.fill();
-      bgCtx.fillStyle = '#b91c1c';
-      bgCtx.beginPath();
-      bgCtx.moveTo(tx, fortY - fortH - 36);
-      bgCtx.lineTo(tx + 4, fortY - fortH - 16);
-      bgCtx.lineTo(tx - 18, fortY - fortH - 16);
-      bgCtx.closePath();
-      bgCtx.fill();
-      // War banner
-      bgCtx.fillStyle = '#dc2626';
-      bgCtx.fillRect(tx - 4, fortY - fortH - 4, 8, 17);
-      bgCtx.fillStyle = '#fbbf24';
-      bgCtx.fillRect(tx - 1.5, fortY - fortH + 1, 3, 7);
-    };
-    drawTower(pFL.x + 2);
-    drawTower(pFR.x - 2);
-
-    // Central arched enemy spawn war gate (ominous crimson interior)
-    const gateX = W * 0.5;
-    bgCtx.fillStyle = '#090d16';
-    bgCtx.beginPath();
-    bgCtx.arc(gateX, fortY - 14, 21, Math.PI, 0);
-    bgCtx.lineTo(gateX + 21, fortY + 3);
-    bgCtx.lineTo(gateX - 21, fortY + 3);
-    bgCtx.closePath();
-    bgCtx.fill();
-    const gateGlow = bgCtx.createRadialGradient(gateX, fortY - 8, 2, gateX, fortY - 8, 24);
-    gateGlow.addColorStop(0, 'rgba(239,68,68,0.68)');
-    gateGlow.addColorStop(0.6, 'rgba(153,27,27,0.28)');
-    gateGlow.addColorStop(1, 'rgba(0,0,0,0)');
-    bgCtx.fillStyle = gateGlow;
-    bgCtx.fillRect(gateX - 24, fortY - 34, 48, 38);
-    // Stone arch frame & iron portcullis bars
-    bgCtx.strokeStyle = '#64748b';
-    bgCtx.lineWidth = 3;
-    bgCtx.beginPath();
-    bgCtx.arc(gateX, fortY - 14, 21, Math.PI, 0);
-    bgCtx.stroke();
-    bgCtx.strokeStyle = 'rgba(148,163,184,0.38)';
-    bgCtx.lineWidth = 1.2;
-    for (let gx = -12; gx <= 12; gx += 8) {
-      bgCtx.beginPath();
-      bgCtx.moveTo(gateX + gx, fortY - 32);
-      bgCtx.lineTo(gateX + gx, fortY - 16);
-      bgCtx.stroke();
-    }
+    const fogTint =
+      ti === 0
+        ? ['rgba(224,242,254,0.62)', 'rgba(186,230,253,0.22)', 'rgba(186,230,253,0)']
+        : ti === 1
+          ? ['rgba(253,230,180,0.58)', 'rgba(217,158,86,0.20)', 'rgba(217,158,86,0)']
+          : ti === 2
+            ? ['rgba(49,46,129,0.68)', 'rgba(139,92,246,0.24)', 'rgba(139,92,246,0)']
+            : ['rgba(45,26,22,0.72)', 'rgba(234,88,12,0.18)', 'rgba(234,88,12,0)'];
+    const baseFog = bgCtx.createLinearGradient(0, fortY - 34, 0, fortY + 52);
+    baseFog.addColorStop(0, fogTint[2]);
+    baseFog.addColorStop(0.36, fogTint[0]);
+    baseFog.addColorStop(0.7, fogTint[1]);
+    baseFog.addColorStop(1, fogTint[2]);
+    bgCtx.fillStyle = baseFog;
+    bgCtx.fillRect(pFL.x - 36, fortY - 34, fortW + 72, 86);
   }
 
   // 7. Sealed Bay 3D Bastion Walls & 8. 3D Extruded Lane Dividers
@@ -1753,3 +1688,52 @@ export function drawUnderlayProps(
     drawRope(uCtx, DIV_L + 3, DIV_R - 3, ROPE_Y, st.cRope, imgs?.rope);
   }
 }
+
+export function drawTopFogVeil(ctx: CanvasRenderingContext2D, ti: number, w: number, h: number): void {
+  ctx.clearRect(0, 0, w, h);
+  const pal =
+    ti === 0
+      ? { dense: 'rgba(224,242,254,0.88)', mid: 'rgba(186,230,253,0.48)', zero: 'rgba(186,230,253,0)' }
+      : ti === 1
+        ? { dense: 'rgba(253,230,180,0.84)', mid: 'rgba(217,158,86,0.44)', zero: 'rgba(217,158,86,0)' }
+        : ti === 2
+          ? { dense: 'rgba(49,46,129,0.90)', mid: 'rgba(139,92,246,0.46)', zero: 'rgba(139,92,246,0)' }
+          : { dense: 'rgba(45,26,22,0.92)', mid: 'rgba(234,88,12,0.34)', zero: 'rgba(234,88,12,0)' };
+
+  // Soft vertical mist curtain: dense 0..42, fading 42..105, clear 105..148
+  const vg = ctx.createLinearGradient(0, 0, 0, h);
+  vg.addColorStop(0, pal.dense);
+  vg.addColorStop(Math.min(0.45, 42 / Math.max(1, h)), pal.mid);
+  vg.addColorStop(Math.min(0.82, 105 / Math.max(1, h)), 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Overlapping volumetric fog cloud puffs across top horizon
+  const puffs = [
+    [0.06, 26, 62, 1.0],
+    [0.16, 36, 70, 0.85],
+    [0.27, 22, 66, 0.95],
+    [0.38, 38, 74, 0.88],
+    [0.49, 24, 72, 1.0],
+    [0.60, 36, 74, 0.88],
+    [0.71, 22, 66, 0.95],
+    [0.82, 34, 68, 0.86],
+    [0.93, 25, 62, 1.0],
+    [0.32, 54, 58, 0.52],
+    [0.68, 54, 58, 0.52],
+  ];
+  for (let i = 0; i < puffs.length; i++) {
+    const [rx, cy, rad, strength] = puffs[i];
+    const cx = w * rx;
+    const rg = ctx.createRadialGradient(cx, cy, rad * 0.12, cx, cy, rad);
+    rg.addColorStop(0, strength > 0.7 ? pal.dense : pal.mid);
+    rg.addColorStop(0.55, pal.mid);
+    rg.addColorStop(1, pal.zero);
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+

@@ -849,7 +849,10 @@ const actions: Record<string, () => void> = {
   tabPortal: () => showPortal(),
   openStageSelect: () => showStageSelect(true),
   openUpgradeFromHome: () => showUpgrade(),
-  tabHome: () => showStageSelect(false),
+  tabHome: () => {
+    const fromOther = Boolean($id('screenHome')?.classList.contains('hidden'));
+    showStageSelect(fromOther);
+  },
   tabUpg: () => showUpgrade(),
   dummyAchieve: () => showToast('🏆 업적 시스템은 곧 업데이트됩니다!'),
   dummyShop: () => showToast('💎 상점(패키지·보석)은 곧 오픈됩니다!'),

@@ -91,6 +91,7 @@ import {
   drawBgMap,
   drawStageGates,
   drawUnderlayProps,
+  drawTopFogVeil,
 } from './renderMap';
 import type { PropImageMap } from './renderMap';
 import {
@@ -210,6 +211,8 @@ export class BattleScene extends Phaser.Scene {
   private grid = new SpatialGrid();
 
   private bgImg!: Phaser.GameObjects.Image;
+  private fogVeil1!: Phaser.GameObjects.Image;
+  private fogVeil2!: Phaser.GameObjects.Image;
   private windGfx!: Phaser.GameObjects.Graphics;
   private underlayTex!: Phaser.Textures.CanvasTexture;
   private propLeftImg!: Phaser.GameObjects.Image;
@@ -305,8 +308,28 @@ export class BattleScene extends Phaser.Scene {
     this.bakeBgTexture(2);
     this.bakeBgTexture(3);
     this.bakeBgTexture(4);
+    for (let fti = 0; fti < 4; fti++) {
+      const fTex = this.textures.createCanvas(`fog-veil-${fti}`, W + 60, 148);
+      if (fTex) {
+        drawTopFogVeil(fTex.getContext(), fti, W + 60, 148);
+        fTex.refresh();
+      }
+    }
 
     this.bgImg = this.add.image(W * 0.5, H * 0.5, `bg-baked-${this.spec.ti}`).setDepth(0);
+    const topRoadY = projectPoint(W * 0.5, MAP_TOP).y;
+    const initFogKey = `fog-veil-${this.spec.ti === 4 ? 0 : this.spec.ti}`;
+    this.fogVeil1 = this.add
+      .image(W * 0.5, topRoadY + 28, initFogKey)
+      .setDepth(14.4)
+      .setAlpha(0.88)
+      .setVisible(this.spec.ti !== 4);
+    this.fogVeil2 = this.add
+      .image(W * 0.5, topRoadY + 18, initFogKey)
+      .setDepth(14.5)
+      .setAlpha(0.58)
+      .setFlipX(true)
+      .setVisible(this.spec.ti !== 4);
     this.windGfx = this.add.graphics().setDepth(2);
 
     const uTex = this.textures.createCanvas('underlay', W, H);
@@ -664,6 +687,14 @@ export class BattleScene extends Phaser.Scene {
     this.spec = sp;
     if (this.ready) {
       this.bgImg.setTexture(`bg-baked-${sp.ti}`);
+      if (sp.ti === 4) {
+        this.fogVeil1.setVisible(false);
+        this.fogVeil2.setVisible(false);
+      } else {
+        const fKey = `fog-veil-${sp.ti}`;
+        this.fogVeil1.setTexture(fKey).setX(W * 0.5).setVisible(true);
+        this.fogVeil2.setTexture(fKey).setX(W * 0.5).setVisible(true);
+      }
     }
     this.timeSec = 0;
     this.curSpawnRate = sp.baseRate;
@@ -799,7 +830,7 @@ export class BattleScene extends Phaser.Scene {
 
     const vanDepth = sp.ti === 0 ? 150 : 125;
     for (let i = 0; i < sp.van; i++) {
-      const ry = sp.ti === 4 ? SIEGE_GATE_Y + 6 + Math.random() * 64 : 124 + Math.random() * vanDepth;
+      const ry = sp.ti === 4 ? SIEGE_GATE_Y + 6 + Math.random() * 64 : 146 + Math.random() * vanDepth;
       const wb = wallBounds(sp.ti, ry);
       const pad = RED_WALL_PAD + 4;
       const span = Math.max(8, wb[1] - wb[0] - pad * 2);
@@ -1402,9 +1433,15 @@ export class BattleScene extends Phaser.Scene {
         let cx = b.x + ox;
         if (this.spec.ti === 2 && b.originLane === 'CENTER' && b.y >= SEAL_TOP + 4) {
           cx = Math.max(DIV_L + 5, Math.min(DIV_R - 5, cx));
-        } else if ((this.spec.ti === 3 || this.spec.ti === 4) && b.y >= SEAL_TOP + 4) {
-          if (b.originLane === 'B') cx = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, cx));
-          else if (b.originLane === 'C') cx = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, cx));
+        } else if ((this.spec.ti === 1 || this.spec.ti === 2) && b.originLane === 'RIGHT') {
+          cx = Math.max(DIV_R + 5, Math.min(362, cx));
+        } else if (this.spec.ti === 3 || this.spec.ti === 4) {
+          if (b.originLane === 'A') cx = Math.max(58, Math.min(DIV4_1 - 5, cx));
+          else if (b.originLane === 'D') cx = Math.max(DIV4_3 + 5, Math.min(362, cx));
+          else if (b.y >= SEAL_TOP + 4) {
+            if (b.originLane === 'B') cx = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, cx));
+            else if (b.originLane === 'C') cx = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, cx));
+          }
         }
         this.blue.push({
           x: cx,
@@ -1431,9 +1468,15 @@ export class BattleScene extends Phaser.Scene {
       let cx = b.x + ox;
       if (this.spec.ti === 2 && b.originLane === 'CENTER' && b.y >= SEAL_TOP + 4) {
         cx = Math.max(DIV_L + 5, Math.min(DIV_R - 5, cx));
-      } else if ((this.spec.ti === 3 || this.spec.ti === 4) && b.y >= SEAL_TOP + 4) {
-        if (b.originLane === 'B') cx = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, cx));
-        else if (b.originLane === 'C') cx = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, cx));
+      } else if ((this.spec.ti === 1 || this.spec.ti === 2) && b.originLane === 'RIGHT') {
+        cx = Math.max(DIV_R + 5, Math.min(362, cx));
+      } else if (this.spec.ti === 3 || this.spec.ti === 4) {
+        if (b.originLane === 'A') cx = Math.max(58, Math.min(DIV4_1 - 5, cx));
+        else if (b.originLane === 'D') cx = Math.max(DIV4_3 + 5, Math.min(362, cx));
+        else if (b.y >= SEAL_TOP + 4) {
+          if (b.originLane === 'B') cx = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, cx));
+          else if (b.originLane === 'C') cx = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, cx));
+        }
       }
       this.blue.push({
         x: cx,
@@ -1591,14 +1634,13 @@ export class BattleScene extends Phaser.Scene {
     const rate = getEnemySpawnRate(sp, this.timeSec);
     this.curSpawnRate = rate;
 
-    const topMinY = ti === 4 ? SIEGE_GATE_Y : 122;
+    const topMinY = ti === 4 ? SIEGE_GATE_Y : 114;
     this.spAcc += rate * dt;
     const nAdd = this.spAcc | 0;
     if (nAdd > 0) {
       this.spAcc -= nAdd;
-      const spawnBand = ti === 0 ? 52 : 20;
       for (let rs = 0; rs < nAdd; rs++) {
-        const sy = ti === 4 ? SIEGE_GATE_Y + 2 + Math.random() * 10 : 122 + Math.random() * spawnBand;
+        const sy = ti === 4 ? SIEGE_GATE_Y + 2 + Math.random() * 10 : MAP_TOP - 2 + Math.random() * 14;
         const wb0 = wallBounds(ti, sy);
         const pad = RED_WALL_PAD + 3;
         const span = Math.max(8, wb0[1] - wb0[0] - pad * 2);
@@ -2332,6 +2374,69 @@ export class BattleScene extends Phaser.Scene {
       b.x += vx * blueBuffSpd * dt;
       b.y += vy * blueBuffSpd * dt;
 
+      if (
+        !b.dead &&
+        this.goblin.active &&
+        Math.abs(b.y - GOBLIN_Y) <= 18 &&
+        Math.abs(b.x - this.goblin.x) <= 24
+      ) {
+        b.power -= 1;
+        if (b.power <= 0) b.dead = true;
+        this.goblin.hp -= Math.max(1, rDmg * 0.75);
+        this.goblin.flash = 1;
+        if (this.rings.length < 36 && Math.random() < 0.35) {
+          this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 4, max: 18, col: '#facc15' });
+        }
+        if (this.goblin.hp <= 0) {
+          this.goblin.active = false;
+          this.nextGoblinSec = this.timeSec + 19;
+          const bonusGold = Math.round(sp.goldPerKill * 28 * this.cardGoldMult);
+          this.goldAcc += bonusGold;
+          for (const sk of s.equippedSkills) {
+            this.skillCDs[sk] = Math.max(0, this.skillCDs[sk] - 5.0);
+          }
+          this.goblinFeverTimer = 5.0;
+          this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 12, max: 66, col: '#facc15' });
+          this.addPop(this.goblin.x, GOBLIN_Y - 22, `💰 +${bonusGold}G · 쿨-5s · 피버!`, '#fef08a');
+          if (!demo) {
+            this.cb.onBanner?.(`💰 황금 고블린 처치! +${bonusGold}G & 5초 연사 피버!`);
+            sfx.heroSpawn();
+            this.addShake(4.0);
+          }
+        }
+      }
+      if (
+        !b.dead &&
+        this.movingBannerActive &&
+        !b.bannerUsed &&
+        b.prevY >= MOVING_BANNER_Y &&
+        b.y < MOVING_BANNER_Y &&
+        Math.abs(b.x - this.bannerX) <= this.bannerHalfW
+      ) {
+        b.bannerUsed = true;
+        if (!this.gimmicks.cursedBanner || this.bannerPurifiedTimer > 0) {
+          this.multBlue(b, 2, '✨x2', '#fde047', undefined, true);
+        } else {
+          b.power -= Math.max(1, Math.ceil(b.power * 0.5));
+          if (b.power <= 0) b.dead = true;
+          const purifyHit = b.variant === 'siege' ? 1.5 : 1.0;
+          this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - purifyHit);
+          if (this.rings.length < 36) {
+            this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 16, col: '#f43f5e' });
+          }
+          if (this.bannerPurifyHp <= 0) {
+            this.bannerPurifiedTimer = 3.8;
+            this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 10, max: 52, col: '#fde047' });
+            this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '✨ 저주 정화! 3.8초간 x2!', '#fde047');
+            if (!demo) {
+              sfx.ropeBreak();
+              this.addShake(3.2);
+            }
+          }
+        }
+      }
+      if (b.dead) continue;
+
       if (sp.isSiege && b.y <= SIEGE_GATE_Y + 8) {
         b.dead = true;
         this.damageCastle(b.power, b.x, SIEGE_GATE_Y + 4, demo);
@@ -2436,66 +2541,6 @@ export class BattleScene extends Phaser.Scene {
         b.neckUsed = true;
         b.x = Math.max(nbP[0] + 7, Math.min(nbP[1] - 7, pMid + b.spread * pHalf * 0.85));
         this.multBlue(b, sp.neck, 'x' + sp.neck, '#c084fc');
-      }
-      if (
-        this.movingBannerActive &&
-        !b.bannerUsed &&
-        b.prevY >= MOVING_BANNER_Y &&
-        b.y < MOVING_BANNER_Y &&
-        Math.abs(b.x - this.bannerX) <= this.bannerHalfW
-      ) {
-        b.bannerUsed = true;
-        if (!this.gimmicks.cursedBanner || this.bannerPurifiedTimer > 0) {
-          this.multBlue(b, 2, '✨x2', '#fde047', undefined, true);
-        } else {
-          b.power -= Math.max(1, Math.ceil(b.power * 0.5));
-          if (b.power <= 0) b.dead = true;
-          const purifyHit = b.variant === 'siege' ? 1.5 : 1.0;
-          this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - purifyHit);
-          if (this.rings.length < 36) {
-            this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 16, col: '#f43f5e' });
-          }
-          if (this.bannerPurifyHp <= 0) {
-            this.bannerPurifiedTimer = 3.8;
-            this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 10, max: 52, col: '#fde047' });
-            this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '✨ 저주 정화! 3.8초간 x2!', '#fde047');
-            if (!demo) {
-              sfx.ropeBreak();
-              this.addShake(3.2);
-            }
-          }
-        }
-      }
-      if (
-        !b.dead &&
-        this.goblin.active &&
-        Math.abs(b.y - GOBLIN_Y) <= 18 &&
-        Math.abs(b.x - this.goblin.x) <= 24
-      ) {
-        b.power -= 1;
-        if (b.power <= 0) b.dead = true;
-        this.goblin.hp -= Math.max(1, rDmg * 0.75);
-        this.goblin.flash = 1;
-        if (this.rings.length < 36 && Math.random() < 0.35) {
-          this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 4, max: 18, col: '#facc15' });
-        }
-        if (this.goblin.hp <= 0) {
-          this.goblin.active = false;
-          this.nextGoblinSec = this.timeSec + 19;
-          const bonusGold = Math.round(sp.goldPerKill * 28 * this.cardGoldMult);
-          this.goldAcc += bonusGold;
-          for (const sk of s.equippedSkills) {
-            this.skillCDs[sk] = Math.max(0, this.skillCDs[sk] - 5.0);
-          }
-          this.goblinFeverTimer = 5.0;
-          this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 12, max: 66, col: '#facc15' });
-          this.addPop(this.goblin.x, GOBLIN_Y - 22, `💰 +${bonusGold}G · 쿨-5s · 피버!`, '#fef08a');
-          if (!demo) {
-            this.cb.onBanner?.(`💰 황금 고블린 처치! +${bonusGold}G & 5초 연사 피버!`);
-            sfx.heroSpawn();
-            this.addShake(4.0);
-          }
-        }
       }
       const wbb = wallBounds(ti, b.y);
       b.x = Math.max(wbb[0] + 5, Math.min(wbb[1] - 5, b.x));
@@ -3584,6 +3629,10 @@ export class BattleScene extends Phaser.Scene {
 
     this.updateWindVisual(ti);
     this.updateMovingBannerVisual();
+    if (ti !== 4) {
+      this.fogVeil1.x = W * 0.5 + Math.sin(this.timeSec * 0.42) * 14;
+      this.fogVeil2.x = W * 0.5 - Math.cos(this.timeSec * 0.34) * 18;
+    }
 
     // 1. 기물·밧줄 레이어 (변경될 때만 GPU 업로드, 3D 투영 좌표)
     if (this.underlayDirty) {
@@ -3644,8 +3693,10 @@ export class BattleScene extends Phaser.Scene {
           const us = unitPerspScale(p.s);
           const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * us;
           const depth = 10 + ((ru.y * 0.2) | 0) * 0.01;
+          const fade = ti !== 4 && ru.y < 172 ? Math.max(0.06, Math.min(1, (ru.y - 116) / 54)) : 1;
           if (spr.texture?.key !== texKey) spr.setTexture(texKey);
           spr.setScale(tierScale * texScale * us).setPosition(p.x, p.y - bob);
+          if (spr.alpha !== fade) spr.setAlpha(fade);
           if (spr.depth !== depth) spr.setDepth(depth);
           if (!spr.visible) spr.setVisible(true);
         }
@@ -3786,8 +3837,11 @@ export class BattleScene extends Phaser.Scene {
       const us = unitPerspScale(p.s);
       const bob = Math.abs(Math.sin(this.timeSec * bobFreq)) * bobAmp * us;
       const depth = 10 + ((ay * 0.2) | 0) * 0.01 + 0.005;
+      const isEnemyActor = a.kind === 'boss' || a.kind === 'elite';
+      const fade = isEnemyActor && ti !== 4 && ay < 172 ? Math.max(0.06, Math.min(1, (ay - 116) / 54)) : 1;
       if (spr.texture?.key !== aKey) spr.setTexture(aKey);
       spr.setScale(getAssetBaseScale(this, aKey) * us).setPosition(p.x, p.y - bob);
+      if (spr.alpha !== fade) spr.setAlpha(fade);
       if (spr.depth !== depth) spr.setDepth(depth);
       if (!spr.visible) spr.setVisible(true);
     }
