@@ -161,6 +161,8 @@ export class BattleScene extends Phaser.Scene {
   private bannerX = W * 0.5;
   private bannerHalfW = 38;
   private cursedSlotIdx = 0;
+  private cursedBannerSpawned = false;
+  private cursedSpawnDelay = 2.5;
   private movingBannerActive = false;
   private gimmicks: StageGimmicks = { movingBanner: false, cursedBanner: false, goldGoblin: false, windZone: false };
   private bannerPurifiedTimer = 0;
@@ -777,15 +779,21 @@ export class BattleScene extends Phaser.Scene {
     this.gimmicks = getStageGimmicks(st, sp.endless, s.unlocked);
     this.movingBannerActive = this.gimmicks.movingBanner;
     this.cursedSlotIdx = 0;
-    this.bannerPurifyMax = Math.round((34 + Math.max(0, st - 11) * 4.5) * (sp.hard ? 1.18 : 1));
+    const purifyScale =
+      Math.pow(1.13, Math.min(Math.max(1, st) - 1, 14)) *
+      (1 + Math.max(0, st - 15) * 0.14) *
+      (sp.hard ? 1.16 : 1.0);
+    this.bannerPurifyMax = Math.round(28 * purifyScale);
     this.bannerPurifyHp = this.bannerPurifyMax;
     this.bannerPurifiedTimer = 0;
     if (this.gimmicks.cursedBanner) {
-      const slots = this.getRouteBannerSlots(sp.ti);
-      const [sMin, sMax] = slots[this.cursedSlotIdx];
-      this.bannerX = (sMin + sMax) * 0.5;
-      this.bannerHalfW = (sMax - sMin) * 0.5;
+      this.cursedBannerSpawned = false;
+      this.cursedSpawnDelay = 2.5;
+      this.bannerX = W * 0.5;
+      this.bannerHalfW = 38;
     } else {
+      this.cursedBannerSpawned = true;
+      this.cursedSpawnDelay = 0;
       this.bannerX = W * 0.5;
       this.bannerHalfW = 38;
     }
@@ -1803,21 +1811,38 @@ export class BattleScene extends Phaser.Scene {
     if (this.movingBannerActive) {
       if (this.gimmicks.cursedBanner) {
         const slots = this.getRouteBannerSlots(ti);
-        if (this.bannerPurifiedTimer > 0) {
-          this.bannerPurifiedTimer = Math.max(0, this.bannerPurifiedTimer - dt);
-          if (this.bannerPurifiedTimer <= 0) {
-            this.bannerPurifyHp = this.bannerPurifyMax;
-            const candidates = slots.map((_, idx) => idx).filter((idx) => idx !== this.cursedSlotIdx);
-            this.cursedSlotIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
-            const [sMin, sMax] = slots[this.cursedSlotIdx];
-            this.bannerX = (sMin + sMax) * 0.5;
-            this.bannerHalfW = (sMax - sMin) * 0.5;
-            this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '💀 저주 배너 이동!', '#fda4af');
+        if (!this.cursedBannerSpawned) {
+          if (!demo) {
+            this.cursedSpawnDelay -= dt;
+            if (this.cursedSpawnDelay <= 0) {
+              this.cursedBannerSpawned = true;
+              this.cursedSlotIdx = Math.floor(Math.random() * slots.length);
+              const [sMin, sMax] = slots[this.cursedSlotIdx] ?? slots[0];
+              this.bannerX = (sMin + sMax) * 0.5;
+              this.bannerHalfW = (sMax - sMin) * 0.5;
+              this.bannerPurifyHp = this.bannerPurifyMax;
+              this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 8, max: 44, col: '#f43f5e' });
+              this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '💀 저주 배너 출현!', '#fda4af');
+            }
           }
+        } else {
+          if (this.bannerPurifiedTimer > 0) {
+            this.bannerPurifiedTimer = Math.max(0, this.bannerPurifiedTimer - dt);
+            if (this.bannerPurifiedTimer <= 0) {
+              this.bannerPurifyHp = this.bannerPurifyMax;
+              const candidates = slots.map((_, idx) => idx).filter((idx) => idx !== this.cursedSlotIdx);
+              this.cursedSlotIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+              const [sMin, sMax] = slots[this.cursedSlotIdx] ?? slots[0];
+              this.bannerX = (sMin + sMax) * 0.5;
+              this.bannerHalfW = (sMax - sMin) * 0.5;
+              this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 8, max: 44, col: '#f43f5e' });
+              this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '💀 저주 배너 이동!', '#fda4af');
+            }
+          }
+          const [sMin, sMax] = slots[this.cursedSlotIdx] ?? slots[0];
+          this.bannerX = (sMin + sMax) * 0.5;
+          this.bannerHalfW = (sMax - sMin) * 0.5;
         }
-        const [sMin, sMax] = slots[this.cursedSlotIdx] ?? slots[0];
-        this.bannerX = (sMin + sMax) * 0.5;
-        this.bannerHalfW = (sMax - sMin) * 0.5;
       } else {
         this.bannerHalfW = 38;
         const wbB = wallBounds(ti, MOVING_BANNER_Y);
@@ -2511,22 +2536,17 @@ export class BattleScene extends Phaser.Scene {
           }
         }
       }
-      if (
-        !b.dead &&
-        this.movingBannerActive &&
-        !b.bannerUsed &&
-        b.prevY >= MOVING_BANNER_Y &&
-        b.y < MOVING_BANNER_Y &&
-        Math.abs(b.x - this.bannerX) <= this.bannerHalfW
-      ) {
-        b.bannerUsed = true;
-        if (!this.gimmicks.cursedBanner || this.bannerPurifiedTimer > 0) {
-          this.multBlue(b, 2, '✨x2', '#fde047', undefined, true);
-        } else {
-          b.power -= Math.max(1, Math.ceil(b.power * 0.5));
-          if (b.power <= 0) b.dead = true;
-          const purifyHit = b.variant === 'siege' ? 1.5 : 1.0;
-          this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - purifyHit);
+      const bannerReady = this.movingBannerActive && (!this.gimmicks.cursedBanner || this.cursedBannerSpawned);
+      const isCursedNow = bannerReady && this.gimmicks.cursedBanner && this.bannerPurifiedTimer <= 0;
+      if (isCursedNow) {
+        if (
+          !b.dead &&
+          b.y <= MOVING_BANNER_Y + 6 &&
+          b.prevY >= MOVING_BANNER_Y - 6 &&
+          Math.abs(b.x - this.bannerX) <= this.bannerHalfW + 4
+        ) {
+          b.dead = true;
+          this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - rDmg * b.power);
           if (this.rings.length < 36) {
             this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 16, col: '#f43f5e' });
           }
@@ -2540,6 +2560,16 @@ export class BattleScene extends Phaser.Scene {
             }
           }
         }
+      } else if (
+        !b.dead &&
+        bannerReady &&
+        !b.bannerUsed &&
+        b.prevY >= MOVING_BANNER_Y &&
+        b.y < MOVING_BANNER_Y &&
+        Math.abs(b.x - this.bannerX) <= this.bannerHalfW
+      ) {
+        b.bannerUsed = true;
+        this.multBlue(b, 2, '✨x2', '#fde047', undefined, true);
       }
       if (b.dead) continue;
 
@@ -3683,7 +3713,7 @@ export class BattleScene extends Phaser.Scene {
   private updateMovingBannerVisual(): void {
     const g = this.movingBannerGfx;
     g.clear();
-    if (!this.movingBannerActive) {
+    if (!this.movingBannerActive || (this.gimmicks.cursedBanner && !this.cursedBannerSpawned)) {
       if (this.movingBannerSpr.visible) this.movingBannerSpr.setVisible(false);
       if (this.movingBannerTxt.visible) this.movingBannerTxt.setVisible(false);
       return;

@@ -762,7 +762,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
   const topRopeScale = endless
     ? 1.0
     : Math.pow(1.13, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.14) * (hard ? 1.14 : 1.0);
-  const shrineScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
+  const shrineScale = endless
+    ? 1.0
+    : Math.pow(1.16, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.22) * (hard ? 1.18 : 1.0);
   const bombScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const ramPowerScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
   const heroHpScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
@@ -770,7 +772,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
   const isSiege = !endless && ti === 4;
   const midRopeBoost = !endless && safeSt >= 6 ? 1.1 : 1.0;
   const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 ? 30 : 32;
-  const heroHp = Math.round(65 * heroHpScale);
+  const heroHp = Math.round(65 * 0.8 * heroHpScale);
   const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1));
   return {
     ti,
@@ -810,7 +812,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     turInterval: Math.max(1.2, 1.7 - cycle * 0.14),
     turShells: 2 + cycle,
     turShellDmg: 2 + Math.floor(cycle / 2),
-    shrineMax: endless ? 14 : Math.round(12 * shrineScale),
+    shrineMax: endless ? 24 : Math.round(18 * shrineScale),
     heroHp,
     heroAwkHp: Math.round(heroHp * 1.45),
     heroCleave: 16 + cycle * 4,
