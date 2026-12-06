@@ -40,6 +40,9 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'banner-moving', path: 'assets/props/banner-moving.png', displayH: 34 },
   { key: 'banner-lane', path: 'assets/props/banner-lane.png', displayH: 30 },
   { key: 'banner-boost', path: 'assets/props/banner-boost.png', displayH: 34 },
+  // Wind zone VFX (2, WebGL ADD blending)
+  { key: 'vfx-wind-tail', path: 'assets/props/vfx-wind-tail.png', displayH: 220 },
+  { key: 'vfx-wind-head', path: 'assets/props/vfx-wind-head.png', displayH: 220 },
   // Floor tiles (5)
   { key: 'tile-0', path: 'assets/maps/tile-0.png', displayH: 108 },
   { key: 'tile-1', path: 'assets/maps/tile-1.png', displayH: 108 },

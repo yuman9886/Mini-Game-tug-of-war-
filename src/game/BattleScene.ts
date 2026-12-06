@@ -170,9 +170,20 @@ export class BattleScene extends Phaser.Scene {
   private nextGoblinSec = 11;
   private goblinSide: -1 | 1 = -1;
   private goblinFeverTimer = 0;
-  private wind: WindZoneState = { active: false, side: 'L', kind: 'tailwind', y1: 185, y2: NECK_Y - 22, rem: 0, maxDur: 6.5 };
-  private nextWindSec = 6;
-  private windSeq = 0;
+  private wind: WindZoneState = {
+    active: false,
+    slotIdx: 0,
+    x1: DIV_L + 2,
+    x2: DIV_R - 2,
+    kind: 'tailwind',
+    y1: NECK_Y + 6,
+    y2: DIV_BOT,
+    rem: 0,
+    maxDur: 6.5,
+  };
+  private nextWindSec = 5;
+  private lastWindKind: 'tailwind' | 'headwind' | null = null;
+  private windSameStreak = 0;
   private propImgs: PropImageMap = {};
   private boostTimer = 7;
   private boostLaneIdx = 0;
@@ -214,6 +225,8 @@ export class BattleScene extends Phaser.Scene {
   private fogVeil1!: Phaser.GameObjects.Image;
   private fogVeil2!: Phaser.GameObjects.Image;
   private windGfx!: Phaser.GameObjects.Graphics;
+  private windSpr!: Phaser.GameObjects.Image;
+  private windLabel!: Phaser.GameObjects.Text;
   private underlayTex!: Phaser.Textures.CanvasTexture;
   private propLeftImg!: Phaser.GameObjects.Image;
   private propRightImg!: Phaser.GameObjects.Image;
@@ -331,6 +344,25 @@ export class BattleScene extends Phaser.Scene {
       .setFlipX(true)
       .setVisible(this.spec.ti !== 4);
     this.windGfx = this.add.graphics().setDepth(2);
+    const wKey = hasCustomAsset('vfx-wind-tail') ? 'vfx-wind-tail' : 'unit-blue';
+    this.windSpr = this.add
+      .image(-100, -100, wKey)
+      .setOrigin(0.5, 0.5)
+      .setDepth(2.6)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setVisible(false);
+    this.windLabel = this.add
+      .text(-100, -100, '', {
+        fontFamily: "'Pretendard Variable',Pretendard,-apple-system,sans-serif",
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        color: '#e0f2fe',
+        stroke: '#090d16',
+        strokeThickness: 3.5,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(2.8)
+      .setVisible(false);
 
     const uTex = this.textures.createCanvas('underlay', W, H);
     const oTex = this.textures.createCanvas('overlay', W, H);
@@ -764,15 +796,20 @@ export class BattleScene extends Phaser.Scene {
     if (this.goblinSpr) this.goblinSpr.setVisible(false);
     this.wind = {
       active: false,
-      side: 'L',
+      slotIdx: 0,
+      x1: DIV_L + 2,
+      x2: DIV_R - 2,
       kind: 'tailwind',
-      y1: sp.ti === 4 ? SIEGE_GATE_Y + 24 : 185,
-      y2: NECK_Y - 22,
+      y1: NECK_Y + 6,
+      y2: DIV_BOT,
       rem: 0,
       maxDur: 6.5,
     };
-    this.nextWindSec = 6;
-    this.windSeq = 0;
+    this.nextWindSec = 5.0;
+    this.lastWindKind = null;
+    this.windSameStreak = 0;
+    if (this.windSpr) this.windSpr.setVisible(false);
+    if (this.windLabel) this.windLabel.setVisible(false);
     this.boostTimer = 7;
     this.boostLaneIdx = 0;
     if (!demo && !sp.endless && s.stage >= 10) {
@@ -1252,7 +1289,7 @@ export class BattleScene extends Phaser.Scene {
         ty,
         t: 0,
         dur: 0.48,
-        dmg: sp.bombDmg,
+        dmg: Math.round(sp.bombDmg * 1.18),
         radius: 56,
         triple: false,
         siegeCastleDmg: sp.isSiege ? sp.catapultCastleDmg : 0,
@@ -1409,6 +1446,36 @@ export class BattleScene extends Phaser.Scene {
     ];
   }
 
+  private getWindRouteSlots(ti: number): [number, number][] {
+    if (ti === 0) {
+      return [
+        [58, DIV_L - 2],
+        [DIV_L + 2, DIV_R - 2],
+        [DIV_R + 2, 362],
+      ];
+    }
+    if (ti === 1 || ti === 2) {
+      return [
+        [58, DIV_L - 2],
+        [DIV_L + 2, DIV_R - 2],
+      ];
+    }
+    return [
+      [DIV4_1 + 2, DIV4_2 - 2],
+      [DIV4_2 + 2, DIV4_3 - 2],
+    ];
+  }
+
+  private getOpenHeroLaneX(ti: number): number {
+    if (ti === 3 || ti === 4) {
+      return this.cRope <= 0 ? 248.5 : 171.5;
+    }
+    if (ti === 1 || ti === 2) {
+      return this.cRope <= 0 ? 210 : 104;
+    }
+    return this.cRope <= 0 ? 210 : this.lRope <= 0 ? 104 : 316;
+  }
+
   private multBlue(b: BlueUnit, m: number, lbl: string, col: string, cloneSt?: number, allowPropLane = false): void {
     if (b.dead) return;
     if (!allowPropLane && this.spec.ti === 2 && b.originLane === 'RIGHT') return;
@@ -1451,6 +1518,7 @@ export class BattleScene extends Phaser.Scene {
           tier1Used: b.tier1Used,
           neckUsed: b.neckUsed,
           bannerUsed: b.bannerUsed,
+          windZoneMod: b.windZoneMod ?? 0,
           st: cloneSt ?? b.st,
           spread: Math.max(-0.92, Math.min(0.92, sp)),
           animPhase: Math.random() * Math.PI * 2,
@@ -1486,6 +1554,7 @@ export class BattleScene extends Phaser.Scene {
         tier1Used: b.tier1Used,
         neckUsed: b.neckUsed,
         bannerUsed: b.bannerUsed,
+        windZoneMod: b.windZoneMod ?? 0,
         st: cloneSt ?? b.st,
         spread: Math.max(-0.92, Math.min(0.92, sp)),
         animPhase: Math.random() * Math.PI * 2,
@@ -1697,14 +1766,14 @@ export class BattleScene extends Phaser.Scene {
     this.goblinFeverTimer = Math.max(0, this.goblinFeverTimer - dt);
     const canFire = CANNON_MAP[s.equippedCannon] ?? CANNON_MAP.royal;
     const canSt = getCannonStats(canFire.id, s.cannonLv?.[canFire.id] ?? 1);
-    const fRate = getFireRate(s.upg.rate) * this.cardRateMult * canSt.rateMult * (this.goblinFeverTimer > 0 ? 1.25 : 1.0);
+    const fRate = getFireRate(s.upg.rate) * this.cardRateMult * canSt.rateMult * (this.goblinFeverTimer > 0 ? 1.3 : 1.0);
     this.fireCD -= dt;
     for (let bi = 0; bi < 3; bi++) {
       this.barrels[bi] = Math.max(0, this.barrels[bi] - dt * 5);
     }
     if (this.fireCD <= 0) {
       this.fireCD = 1 / fRate;
-      const avgMulti = getMultiCount(s.upg.multi) + this.cardExtraMulti + canSt.bonusMulti;
+      const avgMulti = getMultiCount(s.upg.multi) + this.cardExtraMulti + canSt.bonusMulti + (this.goblinFeverTimer > 0 ? 1 : 0);
       const baseCnt = Math.floor(avgMulti);
       const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0);
       const spreadStep = canFire.id === 'frost' ? 14 : 9;
@@ -1724,7 +1793,10 @@ export class BattleScene extends Phaser.Scene {
         this.spawnBlue(sx, CAN_Y - 24, ln, false, false, unitPower, variant);
       }
       this.barrels[(Math.random() * 3) | 0] = 1;
-      if (!demo) sfx.fire();
+      if (!demo) {
+        if (this.goblinFeverTimer > 0) sfx.fireFever();
+        else sfx.fire();
+      }
     }
 
     // Dynamic multiplier gimmicks: route-entrance banner (MOVING_BANNER_Y)
@@ -1760,13 +1832,13 @@ export class BattleScene extends Phaser.Scene {
         const dir = this.goblinSide;
         this.goblinSide = this.goblinSide < 0 ? 1 : -1;
         const gx = dir > 0 ? wbG[0] + 6 : wbG[1] - 6;
-        const maxHp = Math.round((20 + Math.max(0, this.activeStage - 16) * 3.0) * (sp.hard ? 1.15 : 1));
+        const maxHp = Math.round((42 + Math.max(0, this.activeStage - 16) * 6.0) * (sp.hard ? 1.2 : 1));
         this.goblin = { active: true, x: gx, y: GOBLIN_Y, dir, hp: maxHp, maxHp, anim: 0, flash: 0 };
         this.rings.push({ x: gx, y: GOBLIN_Y, r: 8, max: 38, col: '#facc15' });
         this.addPop(gx, GOBLIN_Y - 24, '💰 황금 고블린 출현!', '#fef08a');
         sfx.goblinLaugh();
       } else if (this.goblin.active) {
-        this.goblin.x += this.goblin.dir * 56 * dt;
+        this.goblin.x += this.goblin.dir * 48 * dt;
         this.goblin.anim += dt * 12;
         this.goblin.flash = Math.max(0, this.goblin.flash - dt * 5);
         const wbG = wallBounds(ti, GOBLIN_Y);
@@ -1784,25 +1856,42 @@ export class BattleScene extends Phaser.Scene {
         if (this.wind.rem <= 0) {
           this.wind.active = false;
           this.wind.rem = 0;
-          this.nextWindSec = this.timeSec + 7.5;
+          this.nextWindSec = this.timeSec + 5.5;
         }
       } else if (this.timeSec >= this.nextWindSec) {
-        const side: 'L' | 'R' = this.windSeq % 2 === 0 ? 'L' : 'R';
-        const kind: 'tailwind' | 'headwind' = Math.floor(this.windSeq / 2) % 2 === 0 ? 'tailwind' : 'headwind';
-        this.windSeq++;
+        const slots = this.getWindRouteSlots(ti);
+        const slotIdx = Math.floor(Math.random() * slots.length);
+        const [x1, x2] = slots[slotIdx] ?? slots[0];
+        let kind: 'tailwind' | 'headwind' = Math.random() < 0.5 ? 'tailwind' : 'headwind';
+        if (this.lastWindKind && this.windSameStreak >= 2 && kind === this.lastWindKind) {
+          kind = this.lastWindKind === 'tailwind' ? 'headwind' : 'tailwind';
+        }
+        if (kind === this.lastWindKind) this.windSameStreak++;
+        else {
+          this.lastWindKind = kind;
+          this.windSameStreak = 1;
+        }
+        const y1 = NECK_Y + 6;
+        const y2 = DIV_BOT;
         this.wind = {
           active: true,
-          side,
+          slotIdx,
+          x1,
+          x2,
           kind,
-          y1: ti === 4 ? SIEGE_GATE_Y + 24 : 185,
-          y2: NECK_Y - 22,
+          y1,
+          y2,
           rem: 6.5,
           maxDur: 6.5,
         };
-        const wyMid = (this.wind.y1 + this.wind.y2) * 0.5;
-        const wbW = wallBounds(ti, wyMid);
-        const wxPop = side === 'L' ? wbW[0] + (wbW[1] - wbW[0]) * 0.25 : wbW[0] + (wbW[1] - wbW[0]) * 0.75;
-        this.addPop(wxPop, wyMid, kind === 'tailwind' ? '🌪️ 순풍 지대!' : '🌪️ 역풍 지대!', kind === 'tailwind' ? '#7dd3fc' : '#fda4af');
+        const wxPop = (x1 + x2) * 0.5;
+        const wyMid = (y1 + y2) * 0.5;
+        this.addPop(
+          wxPop,
+          wyMid,
+          kind === 'tailwind' ? '💨 가속·체력+2 지대!' : '🔥 감속·체력-2 지대!',
+          kind === 'tailwind' ? '#7dd3fc' : '#fda4af',
+        );
       }
     }
     this.boostTimer -= dt;
@@ -2374,6 +2463,23 @@ export class BattleScene extends Phaser.Scene {
       b.x += vx * blueBuffSpd * dt;
       b.y += vy * blueBuffSpd * dt;
 
+      const targetWindMod = this.isInWindZone(b.x, b.y) ? (this.wind.kind === 'tailwind' ? 2 : -2) : 0;
+      const curWindMod = b.windZoneMod ?? 0;
+      if (curWindMod !== targetWindMod) {
+        if (curWindMod > 0) b.power = Math.max(1, b.power - curWindMod);
+        else if (curWindMod < 0) b.power = Math.min(48, b.power - curWindMod);
+        b.windZoneMod = 0;
+        if (targetWindMod > 0) {
+          const add = Math.min(2, 48 - b.power);
+          b.power += add;
+          b.windZoneMod = add;
+        } else if (targetWindMod < 0) {
+          const sub = Math.min(2, Math.max(0, b.power - 1));
+          b.power -= sub;
+          b.windZoneMod = -sub;
+        }
+      }
+
       if (
         !b.dead &&
         this.goblin.active &&
@@ -2382,7 +2488,8 @@ export class BattleScene extends Phaser.Scene {
       ) {
         b.power -= 1;
         if (b.power <= 0) b.dead = true;
-        this.goblin.hp -= Math.max(1, rDmg * 0.75);
+        const gHit = b.variant === 'siege' ? 2.0 : 1.0;
+        this.goblin.hp -= gHit;
         this.goblin.flash = 1;
         if (this.rings.length < 36 && Math.random() < 0.35) {
           this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 4, max: 18, col: '#facc15' });
@@ -2390,18 +2497,17 @@ export class BattleScene extends Phaser.Scene {
         if (this.goblin.hp <= 0) {
           this.goblin.active = false;
           this.nextGoblinSec = this.timeSec + 19;
-          const bonusGold = Math.round(sp.goldPerKill * 28 * this.cardGoldMult);
-          this.goldAcc += bonusGold;
-          for (const sk of s.equippedSkills) {
-            this.skillCDs[sk] = Math.max(0, this.skillCDs[sk] - 5.0);
-          }
-          this.goblinFeverTimer = 5.0;
-          this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 12, max: 66, col: '#facc15' });
-          this.addPop(this.goblin.x, GOBLIN_Y - 22, `💰 +${bonusGold}G · 쿨-5s · 피버!`, '#fef08a');
+          const hHp = Math.round(sp.heroHp * this.cardHeroHpMult);
+          const hx = this.getOpenHeroLaneX(ti);
+          this.heroes.push({ x: hx, y: CAN_Y - 18, hp: hHp, max: hHp, awk: false, cd: 0.35, sw: 0, dead: false });
+          this.goblinFeverTimer = 7.0;
+          this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 12, max: 72, col: '#facc15' });
+          this.rings.push({ x: this.goblin.x, y: GOBLIN_Y, r: 6, max: 46, col: '#fef08a' });
+          this.addPop(this.goblin.x, GOBLIN_Y - 22, '⚔️ 성기사 출격 · 7초 황금피버!', '#fef08a');
           if (!demo) {
-            this.cb.onBanner?.(`💰 황금 고블린 처치! +${bonusGold}G & 5초 연사 피버!`);
-            sfx.heroSpawn();
-            this.addShake(4.0);
+            this.cb.onBanner?.('💰 황금 고블린 처치! 성기사 즉시 소환 & 7초 황금 피버!');
+            sfx.goblinKill();
+            this.addShake(4.2);
           }
         }
       }
@@ -2929,15 +3035,7 @@ export class BattleScene extends Phaser.Scene {
 
       // Follow regular soldiers' open route; hero cannot bypass intact ropes
       const isFourH = ti === 3 || ti === 4;
-      const openHeroLaneX = isFourH
-        ? this.cRope <= 0
-          ? 248.5
-          : 171.5
-        : this.cRope <= 0
-          ? 210
-          : this.lRope <= 0
-            ? 104
-            : 316;
+      const openHeroLaneX = this.getOpenHeroLaneX(ti);
       const hitCenterRope =
         this.cRope > 0 &&
         (isFourH ? hr.x >= DIV4_2 - 8 && hr.x <= DIV4_3 + 8 : hr.x >= DIV_L - 8 && hr.x <= DIV_R + 8) &&
@@ -3485,34 +3583,40 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private getWindMult(x: number, y: number, isBlue: boolean): number {
-    if (!this.wind.active || y < this.wind.y1 || y > this.wind.y2) return 1;
-    const wb = wallBounds(this.spec.ti, y);
-    const mid = (wb[0] + wb[1]) * 0.5;
-    const inSide = this.wind.side === 'L' ? x <= mid : x >= mid;
-    if (!inSide) return 1;
-    if (this.wind.kind === 'tailwind') return isBlue ? 1.35 : 0.82;
-    return isBlue ? 0.78 : 1.2;
+  private isInWindZone(x: number, y: number): boolean {
+    return (
+      this.wind.active &&
+      y >= this.wind.y1 &&
+      y <= this.wind.y2 &&
+      x >= this.wind.x1 &&
+      x <= this.wind.x2
+    );
   }
 
-  private updateWindVisual(ti: number): void {
+  private getWindMult(x: number, y: number, isBlue: boolean): number {
+    if (!isBlue || !this.isInWindZone(x, y)) return 1;
+    return this.wind.kind === 'tailwind' ? 1.3 : 0.7;
+  }
+
+  private updateWindVisual(_ti: number): void {
     const g = this.windGfx;
     g.clear();
-    if (!this.wind.active) return;
-    const { side, kind, y1, y2 } = this.wind;
+    if (!this.wind.active) {
+      if (this.windSpr.visible) this.windSpr.setVisible(false);
+      if (this.windLabel.visible) this.windLabel.setVisible(false);
+      return;
+    }
+    const { x1, x2, kind, y1, y2 } = this.wind;
     const isTail = kind === 'tailwind';
-    const fillCol = isTail ? 0x38bdf8 : 0xf43f5e;
-    const lineCol = isTail ? 0xbae6fd : 0xfda4af;
-    const wb1 = wallBounds(ti, y1);
-    const wb2 = wallBounds(ti, y2);
-    const m1 = (wb1[0] + wb1[1]) * 0.5;
-    const m2 = (wb2[0] + wb2[1]) * 0.5;
-    const tl = projectPoint(side === 'L' ? wb1[0] + 4 : m1, y1);
-    const tr = projectPoint(side === 'L' ? m1 : wb1[1] - 4, y1);
-    const bl = projectPoint(side === 'L' ? wb2[0] + 4 : m2, y2);
-    const br = projectPoint(side === 'L' ? m2 : wb2[1] - 4, y2);
+    const baseFill = isTail ? 0x041e38 : 0x2b080c;
+    const lineCol = isTail ? 0x7dd3fc : 0xfda4af;
+    const tl = projectPoint(x1, y1);
+    const tr = projectPoint(x2, y1);
+    const bl = projectPoint(x1, y2);
+    const br = projectPoint(x2, y2);
 
-    g.fillStyle(fillCol, 0.16);
+    // High-contrast dark translucent floor shade + glowing border
+    g.fillStyle(baseFill, 0.34);
     g.beginPath();
     g.moveTo(tl.x, tl.y);
     g.lineTo(tr.x, tr.y);
@@ -3521,30 +3625,59 @@ export class BattleScene extends Phaser.Scene {
     g.closePath();
     g.fillPath();
 
-    g.lineStyle(1.4, lineCol, 0.36);
+    g.lineStyle(1.6, lineCol, 0.55);
     g.strokePath();
 
-    // 4 flowing wind chevron streams
-    const phase = (this.timeSec * 0.85) % 1;
-    g.lineStyle(1.8, lineCol, 0.55);
-    for (let k = 0; k < 4; k++) {
-      const tRaw = (phase + k * 0.25) % 1;
-      const t = isTail ? 1 - tRaw : tRaw;
-      const wy = y1 + (y2 - y1) * t;
-      const wb = wallBounds(ti, wy);
-      const mid = (wb[0] + wb[1]) * 0.5;
-      const lx = side === 'L' ? wb[0] + 10 : mid + 8;
-      const rx = side === 'L' ? mid - 8 : wb[1] - 10;
-      const cx = (lx + rx) * 0.5;
-      const pL = projectPoint(cx - 14, wy + (isTail ? 7 : -7));
-      const pC = projectPoint(cx, wy);
-      const pR = projectPoint(cx + 14, wy + (isTail ? 7 : -7));
-      g.beginPath();
-      g.moveTo(pL.x, pL.y);
-      g.lineTo(pC.x, pC.y);
-      g.lineTo(pR.x, pR.y);
-      g.strokePath();
+    const topMidX = (tl.x + tr.x) * 0.5;
+    const botMidX = (bl.x + br.x) * 0.5;
+    const topMidY = (tl.y + tr.y) * 0.5;
+    const botMidY = (bl.y + br.y) * 0.5;
+    const cx = (topMidX + botMidX) * 0.5;
+    const cy = (topMidY + botMidY) * 0.5;
+    const zoneW = Math.max(28, ((tr.x - tl.x) + (br.x - bl.x)) * 0.5);
+    const zoneH = Math.max(36, botMidY - topMidY);
+    const dxMid = botMidX - topMidX;
+    const tilt = -Math.atan2(dxMid, zoneH);
+
+    const texKey = isTail ? 'vfx-wind-tail' : 'vfx-wind-head';
+    if (hasCustomAsset(texKey) && this.textures.exists(texKey)) {
+      const pulse = 0.8 + Math.sin(this.timeSec * 6.5) * 0.16;
+      if (this.windSpr.texture?.key !== texKey) this.windSpr.setTexture(texKey);
+      this.windSpr
+        .setPosition(cx, cy)
+        .setDisplaySize(zoneW * 1.06, zoneH * 1.04)
+        .setRotation(tilt)
+        .setAlpha(pulse);
+      if (!this.windSpr.visible) this.windSpr.setVisible(true);
+    } else {
+      if (this.windSpr.visible) this.windSpr.setVisible(false);
+      // Crisp fallback flowing chevron streams when VFX PNG is absent
+      const phase = (this.timeSec * 0.95) % 1;
+      g.lineStyle(2.0, lineCol, 0.65);
+      const midWorldX = (x1 + x2) * 0.5;
+      const halfSpan = Math.min(18, (x2 - x1) * 0.28);
+      for (let k = 0; k < 4; k++) {
+        const tRaw = (phase + k * 0.25) % 1;
+        const t = isTail ? 1 - tRaw : tRaw;
+        const wy = y1 + (y2 - y1) * t;
+        const pL = projectPoint(midWorldX - halfSpan, wy + (isTail ? 7 : -7));
+        const pC = projectPoint(midWorldX, wy);
+        const pR = projectPoint(midWorldX + halfSpan, wy + (isTail ? 7 : -7));
+        g.beginPath();
+        g.moveTo(pL.x, pL.y);
+        g.lineTo(pC.x, pC.y);
+        g.lineTo(pR.x, pR.y);
+        g.strokePath();
+      }
     }
+
+    const lbl = isTail ? '💨 +30% HP+2' : '🔥 -30% HP-2';
+    const lblCol = isTail ? '#bae6fd' : '#fecdd3';
+    const lblX = topMidX + dxMid * 0.16;
+    const lblY = topMidY + zoneH * 0.16;
+    this.windLabel.setPosition(lblX, lblY).setColor(lblCol);
+    if (this.windLabel.text !== lbl) this.windLabel.setText(lbl);
+    if (!this.windLabel.visible) this.windLabel.setVisible(true);
   }
 
   private updateMovingBannerVisual(): void {

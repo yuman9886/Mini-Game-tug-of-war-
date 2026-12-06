@@ -3,6 +3,7 @@ class SoundFX {
   private ctx: AudioContext | null = null;
   private muted = false;
   private lastAt: Record<string, number> = {};
+  private feverStep = 0;
 
   public setMuted(m: boolean): void {
     this.muted = m;
@@ -88,6 +89,16 @@ class SoundFX {
   public fire(): void {
     if (!this.canPlay('fire', 110)) return;
     this.tone(210, 95, 0.075, 'triangle', 0.06);
+  }
+
+  public fireFever(): void {
+    if (!this.canPlay('fireFever', 55)) return;
+    const scale = [880, 1046.5, 1174.7, 1318.5, 1568, 1760, 2093];
+    const freq = scale[this.feverStep % scale.length];
+    this.feverStep++;
+    this.tone(195, 72, 0.055, 'triangle', 0.095);
+    this.tone(freq, freq * 1.18, 0.075, 'sine', 0.065);
+    this.tone(freq * 1.5, freq * 1.5, 0.055, 'triangle', 0.04, 0.018);
   }
 
   public hit(): void {
@@ -189,44 +200,102 @@ class SoundFX {
     const c = this.ensureCtx();
     if (!c) return;
     const now = c.currentTime;
-    const delays = [0, 0.095, 0.19, 0.29];
+    const delays = [0, 0.085, 0.165, 0.255, 0.35];
     const sweeps: ReadonlyArray<[number, number, number]> = [
-      [480, 690, 430],
-      [540, 770, 460],
-      [600, 840, 500],
-      [520, 730, 390],
+      [520, 760, 480],
+      [580, 860, 510],
+      [640, 930, 540],
+      [690, 990, 560],
+      [760, 1140, 620],
     ];
+    let noiseBuf: AudioBuffer | null = null;
+    try {
+      const len = Math.max(1, Math.floor(c.sampleRate * 0.028));
+      noiseBuf = c.createBuffer(1, len, c.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let j = 0; j < len; j++) data[j] = Math.random() * 2 - 1;
+    } catch {
+      noiseBuf = null;
+    }
+
     for (let i = 0; i < delays.length; i++) {
       const t0 = now + delays[i];
       const [fStart, fPeak, fEnd] = sweeps[i];
+      const isLast = i === delays.length - 1;
+      const dur = isLast ? 0.062 : 0.072;
       try {
         const osc = c.createOscillator();
-        const flt = c.createBiquadFilter();
-        const gain = c.createGain();
+        const f1 = c.createBiquadFilter();
+        const f2 = c.createBiquadFilter();
+        const g1 = c.createGain();
+        const g2 = c.createGain();
+        const master = c.createGain();
+
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(fStart, t0);
-        osc.frequency.exponentialRampToValueAtTime(fPeak, t0 + 0.03);
-        osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + 0.075);
+        osc.frequency.exponentialRampToValueAtTime(fPeak, t0 + 0.028);
+        osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + dur);
 
-        flt.type = 'bandpass';
-        flt.frequency.setValueAtTime(1350 + i * 140, t0);
-        flt.Q.setValueAtTime(5.5, t0);
+        f1.type = 'bandpass';
+        f1.frequency.setValueAtTime(880 + i * 42, t0);
+        f1.Q.setValueAtTime(4.0, t0);
 
-        gain.gain.setValueAtTime(0.0001, t0);
-        gain.gain.linearRampToValueAtTime(0.11, t0 + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.075);
+        f2.type = 'bandpass';
+        f2.frequency.setValueAtTime(2250 + i * 100, t0);
+        f2.Q.setValueAtTime(5.0, t0);
 
-        osc.connect(flt);
-        flt.connect(gain);
-        gain.connect(c.destination);
+        g1.gain.setValueAtTime(0.85, t0);
+        g2.gain.setValueAtTime(0.65, t0);
+
+        master.gain.setValueAtTime(0.0001, t0);
+        master.gain.linearRampToValueAtTime(0.115, t0 + 0.009);
+        master.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+        osc.connect(f1);
+        osc.connect(f2);
+        f1.connect(g1);
+        f2.connect(g2);
+        g1.connect(master);
+        g2.connect(master);
+        master.connect(c.destination);
         osc.start(t0);
-        osc.stop(t0 + 0.082);
+        osc.stop(t0 + dur + 0.015);
+
+        if (noiseBuf) {
+          const src = c.createBufferSource();
+          src.buffer = noiseBuf;
+          const nf = c.createBiquadFilter();
+          nf.type = 'bandpass';
+          nf.frequency.setValueAtTime(2800, t0);
+          nf.Q.setValueAtTime(2.5, t0);
+          const ng = c.createGain();
+          ng.gain.setValueAtTime(0.0001, t0);
+          ng.gain.linearRampToValueAtTime(0.035, t0 + 0.005);
+          ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.025);
+          src.connect(nf);
+          nf.connect(ng);
+          ng.connect(c.destination);
+          src.start(t0);
+          src.stop(t0 + 0.028);
+        }
       } catch {
         // ignore audio errors
       }
     }
-    this.tone(1760, 2340, 0.08, 'sine', 0.055, 0.35);
-    this.tone(2340, 3120, 0.1, 'sine', 0.045, 0.41);
+    this.tone(1975, 2637, 0.085, 'sine', 0.058, 0.43);
+    this.tone(2637, 3520, 0.11, 'sine', 0.048, 0.49);
+  }
+
+  public goblinKill(): void {
+    if (!this.canPlay('goblinKill', 300)) return;
+    const notes = [587, 784, 1046, 1568];
+    for (let i = 0; i < notes.length; i++) {
+      const f = notes[i];
+      const d = i * 0.065;
+      const dur = i === notes.length - 1 ? 0.24 : 0.11;
+      this.tone(f, f * 1.02, dur, 'triangle', 0.095, d);
+      this.tone(f * 2, f * 2, dur * 0.85, 'sine', 0.045, d + 0.01);
+    }
   }
 
   public lose(): void {

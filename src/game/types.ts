@@ -18,6 +18,7 @@ export interface BlueUnit {
   power: number;
   variant?: 'normal' | 'frost' | 'siege';
   bannerUsed?: boolean;
+  windZoneMod?: number;
   prevX?: number;
   dead: boolean;
 }
@@ -219,7 +220,9 @@ export interface GoldGoblinState {
 
 export interface WindZoneState {
   active: boolean;
-  side: 'L' | 'R';
+  slotIdx: number;
+  x1: number;
+  x2: number;
   kind: 'tailwind' | 'headwind';
   y1: number;
   y2: number;
