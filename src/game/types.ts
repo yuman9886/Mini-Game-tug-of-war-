@@ -3,7 +3,7 @@ import type { CardKey, TacticalCardDef, SynergyKey, SynergyDef } from './cards';
 export type { CardKey, TacticalCardDef, SynergyKey, SynergyDef, HeroKey, MutatorKey, MutatorDef, FinalBossType };
 
 export type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
-export type BossType = 'siege' | 'overlord' | 'behemoth' | 'summoner';
+export type BossType = 'siege' | 'overlord' | 'behemoth' | 'summoner' | 'colossus';
 
 export interface BlueUnit {
   x: number;
@@ -38,7 +38,7 @@ export interface RedUnit {
   maxHp: number;
   isBoss?: boolean;
   bossType?: BossType;
-  bossPhase?: 'walk' | 'windup1' | 'windup2' | 'slam' | 'recover' | 'cast';
+  bossPhase?: 'idle' | 'walk' | 'windup1' | 'windup2' | 'slam' | 'recover' | 'cast';
   bossPhaseT?: number;
   bossSkillCD?: number;
   bossTargetX?: number;
@@ -47,6 +47,7 @@ export interface RedUnit {
   isTwinBoss?: boolean;
   splitChild?: boolean;
   isElite?: boolean;
+  isRaidGuard?: boolean;
   cleaveCd?: number;
   cleaveSw?: number;
   slowTimer?: number;
@@ -185,6 +186,8 @@ export interface HudSnapshot {
 export interface BattleResult {
   win: boolean;
   isSiege?: boolean;
+  isRaid?: boolean;
+  raidTimeout?: boolean;
   timeSec: number;
   stars: number;
   kills: number;
@@ -196,6 +199,8 @@ export interface BriefingInfo {
   stage: number;
   hard: boolean;
   isSiege: boolean;
+  isRaid?: boolean;
+  raidBossHp?: number;
   duration: number;
   castleMaxHp: number;
   hasCards: boolean;

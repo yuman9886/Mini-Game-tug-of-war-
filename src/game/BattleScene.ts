@@ -293,8 +293,11 @@ export class BattleScene extends Phaser.Scene {
   private movingBannerTxt!: Phaser.GameObjects.Text;
   private overlayTex!: Phaser.Textures.CanvasTexture;
   private overlayImg!: Phaser.GameObjects.Image;
+  private raidTimeoutLoss = false;
+  private raidGuardSide: -1 | 1 = -1;
   private castleTex!: Phaser.Textures.CanvasTexture;
   private castleImg!: Phaser.GameObjects.Image;
+  private throneImg!: Phaser.GameObjects.Image;
   private gatesImg!: Phaser.GameObjects.Image;
   private cannonTex!: Phaser.Textures.CanvasTexture;
   private cannonImg!: Phaser.GameObjects.Image;
@@ -378,6 +381,7 @@ export class BattleScene extends Phaser.Scene {
     this.bakeBgTexture(2);
     this.bakeBgTexture(3);
     this.bakeBgTexture(4);
+    this.bakeBgTexture(5);
     for (let fti = 0; fti < 4; fti++) {
       const fTex = this.textures.createCanvas(`fog-veil-${fti}`, W + 60, 148);
       if (fTex) {
@@ -388,18 +392,18 @@ export class BattleScene extends Phaser.Scene {
 
     this.bgImg = this.add.image(W * 0.5, H * 0.5, `bg-baked-${this.spec.ti}`).setDepth(0);
     const topRoadY = projectPoint(W * 0.5, MAP_TOP).y;
-    const initFogKey = `fog-veil-${this.spec.ti === 4 ? 0 : this.spec.ti}`;
+    const initFogKey = `fog-veil-${this.spec.ti >= 4 ? 0 : this.spec.ti}`;
     this.fogVeil1 = this.add
       .image(W * 0.5, topRoadY + 28, initFogKey)
       .setDepth(14.4)
       .setAlpha(0.88)
-      .setVisible(this.spec.ti !== 4);
+      .setVisible(this.spec.ti !== 4 && this.spec.ti !== 5);
     this.fogVeil2 = this.add
       .image(W * 0.5, topRoadY + 18, initFogKey)
       .setDepth(14.5)
       .setAlpha(0.58)
       .setFlipX(true)
-      .setVisible(this.spec.ti !== 4);
+      .setVisible(this.spec.ti !== 4 && this.spec.ti !== 5);
     this.windGfx = this.add.graphics().setDepth(2);
     this.bossFxFloorGfx = this.add.graphics().setDepth(8.5);
     this.bossFxAirGfx = this.add.graphics().setDepth(19.5);
@@ -481,6 +485,14 @@ export class BattleScene extends Phaser.Scene {
     this.propLeftImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.propRightImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.castleImg = this.add.image(W * 0.5, 120, 'castle-layer').setDepth(3).setVisible(this.spec.ti === 4);
+    const thronePt = projectPoint(210, 148);
+    const hasThrone = hasCustomAsset('prop-throne');
+    this.throneImg = this.add
+      .image(thronePt.x, thronePt.y, hasThrone ? 'prop-throne' : 'unit-blue')
+      .setOrigin(0.5, 0.74)
+      .setDepth(3.5)
+      .setScale(hasThrone ? getAssetBaseScale(this, 'prop-throne') * thronePt.s : 1)
+      .setVisible(this.spec.ti === 5 && hasThrone);
     const gbKey = hasCustomAsset('actor-goblin') ? 'actor-goblin' : 'unit-blue';
     this.goblinSpr = this.add.image(-100, -100, gbKey).setOrigin(0.5, 0.78).setDepth(12.2).setVisible(false);
     this.movingBannerGfx = this.add.graphics().setDepth(18.2);
@@ -814,7 +826,9 @@ export class BattleScene extends Phaser.Scene {
       for (let i = 0; i < this.red.length; i++) {
         const rr = this.red[i];
         if (rr.dead) continue;
-        if (!rr.isBoss || rr.hp <= sk.freezeDmg) {
+        if (rr.bossType === 'colossus') {
+          if (this.damageColossus(rr, sk.freezeDmg, false)) return true;
+        } else if (!rr.isBoss || rr.hp <= sk.freezeDmg) {
           rr.hp -= sk.freezeDmg;
           if (rr.hp <= 0) {
             rr.dead = true;
@@ -915,9 +929,10 @@ export class BattleScene extends Phaser.Scene {
   private bakeBgTexture(ti: number): void {
     const tex = this.textures.createCanvas(`bg-baked-${ti}`, W, H);
     if (!tex) return;
-    const tileImg = getCustomImage(this, `tile-${ti}`);
-    const backdropImg = getCustomImage(this, `bg-${ti}`);
-    drawBgMap(tex.getContext(), ti, tileImg, backdropImg);
+    const srcTi = ti === 5 ? 2 : ti;
+    const tileImg = getCustomImage(this, `tile-${srcTi}`);
+    const backdropImg = getCustomImage(this, `bg-${srcTi}`);
+    drawBgMap(tex.getContext(), ti, tileImg, backdropImg, hasCustomAsset('prop-throne'));
     tex.refresh();
   }
 
@@ -927,7 +942,7 @@ export class BattleScene extends Phaser.Scene {
     this.spec = sp;
     if (this.ready) {
       this.bgImg.setTexture(`bg-baked-${sp.ti}`);
-      if (sp.ti === 4) {
+      if (sp.ti === 4 || sp.ti === 5) {
         this.fogVeil1.setVisible(false);
         this.fogVeil2.setVisible(false);
       } else {
@@ -935,14 +950,19 @@ export class BattleScene extends Phaser.Scene {
         this.fogVeil1.setTexture(fKey).setX(W * 0.5).setVisible(true);
         this.fogVeil2.setTexture(fKey).setX(W * 0.5).setVisible(true);
       }
+      if (this.throneImg) {
+        this.throneImg.setVisible(sp.ti === 5 && hasCustomAsset('prop-throne'));
+      }
     }
     this.timeSec = 0;
+    this.raidTimeoutLoss = false;
+    this.raidGuardSide = -1;
     this.curSpawnRate = sp.baseRate;
     this.redSpawnSeq = 0;
     this.shotSeq = 0;
     this.bossCount = 0;
-    this.nextBossSec = sp.isSiege ? 999999 : Math.round(sp.duration * (sp.hasOverlord ? 0.64 : 0.7));
-    this.overlordSec = !sp.isSiege && sp.hasOverlord ? Math.max(sp.duration - 2.5, sp.duration * 0.9) : 999999;
+    this.nextBossSec = sp.isSiege || sp.isRaid ? 999999 : Math.round(sp.duration * (sp.hasOverlord ? 0.64 : 0.7));
+    this.overlordSec = !sp.isSiege && !sp.isRaid && sp.hasOverlord ? Math.max(sp.duration - 2.5, sp.duration * 0.9) : 999999;
     this.overlordSpawned = false;
     this.twinBossPendingType = null;
     this.twinBoss2Sec = 999999;
@@ -951,7 +971,7 @@ export class BattleScene extends Phaser.Scene {
     this.gateSwapShift = 0;
     this.gateSwapTimer = 7.5;
     this.nextEliteSec =
-      sp.eliteInterval > 0
+      !sp.isRaid && sp.eliteInterval > 0
         ? Math.max(4.5, sp.eliteInterval * 0.9 * (this.hasMut('overdrive') ? 0.8 : 1))
         : 999999;
     this.deepestRedY = 122;
@@ -1060,7 +1080,9 @@ export class BattleScene extends Phaser.Scene {
     this.boostTimer = 7;
     this.boostLaneIdx = 0;
     if (!demo && s.stage >= 10) {
-      if (this.synergyUnlocked) {
+      if (sp.isRaid) {
+        this.draftTimes = this.synergyUnlocked ? [0, 14, 27, 36] : [0, 14, 27];
+      } else if (this.synergyUnlocked) {
         this.draftTimes = sp.isSiege
           ? [0, 13, 25, 36]
           : [0, sp.duration * 0.3, sp.duration * 0.56, sp.duration * 0.78];
@@ -1076,6 +1098,8 @@ export class BattleScene extends Phaser.Scene {
         stage: st,
         hard: sp.hard,
         isSiege: sp.isSiege,
+        isRaid: sp.isRaid,
+        raidBossHp: sp.raidBossHp,
         duration: sp.duration,
         castleMaxHp: sp.castleMaxHp,
         hasCards: this.draftTimes.length > 0,
@@ -1119,9 +1143,35 @@ export class BattleScene extends Phaser.Scene {
       this.castleImg.setVisible(sp.ti === 4);
     }
 
+    if (sp.isRaid) {
+      const colHp = sp.raidBossHp;
+      this.red.push({
+        x: 210,
+        y: 205,
+        prevY: 205,
+        slot: 0,
+        flank: 0,
+        vx: 0,
+        vy: 0,
+        hp: colHp,
+        maxHp: colHp,
+        isBoss: true,
+        bossType: 'colossus',
+        bossPhase: 'idle',
+        bossPhaseT: 4.5,
+        animPhase: 0,
+        dead: false,
+      });
+      this.rings.push({ x: 210, y: 205, r: 14, max: 82, col: '#a855f7' });
+    }
+
     const vanDepth = sp.ti === 0 ? 150 : 125;
     for (let i = 0; i < sp.van; i++) {
-      const ry = sp.ti === 4 ? SIEGE_GATE_Y + 6 + Math.random() * 64 : 146 + Math.random() * vanDepth;
+      const ry = sp.isRaid
+        ? 215 + Math.random() * 80
+        : sp.ti === 4
+          ? SIEGE_GATE_Y + 6 + Math.random() * 64
+          : 146 + Math.random() * vanDepth;
       const wb = wallBounds(sp.ti, ry);
       const pad = RED_WALL_PAD + 4;
       const span = Math.max(8, wb[1] - wb[0] - pad * 2);
@@ -1256,13 +1306,18 @@ export class BattleScene extends Phaser.Scene {
             fr.slowTimer = Math.max(fr.slowTimer ?? 0, canSt.frostDur);
             fr.slowStrength = Math.max(fr.slowStrength ?? 0, canSt.frostSlow);
             if (canSt.frostDmgChance > 0 && Math.random() < canSt.frostDmgChance) {
-              fr.hp -= canSt.frostDmg;
-              if (fr.hp <= 0) {
-                fr.dead = true;
-                this.kills++;
-                this.goldAcc += sp.goldPerKill * this.effGoldMult();
-                if (fr.isBoss || fr.isElite) {
-                  this.awardSpecialKill(fr, demo, '서리 ');
+              if (fr.bossType === 'colossus') {
+                this.damageColossus(fr, canSt.frostDmg, demo);
+                if (this.mode === 'RESULT') return;
+              } else {
+                fr.hp -= canSt.frostDmg;
+                if (fr.hp <= 0) {
+                  fr.dead = true;
+                  this.kills++;
+                  this.goldAcc += sp.goldPerKill * this.effGoldMult();
+                  if (fr.isBoss || fr.isElite) {
+                    this.awardSpecialKill(fr, demo, '서리 ');
+                  }
                 }
               }
             }
@@ -1377,6 +1432,38 @@ export class BattleScene extends Phaser.Scene {
       this.addPop(rr.x, rr.y - 14, `⚔️ ${prefix}정예 처치 +${reward}🪙!`, '#fda4af');
       if (!demo) sfx.hit();
     }
+  }
+
+  private damageColossus(col: RedUnit, rawDmg: number, demo: boolean): boolean {
+    if (col.dead || rawDmg <= 0) return false;
+    const weakMult = col.bossPhase === 'recover' ? 1.5 : 1.0;
+    const effDmg = Math.min(col.hp, rawDmg * weakMult);
+    col.hp = Math.max(0, col.hp - effDmg);
+    if (!demo) {
+      this.goldAcc += effDmg * 0.06 * this.effGoldMult();
+    }
+    if (col.hp <= 0) {
+      if (demo) {
+        col.hp = col.maxHp;
+        return false;
+      }
+      col.dead = true;
+      this.kills++;
+      for (let i = 0; i < this.red.length; i++) {
+        this.red[i].dead = true;
+      }
+      const bonus = Math.round(80 * (this.spec.hard ? 1.5 : 1));
+      this.goldAcc += bonus;
+      this.rings.push({ x: col.x, y: col.y, r: 14, max: 110, col: '#c084fc' });
+      this.rings.push({ x: col.x, y: col.y, r: 8, max: 82, col: '#fde047' });
+      this.rings.push({ x: col.x, y: col.y, r: 4, max: 56, col: '#f43f5e' });
+      sfx.bossKill();
+      this.addShake(8.5);
+      this.addPop(col.x, col.y - 24, `👁️ 수호 거신 토벌! +${bonus}🪙`, '#fde047');
+      this.finishBattle(true);
+      return true;
+    }
+    return false;
   }
 
   private damageCastle(dmg: number, hx: number, hy: number, demo: boolean): void {
@@ -1861,7 +1948,7 @@ export class BattleScene extends Phaser.Scene {
     if (ti === 3 || ti === 4) {
       return this.boostLaneIdx % 2 === 0 ? 'B' : 'C';
     }
-    if (ti === 0) {
+    if (ti === 0 || ti === 5) {
       const idx = this.boostLaneIdx % 3;
       return idx === 0 ? 'LEFT' : idx === 1 ? 'CENTER' : 'RIGHT';
     }
@@ -1917,7 +2004,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private getWindRouteSlots(ti: number): [number, number][] {
-    if (ti === 0) {
+    if (ti === 0 || ti === 5) {
       return [
         [58, DIV_L - 2],
         [DIV_L + 2, DIV_R - 2],
@@ -2046,7 +2133,17 @@ export class BattleScene extends Phaser.Scene {
     this.dragging = false;
     const killGold = Math.ceil(this.goldAcc);
     const unpaidGold = Math.max(0, killGold - this.goldPaid);
-    const stars = !win ? 0 : !this.spec.hard ? 1 : this.deepestRedY <= NECK_Y ? 3 : 2;
+    const stars = !win
+      ? 0
+      : !this.spec.hard
+        ? 1
+        : this.spec.isRaid
+          ? this.spec.duration - this.timeSec >= 8 || this.deepestRedY <= NECK_Y
+            ? 3
+            : 2
+          : this.deepestRedY <= NECK_Y
+            ? 3
+            : 2;
     if (win) {
       sfx.win();
     } else {
@@ -2056,6 +2153,8 @@ export class BattleScene extends Phaser.Scene {
     this.cb.onFinish({
       win,
       isSiege: this.spec.isSiege,
+      isRaid: this.spec.isRaid,
+      raidTimeout: this.raidTimeoutLoss,
       timeSec: this.timeSec,
       stars,
       kills: this.kills,
@@ -2199,30 +2298,83 @@ export class BattleScene extends Phaser.Scene {
     const nAdd = this.spAcc | 0;
     if (nAdd > 0) {
       this.spAcc -= nAdd;
-      for (let rs = 0; rs < nAdd; rs++) {
-        const sy = ti === 4 ? SIEGE_GATE_Y + 2 + Math.random() * 10 : MAP_TOP - 2 + Math.random() * 14;
-        const wb0 = wallBounds(ti, sy);
-        const pad = RED_WALL_PAD + 3;
-        const span = Math.max(8, wb0[1] - wb0[0] - pad * 2);
-        const sx = ti === 4 ? W * 0.5 + (Math.random() - 0.5) * 64 : wb0[0] + pad + Math.random() * span;
-        const eHp = getEnemyHpForTime(sp, this.timeSec);
-        if (this.red.length >= MAX_RED_UNITS) {
-          let merged = false;
-          for (let tries = 0; tries < 6; tries++) {
-            const idx = (Math.random() * this.red.length) | 0;
-            const ru = this.red[idx];
-            if (ru && !ru.dead && !ru.isBoss && !ru.isElite && ru.hp < 30) {
-              ru.hp += eHp;
-              ru.maxHp = Math.max(ru.maxHp, ru.hp);
-              merged = true;
-              break;
+      if (sp.isRaid) {
+        let livingGuards = 0;
+        for (let gi = 0; gi < this.red.length; gi++) {
+          const gr = this.red[gi];
+          if (!gr.dead && gr.isElite && gr.isRaidGuard) livingGuards++;
+        }
+        const maxGuards = this.activeStage >= 28 ? 5 : 4;
+        for (let rs = 0; rs < nAdd; rs++) {
+          this.raidGuardSide = this.raidGuardSide < 0 ? 1 : -1;
+          const sx = (this.raidGuardSide < 0 ? 120 : 300) + (Math.random() - 0.5) * 18;
+          const gy = 195 + Math.random() * 8;
+          if (Math.random() < 0.3 && livingGuards < maxGuards) {
+            const gHp = Math.max(6, Math.round(sp.eliteHp * 0.45 * (this.hasMut('iron_front') ? 1.25 : 1)));
+            this.red.push({
+              x: sx,
+              y: gy,
+              prevY: gy,
+              slot: 0,
+              flank: this.raidGuardSide,
+              vx: 0,
+              vy: 22.5,
+              hp: gHp,
+              maxHp: gHp,
+              isElite: true,
+              isRaidGuard: true,
+              cleaveCd: 0.9,
+              cleaveSw: 0,
+              animPhase: Math.random() * Math.PI * 2,
+              dead: false,
+            });
+            livingGuards++;
+          } else {
+            const eHp = getEnemyHpForTime(sp, this.timeSec);
+            if (this.red.length >= MAX_RED_UNITS) {
+              let merged = false;
+              for (let tries = 0; tries < 6; tries++) {
+                const idx = (Math.random() * this.red.length) | 0;
+                const ru = this.red[idx];
+                if (ru && !ru.dead && !ru.isBoss && !ru.isElite && ru.hp < 30) {
+                  ru.hp += eHp;
+                  ru.maxHp = Math.max(ru.maxHp, ru.hp);
+                  merged = true;
+                  break;
+                }
+              }
+              if (!merged) this.red.push(this.createRedUnit(sx, gy, eHp));
+            } else {
+              this.red.push(this.createRedUnit(sx, gy, eHp));
             }
           }
-          if (!merged) {
+        }
+      } else {
+        for (let rs = 0; rs < nAdd; rs++) {
+          const sy = ti === 4 ? SIEGE_GATE_Y + 2 + Math.random() * 10 : MAP_TOP - 2 + Math.random() * 14;
+          const wb0 = wallBounds(ti, sy);
+          const pad = RED_WALL_PAD + 3;
+          const span = Math.max(8, wb0[1] - wb0[0] - pad * 2);
+          const sx = ti === 4 ? W * 0.5 + (Math.random() - 0.5) * 64 : wb0[0] + pad + Math.random() * span;
+          const eHp = getEnemyHpForTime(sp, this.timeSec);
+          if (this.red.length >= MAX_RED_UNITS) {
+            let merged = false;
+            for (let tries = 0; tries < 6; tries++) {
+              const idx = (Math.random() * this.red.length) | 0;
+              const ru = this.red[idx];
+              if (ru && !ru.dead && !ru.isBoss && !ru.isElite && ru.hp < 30) {
+                ru.hp += eHp;
+                ru.maxHp = Math.max(ru.maxHp, ru.hp);
+                merged = true;
+                break;
+              }
+            }
+            if (!merged) {
+              this.red.push(this.createRedUnit(sx, sy, eHp));
+            }
+          } else {
             this.red.push(this.createRedUnit(sx, sy, eHp));
           }
-        } else {
-          this.red.push(this.createRedUnit(sx, sy, eHp));
         }
       }
     }
@@ -2239,7 +2391,25 @@ export class BattleScene extends Phaser.Scene {
             (this.draftsOffered === 3 && hpRatio <= 0.25)
           : (this.draftsOffered === 1 && hpRatio <= 0.7) ||
             (this.draftsOffered === 2 && hpRatio <= 0.35));
-      if (timeTrigger || siegeTrigger) {
+      let raidTrigger = false;
+      if (sp.isRaid) {
+        let colRatio = 1;
+        for (let ci = 0; ci < this.red.length; ci++) {
+          const cr = this.red[ci];
+          if (!cr.dead && cr.bossType === 'colossus') {
+            colRatio = cr.hp / Math.max(1, cr.maxHp);
+            break;
+          }
+        }
+        raidTrigger =
+          this.draftTimes.length >= 4
+            ? (this.draftsOffered === 1 && colRatio <= 0.7) ||
+              (this.draftsOffered === 2 && colRatio <= 0.38) ||
+              (this.draftsOffered === 3 && colRatio <= 0.2)
+            : (this.draftsOffered === 1 && colRatio <= 0.7) ||
+              (this.draftsOffered === 2 && colRatio <= 0.38);
+      }
+      if (timeTrigger || siegeTrigger || raidTrigger) {
         this.triggerCardDraft(sp);
         return;
       }
@@ -2267,13 +2437,18 @@ export class BattleScene extends Phaser.Scene {
           for (let i = 0; i < this.red.length; i++) {
             const rr = this.red[i];
             if (rr.dead || rr.y < 130 || rr.y > NECK_Y + 40) continue;
-            rr.hp -= 2;
             rr.slowTimer = Math.max(rr.slowTimer ?? 0, 2.5);
             rr.slowStrength = Math.max(rr.slowStrength ?? 0, 0.55);
-            if (rr.hp <= 0) {
-              rr.dead = true;
-              azKills++;
-              if (rr.isBoss || rr.isElite) this.awardSpecialKill(rr, false, '절대영도 ');
+            if (rr.bossType === 'colossus') {
+              this.damageColossus(rr, 2, false);
+              if (this.mode === 'RESULT') return;
+            } else {
+              rr.hp -= 2;
+              if (rr.hp <= 0) {
+                rr.dead = true;
+                azKills++;
+                if (rr.isBoss || rr.isElite) this.awardSpecialKill(rr, false, '절대영도 ');
+              }
             }
           }
           if (azKills > 0) {
@@ -2556,7 +2731,7 @@ export class BattleScene extends Phaser.Scene {
     this.boostTimer -= dt;
     if (this.boostTimer <= 0) {
       this.boostTimer = 7;
-      const gateCnt = ti === 0 ? 3 : 2;
+      const gateCnt = ti === 0 || ti === 5 ? 3 : 2;
       this.boostLaneIdx = (this.boostLaneIdx + 1) % gateCnt;
     }
 
@@ -2591,11 +2766,16 @@ export class BattleScene extends Phaser.Scene {
               : rr.isBoss
                 ? Math.max(bm.dmg * 2, 5)
                 : bm.dmg;
-            rr.hp -= hitDmg;
-            if (rr.hp <= 0) {
-              rr.dead = true;
-              bKills++;
-              this.awardSpecialKill(rr, demo, '폭격 ');
+            if (rr.bossType === 'colossus') {
+              this.damageColossus(rr, hitDmg, demo);
+              if (this.mode === 'RESULT') return;
+            } else {
+              rr.hp -= hitDmg;
+              if (rr.hp <= 0) {
+                rr.dead = true;
+                bKills++;
+                this.awardSpecialKill(rr, demo, '폭격 ');
+              }
             }
           }
         }
@@ -2686,11 +2866,16 @@ export class BattleScene extends Phaser.Scene {
           const dx = rr.x - pc.x;
           const dy = rr.y - pc.y;
           if (dx * dx + dy * dy <= pr2) {
-            rr.hp -= rr.isBoss ? pc.dmg * 1.5 : pc.dmg;
-            if (rr.hp <= 0) {
-              rr.dead = true;
-              pKills++;
-              this.awardSpecialKill(rr, demo, '독살 ');
+            if (rr.bossType === 'colossus') {
+              this.damageColossus(rr, pc.dmg * 1.5, demo);
+              if (this.mode === 'RESULT') return;
+            } else {
+              rr.hp -= rr.isBoss ? pc.dmg * 1.5 : pc.dmg;
+              if (rr.hp <= 0) {
+                rr.dead = true;
+                pKills++;
+                this.awardSpecialKill(rr, demo, '독살 ');
+              }
             }
           }
         }
@@ -3347,7 +3532,7 @@ export class BattleScene extends Phaser.Scene {
           baseM = boostLane === 'CENTER' ? rawM + 2 : rawM;
           baseLbl = boostLane === 'CENTER' ? `⚡x${baseM}!` : 'x' + baseM;
           baseCol = boostLane === 'CENTER' ? '#fde047' : rawM >= 6 ? '#c084fc' : '#38bdf8';
-        } else if (b.originLane === 'RIGHT' && ti === 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
+        } else if (b.originLane === 'RIGHT' && (ti === 0 || ti === 5) && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
           const rawM = swapActive ? this.getSwappedLaneMult(ti, 'RIGHT') : 2;
           baseM = boostLane === 'RIGHT' ? rawM + 2 : rawM;
@@ -3406,7 +3591,7 @@ export class BattleScene extends Phaser.Scene {
       : this.canX < DIV_L
         ? 0
         : this.canX > DIV_R
-          ? ti === 0
+          ? ti === 0 || ti === 5
             ? 2
             : 1
           : 1;
@@ -3439,7 +3624,7 @@ export class BattleScene extends Phaser.Scene {
       blueUpperY /= blueUpperCnt;
     }
 
-    const cs = isFourLane ? [171.5, 248.5, 248.5] : ti === 0 ? [104, 210, 316] : [104, 210, 210];
+    const cs = isFourLane ? [171.5, 248.5, 248.5] : ti === 0 || ti === 5 ? [104, 210, 316] : [104, 210, 210];
     const sps = isFourLane ? [26, 26, 26] : [34, 44, 36];
     const openLanes: number[] = [];
     if (isFourLane) {
@@ -3448,8 +3633,8 @@ export class BattleScene extends Phaser.Scene {
     } else {
       if (this.lRope <= 0) openLanes.push(0);
       if (this.cRope <= 0) openLanes.push(1);
-      if (ti === 0) openLanes.push(2);
-      if (openLanes.length === 0) openLanes.push(ti === 0 ? 2 : 0);
+      if (ti === 0 || ti === 5) openLanes.push(2);
+      if (openLanes.length === 0) openLanes.push(ti === 0 || ti === 5 ? 2 : 0);
     }
 
     let weakLane = openLanes[0];
@@ -3473,6 +3658,116 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < this.red.length; i++) {
       const r = this.red[i];
       if (r.dead) continue;
+      if (r.bossType === 'colossus') {
+        r.x = 210;
+        r.y = 205;
+        r.prevY = 205;
+        r.vx = 0;
+        r.vy = 0;
+        const enraged = r.hp <= r.maxHp * 0.5;
+        const phaseDt = !demo && this.freezeTimer > 0 ? dt * 0.35 : dt;
+        const ph = r.bossPhase ?? 'idle';
+        // Close crush aura against heroes within 62px (disabled during recover)
+        if (ph !== 'recover') {
+          for (let hi = 0; hi < this.heroes.length; hi++) {
+            const hr = this.heroes[hi];
+            if (hr.dead) continue;
+            const dxH = hr.x - r.x;
+            const dyH = hr.y - r.y;
+            if (dxH * dxH + dyH * dyH <= 62 * 62) {
+              hr.hp -= Math.max(4, hr.max * 0.08) * dt;
+              if (hr.hp <= 0) {
+                hr.hp = 0;
+                hr.dead = true;
+                const hDef = HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin;
+                this.addPop(hr.x, hr.y - 20, `${hDef.icon} ${hDef.name} 전사!`, '#fda4af');
+              }
+            }
+          }
+        }
+        if (ph === 'idle') {
+          r.bossPhaseT = (r.bossPhaseT ?? 4.5) - dt;
+          if (r.bossPhaseT <= 0) {
+            r.bossPhase = 'windup1';
+            r.bossPhaseT = 0.7;
+          }
+        } else if (ph === 'windup1') {
+          r.bossPhaseT = (r.bossPhaseT ?? 0) - phaseDt;
+          if (r.bossPhaseT <= 0) {
+            r.bossPhase = 'windup2';
+            r.bossPhaseT = 0.8;
+            if (!demo) sfx.bossWarn();
+          }
+        } else if (ph === 'windup2') {
+          r.bossPhaseT = (r.bossPhaseT ?? 0) - phaseDt;
+          if (r.bossPhaseT <= 0) {
+            r.bossPhase = 'slam';
+            r.bossPhaseT = 0.5;
+            const slamX = 210;
+            const slamY = 268;
+            const slamR2 = 135 * 135;
+            for (let bi = 0; bi < this.blue.length; bi++) {
+              const bu = this.blue[bi];
+              if (bu.dead || bu.power <= 0) continue;
+              const dxb = bu.x - slamX;
+              const dyb = bu.y - slamY;
+              if (dxb * dxb + dyb * dyb <= slamR2) {
+                bu.power -= 8;
+                if (bu.power <= 0) {
+                  bu.dead = true;
+                  if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
+                } else {
+                  const dist = Math.hypot(dxb, dyb) || 1;
+                  bu.x += (dxb / dist) * 20;
+                  bu.y = Math.min(CAN_Y - 30, bu.y + 40);
+                  const wbB = wallBounds(ti, bu.y);
+                  bu.x = Math.max(wbB[0] + 10, Math.min(wbB[1] - 10, bu.x));
+                }
+              }
+            }
+            for (let hi = 0; hi < this.heroes.length; hi++) {
+              const hr = this.heroes[hi];
+              if (hr.dead) continue;
+              const dxH = hr.x - slamX;
+              const dyH = hr.y - slamY;
+              if (dxH * dxH + dyH * dyH <= slamR2) {
+                const hDmg = Math.max(enraged ? 32 : 24, Math.round(hr.max * (enraged ? 0.85 : 0.65)));
+                hr.hp -= hDmg;
+                hr.y = Math.min(CAN_Y - 36, hr.y + 44);
+                if (hr.hp <= 0) {
+                  hr.hp = 0;
+                  hr.dead = true;
+                  const hDef = HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin;
+                  this.addPop(hr.x, hr.y - 20, `${hDef.icon} ${hDef.name} 전사!`, '#fda4af');
+                }
+              }
+            }
+            if (!demo) {
+              sfx.behemothSlam();
+              this.addShake(8.0);
+            }
+            if (this.rings.length < 36) {
+              this.rings.push({ x: slamX, y: slamY, r: 14, max: 135, col: '#a855f7' });
+              this.rings.push({ x: slamX, y: slamY, r: 8, max: 92, col: '#fde047' });
+            }
+            this.addPop(slamX, slamY - 14, '💥 심연의 일격!', '#e9d5ff');
+          }
+        } else if (ph === 'slam') {
+          r.bossPhaseT = (r.bossPhaseT ?? 0) - dt;
+          if (r.bossPhaseT <= 0) {
+            r.bossPhase = 'recover';
+            r.bossPhaseT = 2.6;
+            this.addPop(210, 195, '⚡ 약점 노출! 피해 ×1.5', '#fef08a');
+          }
+        } else if (ph === 'recover') {
+          r.bossPhaseT = (r.bossPhaseT ?? 0) - dt;
+          if (r.bossPhaseT <= 0) {
+            r.bossPhase = 'idle';
+            r.bossPhaseT = enraged ? 3.5 : 4.5;
+          }
+        }
+        continue;
+      }
       r.prevY = r.y;
       const rcx = (r.x / AI_CELL) | 0;
       const rcy = (r.y / AI_CELL) | 0;
@@ -3838,7 +4133,7 @@ export class BattleScene extends Phaser.Scene {
         r.cleaveCd = (r.cleaveCd ?? 0.8) - dt * cdRate;
         if (r.cleaveCd <= 0) {
           let cleavedPower = 0;
-          const cleaveMax = sp.eliteCleaveMax;
+          const cleaveMax = r.isRaidGuard ? Math.min(5, Math.ceil(sp.eliteCleaveMax * 0.6)) : sp.eliteCleaveMax;
           const crx = (r.x / CELL) | 0;
           const cry = (r.y / CELL) | 0;
           const clD2 = 34 * 34;
@@ -4226,15 +4521,20 @@ export class BattleScene extends Phaser.Scene {
                 1,
                 Math.round((sp.heroDmg + hSt.dmgAdd) * (target.isBoss || target.isElite ? hSt.bossDmgMult : 1)),
               );
-              target.hp -= dmg;
-              if (hr.awk) {
-                target.slowTimer = Math.max(target.slowTimer ?? 0, 0.85);
-                target.slowStrength = Math.max(target.slowStrength ?? 0, 0.45);
-              }
-              if (target.hp <= 0) {
-                target.dead = true;
-                kl++;
-                this.awardSpecialKill(target, demo, '번개 ');
+              if (target.bossType === 'colossus') {
+                this.damageColossus(target, dmg, demo);
+                if (this.mode === 'RESULT') return;
+              } else {
+                target.hp -= dmg;
+                if (hr.awk) {
+                  target.slowTimer = Math.max(target.slowTimer ?? 0, 0.85);
+                  target.slowStrength = Math.max(target.slowStrength ?? 0, 0.45);
+                }
+                if (target.hp <= 0) {
+                  target.dead = true;
+                  kl++;
+                  this.awardSpecialKill(target, demo, '번개 ');
+                }
               }
               let nextIdx = -1;
               let nextD2 = jumpR2;
@@ -4285,16 +4585,21 @@ export class BattleScene extends Phaser.Scene {
             const dxR = r2.x - hr.x;
             const dyR = r2.y - hr.y;
             if (dxR * dxR + dyR * dyR <= auraR2) {
-              r2.hp -= warcryDmg;
               hits++;
-              if (r2.hp <= 0) {
-                r2.dead = true;
-                kl++;
-                this.awardSpecialKill(r2, demo, '함성 ');
-              } else if (!r2.isBoss) {
-                r2.y = Math.max(topMinY, r2.y - 22);
-                const wbR = wallBounds(ti, r2.y);
-                r2.x = Math.max(wbR[0] + RED_WALL_PAD, Math.min(wbR[1] - RED_WALL_PAD, r2.x));
+              if (r2.bossType === 'colossus') {
+                this.damageColossus(r2, warcryDmg, demo);
+                if (this.mode === 'RESULT') return;
+              } else {
+                r2.hp -= warcryDmg;
+                if (r2.hp <= 0) {
+                  r2.dead = true;
+                  kl++;
+                  this.awardSpecialKill(r2, demo, '함성 ');
+                } else if (!r2.isBoss) {
+                  r2.y = Math.max(topMinY, r2.y - 22);
+                  const wbR = wallBounds(ti, r2.y);
+                  r2.x = Math.max(wbR[0] + RED_WALL_PAD, Math.min(wbR[1] - RED_WALL_PAD, r2.x));
+                }
               }
             }
           }
@@ -4344,19 +4649,24 @@ export class BattleScene extends Phaser.Scene {
             const dyH = r2.y - hr.y;
             const d2H = dxH * dxH + dyH * dyH;
             if (!r2.dead && dyH < 20 && d2H < palR2) {
-              r2.hp -= palDmg;
               hits++;
-              if (r2.hp <= 0) {
-                r2.dead = true;
-                kl++;
-                this.awardSpecialKill(r2, demo, '');
-                this.tryPlagueSplit(r2, false);
-              } else if (!r2.isBoss) {
-                // Slight knockback exclusively from the swiping attack
-                r2.y = Math.max(topMinY, r2.y - 7);
-                r2.x += (dxH >= 0 ? 1 : -1) * 3.5;
-                const wbR = wallBounds(ti, r2.y);
-                r2.x = Math.max(wbR[0] + RED_WALL_PAD, Math.min(wbR[1] - RED_WALL_PAD, r2.x));
+              if (r2.bossType === 'colossus') {
+                this.damageColossus(r2, palDmg, demo);
+                if (this.mode === 'RESULT') return;
+              } else {
+                r2.hp -= palDmg;
+                if (r2.hp <= 0) {
+                  r2.dead = true;
+                  kl++;
+                  this.awardSpecialKill(r2, demo, '');
+                  this.tryPlagueSplit(r2, false);
+                } else if (!r2.isBoss) {
+                  // Slight knockback exclusively from the swiping attack
+                  r2.y = Math.max(topMinY, r2.y - 7);
+                  r2.x += (dxH >= 0 ? 1 : -1) * 3.5;
+                  const wbR = wallBounds(ti, r2.y);
+                  r2.x = Math.max(wbR[0] + RED_WALL_PAD, Math.min(wbR[1] - RED_WALL_PAD, r2.x));
+                }
               }
             }
           }
@@ -4490,15 +4800,54 @@ export class BattleScene extends Phaser.Scene {
     this.grid.ensureCap(this.red.length);
     this.grid.indexMain(this.red);
     const livingBehemoths: RedUnit[] = [];
+    const livingColossus: RedUnit[] = [];
     for (let rbi = 0; rbi < this.red.length; rbi++) {
       const rb = this.red[rbi];
-      if (!rb.dead && rb.bossType === 'behemoth') {
-        livingBehemoths.push(rb);
+      if (!rb.dead) {
+        if (rb.bossType === 'behemoth') livingBehemoths.push(rb);
+        else if (rb.bossType === 'colossus') livingColossus.push(rb);
       }
     }
     for (let i = 0; i < this.blue.length; i++) {
       const bu = this.blue[i];
       if (bu.dead || bu.power <= 0) continue;
+
+      // Colossus hitbox (r=46)
+      if (livingColossus.length > 0) {
+        let hitColossus = false;
+        for (let sc = 0; sc < livingColossus.length && !bu.dead; sc++) {
+          const col = livingColossus[sc];
+          if (col.dead) continue;
+          const colD2 = (bu.x - col.x) * (bu.x - col.x) + (bu.y - col.y) * (bu.y - col.y);
+          if (colD2 <= 46 * 46) {
+            hitColossus = true;
+            const cavBonus = bu.cavalryReady ? 1 : 0;
+            if (bu.cavalryReady) bu.cavalryReady = false;
+            const rawDeal = bu.power + cavBonus;
+            const weakMult = col.bossPhase === 'recover' ? 1.5 : 1.0;
+            const effNeed = Math.min(col.hp, rawDeal * weakMult);
+            const powerUsed = Math.ceil(Math.max(0, effNeed - cavBonus * weakMult) / weakMult);
+            bu.power -= Math.min(bu.power, Math.max(1, powerUsed));
+            const killed = this.damageColossus(col, rawDeal, demo);
+            if (bu.power <= 0) {
+              bu.dead = true;
+              if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
+            }
+            if (this.rings.length < 36) {
+              this.rings.push({
+                x: (bu.x + col.x) * 0.5,
+                y: (bu.y + col.y) * 0.5,
+                r: 3,
+                max: killed ? 56 : col.bossPhase === 'recover' ? 14 : 10,
+                col: col.bossPhase === 'recover' ? '#fde047' : '#c084fc',
+              });
+            }
+            if (this.mode === 'RESULT') return;
+            break;
+          }
+        }
+        if (hitColossus || bu.dead || bu.power <= 0) continue;
+      }
 
       // Body-only hitbox (r=30) for Lava Behemoth across all phases (excludes axe/shockwave visuals)
       if (livingBehemoths.length > 0) {
@@ -4551,7 +4900,7 @@ export class BattleScene extends Phaser.Scene {
           if (nx < 0 || nx >= GW) continue;
           for (let j = this.grid.hA[ny * GW + nx]; j !== -1 && !bu.dead; j = this.grid.nA[j]) {
             const rr = this.red[j];
-            if (rr.dead || rr.bossType === 'behemoth') continue;
+            if (rr.dead || rr.bossType === 'behemoth' || rr.bossType === 'colossus') continue;
             const d2 = (bu.x - rr.x) * (bu.x - rr.x) + (bu.y - rr.y) * (bu.y - rr.y);
             const unitPad = rr.isBoss
               ? rr.bossType === 'overlord' || rr.bossType === 'summoner'
@@ -4614,14 +4963,19 @@ export class BattleScene extends Phaser.Scene {
                         const ddx = er.x - ex;
                         const ddy = er.y - ey;
                         if (ddx * ddx + ddy * ddy <= rad2) {
-                          er.hp -= exDmg;
-                          if (er.hp <= 0) {
-                            er.dead = true;
-                            this.kills++;
-                            this.goldAcc += sp.goldPerKill * this.effGoldMult();
-                            if (er.isBoss || er.isElite) this.awardSpecialKill(er, demo, '폭발 ');
-                            if (isFirestorm && chainTargets.length < 2) {
-                              chainTargets.push([er.x, er.y]);
+                          if (er.bossType === 'colossus') {
+                            this.damageColossus(er, exDmg, demo);
+                            if (this.mode === 'RESULT') return;
+                          } else {
+                            er.hp -= exDmg;
+                            if (er.hp <= 0) {
+                              er.dead = true;
+                              this.kills++;
+                              this.goldAcc += sp.goldPerKill * this.effGoldMult();
+                              if (er.isBoss || er.isElite) this.awardSpecialKill(er, demo, '폭발 ');
+                              if (isFirestorm && chainTargets.length < 2) {
+                                chainTargets.push([er.x, er.y]);
+                              }
                             }
                           }
                         }
@@ -4656,12 +5010,17 @@ export class BattleScene extends Phaser.Scene {
                             const ddx = cr.x - cx2;
                             const ddy = cr.y - cy2;
                             if (ddx * ddx + ddy * ddy <= cRad2) {
-                              cr.hp -= 1;
-                              if (cr.hp <= 0) {
-                                cr.dead = true;
-                                this.kills++;
-                                this.goldAcc += sp.goldPerKill * this.effGoldMult();
-                                if (cr.isBoss || cr.isElite) this.awardSpecialKill(cr, demo, '연쇄 폭발 ');
+                              if (cr.bossType === 'colossus') {
+                                this.damageColossus(cr, 1, demo);
+                                if (this.mode === 'RESULT') return;
+                              } else {
+                                cr.hp -= 1;
+                                if (cr.hp <= 0) {
+                                  cr.dead = true;
+                                  this.kills++;
+                                  this.goldAcc += sp.goldPerKill * this.effGoldMult();
+                                  if (cr.isBoss || cr.isElite) this.awardSpecialKill(cr, demo, '연쇄 폭발 ');
+                                }
                               }
                             }
                           }
@@ -4731,6 +5090,11 @@ export class BattleScene extends Phaser.Scene {
     }
     for (let i = 0; i < this.red.length; i++) {
       const u2 = this.red[i];
+      if (u2.bossType === 'colossus') {
+        u2.x = 210;
+        u2.y = 205;
+        continue;
+      }
       const w2 = wallBounds(ti, u2.y);
       u2.x = Math.max(w2[0] + RED_WALL_PAD, Math.min(w2[1] - RED_WALL_PAD, u2.x));
       this.enforceDividerWalls(u2.prevX ?? u2.x, u2, ti, 9);
@@ -4785,7 +5149,17 @@ export class BattleScene extends Phaser.Scene {
           })),
         });
       }
-      if (!sp.isSiege && this.timeSec >= sp.duration && totR === 0) {
+      if (sp.isRaid && this.timeSec >= sp.duration) {
+        if (!this.devGodMode) {
+          this.raidTimeoutLoss = true;
+          this.addPop(210, 220, '⏰ 제한시간 초과! 거신 폭주!', '#fda4af');
+          sfx.overlordWarn();
+          this.addShake(7.5);
+          this.finishBattle(false);
+          return;
+        }
+      }
+      if (!sp.isSiege && !sp.isRaid && this.timeSec >= sp.duration && totR === 0) {
         this.finishBattle(true);
       }
     }
@@ -4940,7 +5314,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private getSwappedLaneMult(ti: number, lane: Lane): number {
-    if (ti === 0) {
+    if (ti === 0 || ti === 5) {
       const vals = [4, 6, 2];
       const idx = lane === 'LEFT' ? 0 : lane === 'CENTER' ? 1 : 2;
       return vals[(idx + this.gateSwapShift) % 3];
@@ -5060,11 +5434,11 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const entries: Array<{ wx: number; wy: number; lbl: string }> = [];
-    if (ti === 0) {
+    if (ti === 0 || ti === 5) {
       entries.push(
-        { wx: 104, wy: GATE_SIDE_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(0, 'LEFT')}` },
-        { wx: 210, wy: GATE_MID_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(0, 'CENTER')}` },
-        { wx: 316, wy: GATE_SIDE_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(0, 'RIGHT')}` },
+        { wx: 104, wy: GATE_SIDE_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(ti, 'LEFT')}` },
+        { wx: 210, wy: GATE_MID_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(ti, 'CENTER')}` },
+        { wx: 316, wy: GATE_SIDE_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(ti, 'RIGHT')}` },
       );
     } else if (ti === 1) {
       entries.push(
@@ -5213,7 +5587,37 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < this.red.length; i++) {
       const r = this.red[i];
       if (r.dead || !r.isBoss) continue;
-      if (r.bossType === 'behemoth' && (r.bossPhase === 'windup1' || r.bossPhase === 'windup2')) {
+      if (r.bossType === 'colossus') {
+        if (r.bossPhase === 'windup1' || r.bossPhase === 'windup2') {
+          const prog =
+            r.bossPhase === 'windup1'
+              ? Math.max(0, Math.min(1, (0.7 - (r.bossPhaseT ?? 0)) / 1.5))
+              : Math.max(0, Math.min(1, (0.7 + (0.8 - (r.bossPhaseT ?? 0))) / 1.5));
+          const slamY = 268;
+          const pc = projectPoint(210, slamY);
+          const rx = Math.max(28, Math.abs(projectPoint(210 + 135, slamY).x - pc.x));
+          const ry = Math.max(
+            18,
+            (Math.abs(projectPoint(210, slamY + 135).y - pc.y) + Math.abs(pc.y - projectPoint(210, slamY - 135).y)) *
+              0.5,
+          );
+          fg.fillStyle(0xa855f7, 0.16);
+          fg.fillEllipse(pc.x, pc.y, rx * 2, ry * 2);
+          fg.fillStyle(r.bossPhase === 'windup2' ? 0xf43f5e : 0xa855f7, 0.22 + 0.28 * prog);
+          fg.fillEllipse(pc.x, pc.y, rx * 2 * prog, ry * 2 * prog);
+          fg.lineStyle(2.4, r.bossPhase === 'windup2' ? 0xfde047 : 0xc084fc, 0.92);
+          fg.strokeEllipse(pc.x, pc.y, rx * 2, ry * 2);
+        } else if (r.bossPhase === 'recover') {
+          const pc = projectPoint(210, 205);
+          const pulse = 0.85 + 0.15 * Math.sin(this.timeSec * 12);
+          const rx = 50 * pc.s * pulse;
+          const ry = 26 * pc.s * pulse;
+          fg.fillStyle(0xfde047, 0.16);
+          fg.fillEllipse(pc.x, pc.y, rx * 2, ry * 2);
+          fg.lineStyle(2.6, 0xfde047, 0.92);
+          fg.strokeEllipse(pc.x, pc.y, rx * 2, ry * 2);
+        }
+      } else if (r.bossType === 'behemoth' && (r.bossPhase === 'windup1' || r.bossPhase === 'windup2')) {
         const prog =
           r.bossPhase === 'windup1'
             ? Math.max(0, Math.min(1, (0.65 - (r.bossPhaseT ?? 0)) / 1.4))
@@ -5333,7 +5737,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateGateSwapVisual(ti);
     this.updateMovingBannerVisual();
     this.updateBossFxVisual();
-    if (ti !== 4) {
+    if (ti !== 4 && ti !== 5) {
       this.fogVeil1.x = W * 0.5 + Math.sin(this.timeSec * 0.42) * 14;
       this.fogVeil2.x = W * 0.5 - Math.cos(this.timeSec * 0.34) * 18;
     }
@@ -5397,7 +5801,7 @@ export class BattleScene extends Phaser.Scene {
           const us = unitPerspScale(p.s);
           const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * us;
           const depth = 10 + ((ru.y * 0.2) | 0) * 0.01;
-          const fade = ti !== 4 && ru.y < 172 ? Math.max(0.06, Math.min(1, (ru.y - 116) / 54)) : 1;
+          const fade = ti !== 4 && ti !== 5 && ru.y < 172 ? Math.max(0.06, Math.min(1, (ru.y - 116) / 54)) : 1;
           if (spr.texture?.key !== texKey) spr.setTexture(texKey);
           spr.setScale(tierScale * texScale * us).setPosition(p.x, p.y - bob);
           if (spr.alpha !== fade) spr.setAlpha(fade);
@@ -5495,6 +5899,7 @@ export class BattleScene extends Phaser.Scene {
       overlord: hasCustomAsset('actor-overlord'),
       behemoth: hasCustomAsset('actor-behemoth-walk'),
       summoner: hasCustomAsset('actor-summoner-walk'),
+      colossus: hasCustomAsset('actor-behemoth-walk'),
       elite: hasCustomAsset('actor-elite'),
       paladin: hasCustomAsset('actor-paladin'),
       archmage: hasCustomAsset('actor-archmage'),
@@ -5513,7 +5918,34 @@ export class BattleScene extends Phaser.Scene {
       let scaleMult = 1.0;
       let tintColor: number | null = null;
       if (a.kind === 'boss' && a.boss) {
-        if (a.boss.bossType === 'behemoth' && skipActorBody.behemoth) {
+        if (a.boss.bossType === 'colossus' && skipActorBody.colossus) {
+          const ph = a.boss.bossPhase ?? 'idle';
+          ax = a.boss.x;
+          ay = a.boss.y;
+          scaleMult = ph === 'windup2' ? 1.32 : 1.25;
+          tintColor = ph === 'recover' ? 0xfde047 : ph === 'windup2' ? 0xf43f5e : 0xc084fc;
+          if (ph === 'windup1') {
+            aKey = hasCustomAsset('actor-behemoth-windup-1') ? 'actor-behemoth-windup-1' : 'actor-behemoth-walk';
+            originY = 0.8;
+            bobFreq = 4.0;
+            bobAmp = 0.6;
+          } else if (ph === 'windup2') {
+            aKey = hasCustomAsset('actor-behemoth-windup-2') ? 'actor-behemoth-windup-2' : 'actor-behemoth-walk';
+            originY = 0.8;
+            bobFreq = 12.0;
+            bobAmp = 0.6;
+          } else if (ph === 'slam' || ph === 'recover') {
+            aKey = hasCustomAsset('actor-behemoth-slam') ? 'actor-behemoth-slam' : 'actor-behemoth-walk';
+            originY = 0.56;
+            bobFreq = 0;
+            bobAmp = 0;
+          } else {
+            aKey = 'actor-behemoth-walk';
+            originY = 0.8;
+            bobFreq = 2.6;
+            bobAmp = 2.2;
+          }
+        } else if (a.boss.bossType === 'behemoth' && skipActorBody.behemoth) {
           const ph = a.boss.bossPhase ?? 'walk';
           ax = a.boss.x;
           ay = a.boss.y;
@@ -5563,6 +5995,7 @@ export class BattleScene extends Phaser.Scene {
           a.boss.bossType !== 'overlord' &&
           a.boss.bossType !== 'behemoth' &&
           a.boss.bossType !== 'summoner' &&
+          a.boss.bossType !== 'colossus' &&
           skipActorBody.giant
         ) {
           aKey = 'actor-giant';
@@ -5616,7 +6049,7 @@ export class BattleScene extends Phaser.Scene {
       const bob = bobAmp > 0 ? Math.abs(Math.sin(this.timeSec * bobFreq)) * bobAmp * us : 0;
       const depth = 10 + ((ay * 0.2) | 0) * 0.01 + 0.005;
       const isEnemyActor = a.kind === 'boss' || a.kind === 'elite';
-      const fade = isEnemyActor && ti !== 4 && ay < 172 ? Math.max(0.06, Math.min(1, (ay - 116) / 54)) : 1;
+      const fade = isEnemyActor && ti !== 4 && ti !== 5 && ay < 172 ? Math.max(0.06, Math.min(1, (ay - 116) / 54)) : 1;
       if (spr.texture?.key !== aKey) spr.setTexture(aKey);
       if (spr.originY !== originY) spr.setOrigin(0.5, originY);
       spr.setScale(getAssetBaseScale(this, aKey) * scaleMult * us).setPosition(p.x, p.y - bob);

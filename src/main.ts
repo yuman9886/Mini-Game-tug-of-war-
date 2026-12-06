@@ -35,6 +35,7 @@ import {
   formatGold,
   getSkillDesc,
   getSpec,
+  isRaidStage,
   getStageGimmicks,
   getStageMutators,
   MUTATOR_MAP,
@@ -253,14 +254,19 @@ function syncUI(): void {
       : '';
   setText(
     'stInfo',
-    sp.isSiege
-      ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}${cardNote}`
-      : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}${cardNote}`,
+    sp.isRaid
+      ? `👁️ 거신 HP ${sp.raidBossHp.toLocaleString()} 토벌 · 제한 ${sp.duration}초 · 왕좌 호위병 출격${cardNote}`
+      : sp.isSiege
+        ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}${cardNote}`
+        : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}${cardNote}`,
   );
   const stMutEl = $id('stMutators');
   if (stMutEl) {
     const muts = getStageMutators(S.stage);
     const pills: string[] = [];
+    if (sp.isRaid) {
+      pills.push('<span class="mut-pill is-twin">👁️ 거신 토벌전 · 약점 ×1.5</span>');
+    }
     for (const mk of muts) {
       const md = MUTATOR_MAP[mk];
       if (md) pills.push(`<span class="mut-pill">${md.icon} ${md.name}</span>`);
@@ -666,14 +672,18 @@ function showBriefModal(info: BriefingInfo): void {
   setText('briefTitle', `STAGE ${info.stage} (${modeTag}) · ${th.name}`);
   setText(
     'briefGoal',
-    info.isSiege
-      ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()})를 파괴하면 승리!`
-      : `${info.duration}초 웨이브를 막아내고 남은 적군을 전멸시키세요!`,
+    info.isRaid
+      ? `제한시간 ${info.duration}초 안에 심연의 수호 거신(HP ${(info.raidBossHp ?? sp.raidBossHp).toLocaleString()})을 처치하세요!`
+      : info.isSiege
+        ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()})를 파괴하면 승리!`
+        : `${info.duration}초 웨이브를 막아내고 남은 적군을 전멸시키세요!`,
   );
   setText(
     'briefStar',
     info.hard
-      ? '클리어 ★★ · 병목 무실점 ★★★ (처치 골드 +50% · 보너스 2배)'
+      ? info.isRaid
+        ? '클리어 ★★ · 8초 이상 여유 또는 병목 무실점 ★★★ (보상 2배)'
+        : '클리어 ★★ · 병목 무실점 ★★★ (처치 골드 +50% · 보너스 2배)'
       : '표준 클리어 ★ · 하드코어 도전 시 ★★~★★★ 획득',
   );
   const tipEl = $id('briefTip');
@@ -683,12 +693,19 @@ function showBriefModal(info: BriefingInfo): void {
   const gm = getStageGimmicks(info.stage);
   const newMilestone =
     info.stage === 6 ||
+    info.stage === 7 ||
     info.stage === 11 ||
     info.stage === 16 ||
     info.stage === 21 ||
     info.stage === 31 ||
     info.stage === 35;
-  const gmItems: Array<{ key: 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator' | 'twin'; html: string }> = [];
+  const gmItems: Array<{ key: 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator' | 'twin' | 'raid'; html: string }> = [];
+  if (info.isRaid) {
+    gmItems.push({
+      key: 'raid',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">👁️ 심연의 수호 거신</span> — 내려찍기 후 <b>2.6초 약점 노출(피해 ×1.5)</b> · 제한시간 내 처치</div>',
+    });
+  }
   if (gm.cursedBanner) {
     gmItems.push({
       key: 'cursed',
@@ -732,15 +749,17 @@ function showBriefModal(info: BriefingInfo): void {
     const newKey =
       info.stage === 6
         ? 'moving'
-        : info.stage === 11
-          ? 'cursed'
-          : info.stage === 16
-            ? 'goblin'
-            : info.stage === 21
-              ? 'wind'
-              : info.stage === 31
-                ? 'mutator'
-                : 'twin';
+        : info.stage === 7
+          ? 'raid'
+          : info.stage === 11
+            ? 'cursed'
+            : info.stage === 16
+              ? 'goblin'
+              : info.stage === 21
+                ? 'wind'
+                : info.stage === 31
+                  ? 'mutator'
+                  : 'twin';
     gmItems.sort((a, b) => (a.key === newKey ? -1 : b.key === newKey ? 1 : 0));
   }
   const gmBox = $id('briefGimmickBox');
@@ -808,24 +827,41 @@ function handleFinish(res: BattleResult): void {
 
   $id('hudBar')?.classList.add('hidden');
   const resStarsEl = $id('resStars');
-  setText('resSign', res.win ? (res.isSiege ? '🏰 적 성채 함락!' : '🏆 전투 승리!') : '💀 방어선 돌파됨');
+  setText(
+    'resSign',
+    res.win
+      ? res.isRaid
+        ? '👁️ 심연의 거신 토벌!'
+        : res.isSiege
+          ? '🏰 적 성채 함락!'
+          : '🏆 전투 승리!'
+      : res.raidTimeout
+        ? '⏰ 제한시간 초과'
+        : '💀 방어선 돌파됨',
+  );
   if (resStarsEl) {
     resStarsEl.textContent = res.win ? renderStarsText(res.stars) : '☆☆☆';
     resStarsEl.style.fontSize = '24px';
   }
   const starMsg =
     res.stars === 3
-      ? '하드코어 병목 무실점 완벽 방어! (★★★)'
+      ? res.isRaid
+        ? '하드코어 속전속결/무실점 토벌! (★★★)'
+        : '하드코어 병목 무실점 완벽 방어! (★★★)'
       : res.stars === 2
         ? '하드코어 전선 돌파! (★★☆)'
         : '표준 클리어 · 하드코어로 ★★~★★★ 도전! (★☆☆)';
   setText(
     'resSub',
     res.win
-      ? res.isSiege
-        ? `적의 성채를 완벽히 무너뜨렸습니다! · ${starMsg}`
-        : `STAGE ${S.stage} 클리어 · ${starMsg}`
-      : '열린 공격로 방어와 배수/기물 공략을 조합해 재도전하세요!',
+      ? res.isRaid
+        ? `심연의 수호 거신을 완벽히 토벌했습니다! · ${starMsg}`
+        : res.isSiege
+          ? `적의 성채를 완벽히 무너뜨렸습니다! · ${starMsg}`
+          : `STAGE ${S.stage} 클리어 · ${starMsg}`
+      : res.raidTimeout
+        ? '거신의 약점 노출(×1.5) 타이밍에 화력을 집중해 재도전하세요!'
+        : '열린 공격로 방어와 배수/기물 공략을 조합해 재도전하세요!',
   );
   setText('btnResMain', res.win ? '다음 스테이지 ▶' : '⚔️ 다시 도전');
 
@@ -1084,7 +1120,7 @@ function showUpgrade(): void {
   syncUI();
 }
 
-type GimmickTipKey = 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator';
+type GimmickTipKey = 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator' | 'raid';
 const HIDE_GIMMICK_KEY = 'cannon_rush_hidden_gimmicks_v1';
 let memHiddenGimmicks: GimmickTipKey[] = [];
 let pendingGimmickKeys: GimmickTipKey[] = [];
@@ -1097,7 +1133,7 @@ function loadHiddenGimmicks(): Set<GimmickTipKey> {
       if (Array.isArray(arr)) {
         const valid = arr.filter(
           (k): k is GimmickTipKey =>
-            k === 'moving' || k === 'cursed' || k === 'goblin' || k === 'wind' || k === 'mutator',
+            k === 'moving' || k === 'cursed' || k === 'goblin' || k === 'wind' || k === 'mutator' || k === 'raid',
         );
         memHiddenGimmicks = valid;
         return new Set(valid);
@@ -1138,6 +1174,10 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = 
   mutator: {
     head: '🌀 돌연변이 & 쌍보스 (31+)',
     body: 'ST 31+ <b>전장 돌연변이</b> · ST 35+ 5배수 <b>쌍보스 동시 강림</b>',
+  },
+  raid: {
+    head: '👁️ 심연의 왕좌: 거신 토벌전',
+    body: '제한시간 내 수호 거신 처치 시 승리 · 내려찍기 후 <b>약점 노출(피해 ×1.5)</b> 집중 공략',
   },
 };
 
@@ -1448,6 +1488,7 @@ const actions: Record<string, () => void> = {
   startGame: () => {
     const gm = getStageGimmicks(S.stage);
     const activeKeys: GimmickTipKey[] = [];
+    if (isRaidStage(S.stage)) activeKeys.push('raid');
     if (gm.cursedBanner) activeKeys.push('cursed');
     else if (gm.movingBanner) activeKeys.push('moving');
     if (gm.goldGoblin) activeKeys.push('goblin');
@@ -1464,6 +1505,7 @@ const actions: Record<string, () => void> = {
 
     const newMilestone =
       S.stage === 6 ||
+      S.stage === 7 ||
       S.stage === 11 ||
       S.stage === 16 ||
       S.stage === 21 ||
@@ -1472,13 +1514,15 @@ const actions: Record<string, () => void> = {
     const newKey: GimmickTipKey | null = newMilestone
       ? S.stage === 6
         ? 'moving'
-        : S.stage === 11
-          ? 'cursed'
-          : S.stage === 16
-            ? 'goblin'
-            : S.stage === 21
-              ? 'wind'
-              : 'mutator'
+        : S.stage === 7
+          ? 'raid'
+          : S.stage === 11
+            ? 'cursed'
+            : S.stage === 16
+              ? 'goblin'
+              : S.stage === 21
+                ? 'wind'
+                : 'mutator'
       : null;
     if (newKey) {
       pending.sort((a, b) => (a === newKey ? -1 : b === newKey ? 1 : 0));

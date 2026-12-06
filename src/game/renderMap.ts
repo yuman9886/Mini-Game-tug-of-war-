@@ -398,6 +398,7 @@ export function drawBgMap(
   ti: number,
   floorTileImg?: HTMLImageElement | null,
   backdropImg?: HTMLImageElement | null,
+  hasThroneSprite = false,
 ): void {
   const bgCtx = ctx;
 
@@ -419,7 +420,7 @@ export function drawBgMap(
         ? 'rgba(186,230,253,0.14)'
         : ti === 1
           ? 'rgba(217,119,6,0.12)'
-          : ti === 2
+          : ti === 2 || ti === 5
             ? 'rgba(49,46,129,0.22)'
             : ti === 3
               ? 'rgba(124,45,18,0.20)'
@@ -453,7 +454,7 @@ export function drawBgMap(
     skyGrad.addColorStop(0.28, '#f59e0b');
     skyGrad.addColorStop(0.45, '#334155');
     skyGrad.addColorStop(1, '#0f172a');
-  } else if (ti === 2) {
+  } else if (ti === 2 || ti === 5) {
     skyGrad.addColorStop(0, '#02040a');
     skyGrad.addColorStop(0.15, '#1e1b4b');
     skyGrad.addColorStop(0.25, '#312e81');
@@ -536,7 +537,7 @@ export function drawBgMap(
     bgCtx.lineTo(0, 182);
     bgCtx.closePath();
     bgCtx.fill();
-  } else if (ti === 2) {
+  } else if (ti === 2 || ti === 5) {
     // Abyssal night moon & glowing arcane chasm mist
     const moonGrad = bgCtx.createRadialGradient(W * 0.5, 116, 4, W * 0.5, 116, 95);
     moonGrad.addColorStop(0, 'rgba(196,181,253,0.75)');
@@ -786,7 +787,7 @@ export function drawBgMap(
     floorGrad.addColorStop(0.35, '#b69b75');
     floorGrad.addColorStop(0.75, '#cfb38a');
     floorGrad.addColorStop(1, '#dcc29a');
-  } else if (ti === 2) {
+  } else if (ti === 2 || ti === 5) {
     floorGrad.addColorStop(0, '#4b5563');
     floorGrad.addColorStop(0.35, '#6b7280');
     floorGrad.addColorStop(0.75, '#9ca3af');
@@ -826,7 +827,7 @@ export function drawBgMap(
   }
 
   // Smooth horizon blend along top road spawn boundary when custom backdrop is active
-  if (backdropImg) {
+  if (backdropImg && ti !== 5) {
     bgCtx.save();
     traceRoad();
     bgCtx.clip();
@@ -848,7 +849,7 @@ export function drawBgMap(
 
   // Perspective horizontal stone/plank courses (spacing compresses toward top!)
   bgCtx.strokeStyle =
-    ti === 2 || ti === 4 ? 'rgba(15,23,42,0.24)' : ti === 3 ? 'rgba(24,10,8,0.28)' : 'rgba(69,36,12,0.16)';
+    ti === 2 || ti === 4 || ti === 5 ? 'rgba(15,23,42,0.24)' : ti === 3 ? 'rgba(24,10,8,0.28)' : 'rgba(69,36,12,0.16)';
   bgCtx.lineWidth = 1.2;
   for (let wy = MAP_TOP + 22; wy < H; wy += 28) {
     const b = wallBounds(ti, wy);
@@ -863,7 +864,7 @@ export function drawBgMap(
   // Converging perspective longitudinal lane seams
   const laneXs = ti === 3 || ti === 4 ? [DIV4_1, DIV4_2, DIV4_3] : [95, DIV_L, 210, DIV_R, 325];
   bgCtx.strokeStyle =
-    ti === 2
+    ti === 2 || ti === 5
       ? 'rgba(30,41,59,0.24)'
       : ti === 4
         ? 'rgba(251,191,36,0.18)'
@@ -880,13 +881,13 @@ export function drawBgMap(
     bgCtx.stroke();
   }
 
-  // Subtle glowing rune carpet along center of Stage 3 abyssal bridge
-  if (ti === 2) {
+  // Subtle glowing rune carpet along center of Stage 3 abyssal bridge & Abyssal Throne Raid
+  if (ti === 2 || ti === 5) {
     const cTopL = projectPoint(188, MAP_TOP);
     const cTopR = projectPoint(232, MAP_TOP);
     const cBotL = projectPoint(188, H);
     const cBotR = projectPoint(232, H);
-    bgCtx.fillStyle = 'rgba(99,102,241,0.13)';
+    bgCtx.fillStyle = ti === 5 ? 'rgba(139,92,246,0.18)' : 'rgba(99,102,241,0.13)';
     bgCtx.beginPath();
     bgCtx.moveTo(cTopL.x, cTopL.y);
     bgCtx.lineTo(cTopR.x, cTopR.y);
@@ -910,8 +911,8 @@ export function drawBgMap(
       ? 'rgba(186,230,253,0.24)'
       : ti === 1
         ? 'rgba(251,191,36,0.18)'
-        : ti === 2
-          ? 'rgba(99,102,241,0.22)'
+        : ti === 2 || ti === 5
+          ? 'rgba(139,92,246,0.22)'
           : ti === 4
             ? 'rgba(245,158,11,0.22)'
             : 'rgba(249,115,22,0.24)',
@@ -924,11 +925,11 @@ export function drawBgMap(
 
   // 5. Raised 3D Left & Right Parapet Walls (2.5D cartoon stone / antique bronze)
   const wallDark =
-    ti === 0 ? '#334155' : ti === 1 ? '#5c4028' : ti === 2 ? '#1e2433' : ti === 3 ? '#241614' : '#1f2937';
+    ti === 0 ? '#334155' : ti === 1 ? '#5c4028' : ti === 2 || ti === 5 ? '#1e2433' : ti === 3 ? '#241614' : '#1f2937';
   const wallMid =
-    ti === 0 ? '#64748b' : ti === 1 ? '#8f6841' : ti === 2 ? '#3b4459' : ti === 3 ? '#4a2d28' : '#475569';
+    ti === 0 ? '#64748b' : ti === 1 ? '#8f6841' : ti === 2 || ti === 5 ? '#3b4459' : ti === 3 ? '#4a2d28' : '#475569';
   const wallTop =
-    ti === 0 ? '#cbd5e1' : ti === 1 ? '#cfa56a' : ti === 2 ? '#7c8aa3' : ti === 3 ? '#9a4a2c' : '#a68344';
+    ti === 0 ? '#cbd5e1' : ti === 1 ? '#cfa56a' : ti === 2 || ti === 5 ? '#7c8aa3' : ti === 3 ? '#9a4a2c' : '#a68344';
 
   const drawSideParapet = (pts: Array<{ x: number; y: number; s: number }>, dir: -1 | 1) => {
     // Base wall body
@@ -996,7 +997,7 @@ export function drawBgMap(
   drawSideParapet(leftPts, -1);
   drawSideParapet(rightPts, 1);
 
-  // 6. Siege Castle Base Strip (ti === 4) or Soft Fog-of-War Road Horizon Blend (ti 0..3)
+  // 6. Siege Castle Base Strip (ti === 4), Abyssal Throne Dais (ti === 5), or Soft Fog-of-War Road Horizon Blend (ti 0..3)
   const nb = wallBounds(ti, MAP_TOP);
   const pFL = projectPoint(nb[0] - 8, MAP_TOP);
   const pFR = projectPoint(nb[1] + 8, MAP_TOP);
@@ -1008,6 +1009,66 @@ export function drawBgMap(
     bgCtx.fillRect(pFL.x, fortY - 6, fortW, 10);
     bgCtx.fillStyle = '#334155';
     bgCtx.fillRect(pFL.x + 2, fortY - 4, fortW - 4, 6);
+  } else if (ti === 5) {
+    // Abyssal Throne Dais & Canvas2D obsidian throne fallback when prop-throne sprite is absent
+    const tp = projectPoint(210, 148);
+    const ts = tp.s;
+    bgCtx.save();
+    bgCtx.translate(tp.x, tp.y);
+    bgCtx.scale(ts, ts);
+    // Runic obsidian dais shadow
+    const daisGlow = bgCtx.createRadialGradient(0, 16, 12, 0, 16, 96);
+    daisGlow.addColorStop(0, 'rgba(139,92,246,0.34)');
+    daisGlow.addColorStop(0.6, 'rgba(88,28,135,0.16)');
+    daisGlow.addColorStop(1, 'rgba(15,23,42,0)');
+    bgCtx.fillStyle = daisGlow;
+    bgCtx.beginPath();
+    bgCtx.ellipse(0, 16, 96, 38, 0, 0, Math.PI * 2);
+    bgCtx.fill();
+
+    if (!hasThroneSprite) {
+      // Stepped obsidian dais
+      bgCtx.fillStyle = '#0f172a';
+      rRect(bgCtx, -72, 2, 144, 24, 6);
+      bgCtx.fill();
+      bgCtx.strokeStyle = '#6d28d9';
+      bgCtx.lineWidth = 1.8;
+      bgCtx.stroke();
+      bgCtx.fillStyle = '#1e1b4b';
+      rRect(bgCtx, -54, -10, 108, 20, 5);
+      bgCtx.fill();
+      // Jagged obsidian throne backrest & twin spires
+      const thGrad = bgCtx.createLinearGradient(0, -108, 0, 0);
+      thGrad.addColorStop(0, '#312e81');
+      thGrad.addColorStop(0.55, '#1e1b4b');
+      thGrad.addColorStop(1, '#09090b');
+      bgCtx.fillStyle = thGrad;
+      bgCtx.beginPath();
+      bgCtx.moveTo(-42, 0);
+      bgCtx.lineTo(-48, -62);
+      bgCtx.lineTo(-28, -94);
+      bgCtx.lineTo(-14, -74);
+      bgCtx.lineTo(0, -112);
+      bgCtx.lineTo(14, -74);
+      bgCtx.lineTo(28, -94);
+      bgCtx.lineTo(48, -62);
+      bgCtx.lineTo(42, 0);
+      bgCtx.closePath();
+      bgCtx.fill();
+      bgCtx.strokeStyle = '#a855f7';
+      bgCtx.lineWidth = 2;
+      bgCtx.stroke();
+      // Glowing violet rune eye at throne crest
+      bgCtx.fillStyle = '#c084fc';
+      bgCtx.beginPath();
+      bgCtx.arc(0, -68, 7, 0, Math.PI * 2);
+      bgCtx.fill();
+      bgCtx.fillStyle = '#fef08a';
+      bgCtx.beginPath();
+      bgCtx.arc(0, -68, 3, 0, Math.PI * 2);
+      bgCtx.fill();
+    }
+    bgCtx.restore();
   } else {
     const fogTint =
       ti === 0
@@ -1069,7 +1130,7 @@ export function drawBgMap(
       draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, DIV_R, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
     }
     draw3DWallStrip(bgCtx, DIV_L, DIV_TOP, DIV_L, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
-    if (ti === 0) {
+    if (ti === 0 || ti === 5) {
       draw3DWallStrip(bgCtx, DIV_R, DIV_TOP, DIV_R, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
     }
   }

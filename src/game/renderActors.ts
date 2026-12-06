@@ -51,6 +51,7 @@ export interface DynamicOverlayState {
     overlord?: boolean;
     behemoth?: boolean;
     summoner?: boolean;
+    colossus?: boolean;
     elite?: boolean;
     paladin?: boolean;
     archmage?: boolean;
@@ -454,41 +455,76 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
   }
 
   // 9. Styled Boss Nameplate & Gradient HP Bar
+  const isColossus = bs.bossType === 'colossus';
   const isBehemoth = bs.bossType === 'behemoth';
   const isSummoner = bs.bossType === 'summoner';
-  const barW = (isBehemoth ? 76 : 54) * s;
-  const barH = Math.max(6, 7.2 * s);
-  const by = isBehemoth
-    ? Math.max(96, p.y - 142 * s)
-    : Math.max(102, p.y - (isSummoner ? 74 : 62) * s);
-  const title = isBehemoth
+  const barW = isColossus ? Math.min(176, 152 * s) : (isBehemoth ? 76 : 54) * s;
+  const barH = isColossus ? Math.max(8, 9.5 * s) : Math.max(6, 7.2 * s);
+  const by = isColossus
+    ? Math.max(82, p.y - 162 * s)
+    : isBehemoth
+      ? Math.max(96, p.y - 142 * s)
+      : Math.max(102, p.y - (isSummoner ? 74 : 62) * s);
+  const title = isColossus
     ? bs.bossPhase === 'recover'
-      ? '🌋 용암 거수 (약점!)'
-      : '🌋 용암 거수'
-    : isSummoner
-      ? '🔮 공허의 소환군주'
-      : '👑 심연의 패왕';
-  const titleCol = isBehemoth ? (bs.bossPhase === 'recover' ? '#fef08a' : '#fdba74') : isSummoner ? '#e9d5ff' : '#f5d0fe';
+      ? '⚡ 약점 노출! 피해 ×1.5'
+      : '👁️ 심연의 수호 거신'
+    : isBehemoth
+      ? bs.bossPhase === 'recover'
+        ? '🌋 용암 거수 (약점!)'
+        : '🌋 용암 거수'
+      : isSummoner
+        ? '🔮 공허의 소환군주'
+        : '👑 심연의 패왕';
+  const titleCol = isColossus
+    ? bs.bossPhase === 'recover'
+      ? '#fef08a'
+      : '#e9d5ff'
+    : isBehemoth
+      ? bs.bossPhase === 'recover'
+        ? '#fef08a'
+        : '#fdba74'
+      : isSummoner
+        ? '#e9d5ff'
+        : '#f5d0fe';
 
-  ctx.font = `900 ${Math.max(9.5, Math.round(11 * s))}px ${FONT}`;
+  ctx.font = `900 ${Math.max(isColossus ? 11 : 9.5, Math.round((isColossus ? 12.5 : 11) * s))}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.strokeStyle = '#09090b';
-  ctx.lineWidth = 3;
-  ctx.strokeText(title, p.x, by - 4 * s);
+  ctx.lineWidth = 3.2;
+  ctx.strokeText(title, p.x, by - 5 * s);
   ctx.fillStyle = titleCol;
-  ctx.fillText(title, p.x, by - 4 * s);
+  ctx.fillText(title, p.x, by - 5 * s);
 
   ctx.fillStyle = '#09090b';
   rRect(ctx, p.x - barW * 0.5 - 1.5, by - 1.5, barW + 3, barH + 3, 3.5);
   ctx.fill();
-  ctx.strokeStyle = isBehemoth ? '#f97316' : isSummoner ? '#c084fc' : '#fbbf24';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = isColossus
+    ? bs.bossPhase === 'recover'
+      ? '#fde047'
+      : '#c084fc'
+    : isBehemoth
+      ? '#f97316'
+      : isSummoner
+        ? '#c084fc'
+        : '#fbbf24';
+  ctx.lineWidth = isColossus ? 1.6 : 1.2;
   ctx.stroke();
 
   const fillW = barW * Math.max(0, Math.min(1, bs.hp / Math.max(1, bs.maxHp)));
   if (fillW > 0.5) {
     const hpGrad = ctx.createLinearGradient(p.x - barW * 0.5, by, p.x + barW * 0.5, by);
-    if (isBehemoth) {
+    if (isColossus) {
+      if (bs.bossPhase === 'recover') {
+        hpGrad.addColorStop(0, '#f59e0b');
+        hpGrad.addColorStop(0.55, '#fde047');
+        hpGrad.addColorStop(1, '#fef9c3');
+      } else {
+        hpGrad.addColorStop(0, '#581c87');
+        hpGrad.addColorStop(0.55, '#a855f7');
+        hpGrad.addColorStop(1, '#f43f5e');
+      }
+    } else if (isBehemoth) {
       hpGrad.addColorStop(0, '#dc2626');
       hpGrad.addColorStop(0.55, '#f97316');
       hpGrad.addColorStop(1, '#fde047');
@@ -504,6 +540,17 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
     ctx.fillStyle = hpGrad;
     rRect(ctx, p.x - barW * 0.5, by, fillW, barH, 2);
     ctx.fill();
+  }
+
+  if (isColossus) {
+    const hpTxt = `${Math.max(0, Math.ceil(bs.hp)).toLocaleString()} / ${Math.ceil(bs.maxHp).toLocaleString()}`;
+    ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#09090b';
+    ctx.lineWidth = 2.8;
+    ctx.strokeText(hpTxt, p.x, by + barH + 11 * s);
+    ctx.fillStyle = bs.bossPhase === 'recover' ? '#fef08a' : '#f8fafc';
+    ctx.fillText(hpTxt, p.x, by + barH + 11 * s);
   }
 }
 
@@ -1352,7 +1399,8 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i];
     if (a.kind === 'boss' && a.boss) {
-      if (a.boss.bossType === 'behemoth') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.behemoth);
+      if (a.boss.bossType === 'colossus') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.colossus);
+      else if (a.boss.bossType === 'behemoth') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.behemoth);
       else if (a.boss.bossType === 'summoner') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.summoner);
       else if (a.boss.bossType === 'overlord') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.overlord);
       else drawSiegeBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.giant);

@@ -44,6 +44,7 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'prop-ram-workshop', path: 'assets/props/prop-ram-workshop.png', displayH: 64 },
   { key: 'prop-rope', path: 'assets/props/prop-rope.png', displayH: 32 },
   { key: 'prop-castle', path: 'assets/props/prop-castle.png', displayH: 112 },
+  { key: 'prop-throne', path: 'assets/props/prop-throne.png', displayH: 132 },
   { key: 'gate-arch', path: 'assets/props/gate-arch.png', displayH: 60 },
   { key: 'banner-moving', path: 'assets/props/banner-moving.png', displayH: 34 },
   { key: 'banner-lane', path: 'assets/props/banner-lane.png', displayH: 30 },
