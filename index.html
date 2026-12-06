@@ -62,6 +62,9 @@
 
     <!-- Main Lobby & Upgrade Shell -->
     <div id="mainShell" class="in-portal">
+      <img id="homeBgImg" class="home-bg-img" alt="" />
+      <div class="home-bg-vignette" aria-hidden="true"></div>
+
       <div class="wood top-bar row">
         <div class="brand-title">
           <div style="font-size:10px;color:#fcd34d;font-weight:800;letter-spacing:.4px">ROYAL CROWD DEFENSE</div>
@@ -79,33 +82,35 @@
 
       <!-- Main Portal Home Screen -->
       <div id="screenMainHome" class="screen home-hub">
-        <div class="home-crest">
-          <div class="home-crest-wings" aria-hidden="true"></div>
-          <div class="home-crest-shield" aria-hidden="true"></div>
-          <div class="home-crest-title">탑 로드</div>
-          <div class="home-crest-ribbon">크라우드 디펜스</div>
+        <div class="home-logo-wrap">
+          <img id="homeLogoImg" class="home-logo-img" alt="탑 로드: 크라우드 디펜스" />
         </div>
 
         <div class="home-spacer"></div>
 
         <div class="home-cta-wrap">
-          <div id="homeLatestBadge" class="home-stage-pill">STAGE 1</div>
-          <button type="button" data-act="openStageSelect" class="b-gold home-cta-btn">⚔️ 스테이지 선택</button>
+          <div class="home-cta-frame">
+            <div id="homeLatestBadge" class="home-stage-pill">STAGE 1</div>
+            <button type="button" data-act="openStageSelect" class="b-gold home-cta-btn">
+              <img id="icSwords" class="cta-ic-img" alt="" />
+              <span>스테이지 선택</span>
+            </button>
+          </div>
         </div>
 
         <div class="wood home-dock">
           <button type="button" data-act="openUpgradeFromHome" class="b-blue home-nav-btn">
-            <span class="hn-ic">⚒️</span>
+            <img id="icForge" class="hn-ic-img" alt="" />
             <span>강화소</span>
           </button>
-          <button type="button" data-act="dummyAchieve" class="b-wood home-nav-btn is-dummy">
+          <button type="button" data-act="dummyAchieve" class="b-bronze home-nav-btn is-dummy">
             <span class="hn-lock">🔒</span>
-            <span class="hn-ic">🏆</span>
+            <img id="icAchieve" class="hn-ic-img" alt="" />
             <span>업적</span>
           </button>
           <button type="button" data-act="dummyShop" class="b-emerald home-nav-btn is-dummy">
             <span class="hn-lock">🔒</span>
-            <span class="hn-ic">💎</span>
+            <img id="icShop" class="hn-ic-img" alt="" />
             <span>상점</span>
           </button>
         </div>

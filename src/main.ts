@@ -759,12 +759,23 @@ function shareToast(msg: string): void {
   }
 }
 
-const homeBgUrl = `${import.meta.env.BASE_URL}assets/maps/home-bg.png`;
-const homeBgProbe = new Image();
-homeBgProbe.onload = () => {
-  $id('mainShell')?.style.setProperty('--home-bg-img', `url("${homeBgUrl}")`);
-};
-homeBgProbe.src = homeBgUrl;
+const base = import.meta.env.BASE_URL;
+const homeAssets: [string, string][] = [
+  ['homeBgImg', `${base}assets/maps/home-bg.png`],
+  ['homeLogoImg', `${base}assets/ui/home-logo.png`],
+  ['icSwords', `${base}assets/ui/icon-swords.png`],
+  ['icForge', `${base}assets/ui/icon-forge.png`],
+  ['icAchieve', `${base}assets/ui/icon-achieve.png`],
+  ['icShop', `${base}assets/ui/icon-shop.png`],
+];
+for (const [id, src] of homeAssets) {
+  const img = $id(id) as HTMLImageElement | null;
+  if (!img) continue;
+  img.onerror = () => {
+    img.style.display = 'none';
+  };
+  img.src = src;
+}
 
 let toastTimer: number | null = null;
 function showToast(msg: string): void {
