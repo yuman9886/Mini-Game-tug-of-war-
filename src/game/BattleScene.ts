@@ -3744,18 +3744,14 @@ export class BattleScene extends Phaser.Scene {
       const bu = this.blue[i];
       if (bu.dead || bu.power <= 0) continue;
 
-      // Enlarged body (r=36) + extended slam/recover axe (y+52, r=54) hitboxes for Lava Behemoth
+      // Body-only hitbox (r=30) for Lava Behemoth across all phases (excludes axe/shockwave visuals)
       if (livingBehemoths.length > 0) {
         let hitBehemoth = false;
         for (let sb = 0; sb < livingBehemoths.length && !bu.dead; sb++) {
           const beh = livingBehemoths[sb];
           if (beh.dead) continue;
           const bodyD2 = (bu.x - beh.x) * (bu.x - beh.x) + (bu.y - beh.y) * (bu.y - beh.y);
-          const isSlamOrRec = beh.bossPhase === 'slam' || beh.bossPhase === 'recover';
-          const axeD2 = isSlamOrRec
-            ? (bu.x - beh.x) * (bu.x - beh.x) + (bu.y - (beh.y + 52)) * (bu.y - (beh.y + 52))
-            : Number.POSITIVE_INFINITY;
-          if (bodyD2 <= 36 * 36 || axeD2 <= 54 * 54) {
+          if (bodyD2 <= 30 * 30) {
             hitBehemoth = true;
             const dmgMult = beh.bossPhase === 'recover' ? 1.25 : 1;
             const effDeal = Math.min(beh.hp, bu.power * dmgMult);
@@ -3776,7 +3772,7 @@ export class BattleScene extends Phaser.Scene {
             if (this.rings.length < 36) {
               this.rings.push({
                 x: (bu.x + beh.x) * 0.5,
-                y: (bu.y + beh.y + (axeD2 <= 54 * 54 ? 26 : 0)) * 0.5,
+                y: (bu.y + beh.y) * 0.5,
                 r: 3,
                 max: killed ? 52 : 11,
                 col: killed ? '#f97316' : '#fde047',

@@ -1,0 +1,234 @@
+export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || '';
+export const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '';
+
+const PROFILE_KEY = 'cannon_rush_player_profile_v1';
+const LOCAL_SCORE_KEY = 'cannon_rush_local_lb_score_v1';
+
+const NAME_PREFIXES = [
+  '왕실포수',
+  '철벽기사',
+  '황금대장',
+  '성채파괴자',
+  '서리사수',
+  '화염포병',
+  '심연사냥꾼',
+  '전설지휘관',
+];
+
+export interface PlayerProfile {
+  id: string;
+  name: string;
+}
+
+export interface LeaderboardEntry {
+  player_id: string;
+  nickname: string;
+  max_stage: number;
+  stars: number;
+  best_endless: number;
+  updated_at?: string;
+}
+
+interface LocalScoreCache {
+  max_stage: number;
+  stars: number;
+  best_endless: number;
+  updated_at: string;
+}
+
+const memStore: Record<string, string> = {};
+
+function readStorage(key: string): string | null {
+  try {
+    const v = localStorage.getItem(key);
+    if (v !== null) return v;
+  } catch {
+    // ignore storage access errors
+  }
+  return memStore[key] ?? null;
+}
+
+function writeStorage(key: string, val: string): void {
+  memStore[key] = val;
+  try {
+    localStorage.setItem(key, val);
+  } catch {
+    // ignore storage access errors
+  }
+}
+
+function genPlayerId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch {
+    // fallback below
+  }
+  let hex = '';
+  for (let i = 0; i < 16; i++) {
+    hex += Math.floor(Math.random() * 16).toString(16);
+  }
+  return hex;
+}
+
+function genDefaultName(): string {
+  const prefix = NAME_PREFIXES[Math.floor(Math.random() * NAME_PREFIXES.length)];
+  const num = 1000 + Math.floor(Math.random() * 9000);
+  return `${prefix}-${num}`;
+}
+
+export function getPlayerProfile(): PlayerProfile {
+  const raw = readStorage(PROFILE_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
+      if (typeof parsed.id === 'string' && parsed.id.trim().length > 0) {
+        const name =
+          typeof parsed.name === 'string' && parsed.name.trim().length > 0
+            ? parsed.name.trim().slice(0, 12)
+            : genDefaultName();
+        return { id: parsed.id, name };
+      }
+    } catch {
+      // recreate below
+    }
+  }
+  const created: PlayerProfile = { id: genPlayerId(), name: genDefaultName() };
+  writeStorage(PROFILE_KEY, JSON.stringify(created));
+  return created;
+}
+
+export function setPlayerNickname(raw: string): PlayerProfile {
+  const prof = getPlayerProfile();
+  const clean = raw.trim().slice(0, 12);
+  if (!clean) return prof;
+  const updated: PlayerProfile = { id: prof.id, name: clean };
+  writeStorage(PROFILE_KEY, JSON.stringify(updated));
+  return updated;
+}
+
+function getLocalScore(): LocalScoreCache {
+  const raw = readStorage(LOCAL_SCORE_KEY);
+  if (raw) {
+    try {
+      const p = JSON.parse(raw) as Partial<LocalScoreCache>;
+      return {
+        max_stage: Math.max(1, Math.floor(Number(p.max_stage) || 1)),
+        stars: Math.max(0, Math.floor(Number(p.stars) || 0)),
+        best_endless: Math.max(0, Math.floor(Number(p.best_endless) || 0)),
+        updated_at: typeof p.updated_at === 'string' ? p.updated_at : new Date().toISOString(),
+      };
+    } catch {
+      // fallback below
+    }
+  }
+  return { max_stage: 1, stars: 0, best_endless: 0, updated_at: new Date().toISOString() };
+}
+
+function updateLocalScore(maxStage: number, stars: number, bestEndless: number): LocalScoreCache {
+  const prev = getLocalScore();
+  const next: LocalScoreCache = {
+    max_stage: Math.max(prev.max_stage, Math.max(1, Math.floor(maxStage || 1))),
+    stars: Math.max(prev.stars, Math.max(0, Math.floor(stars || 0))),
+    best_endless: Math.max(prev.best_endless, Math.max(0, Math.floor(bestEndless || 0))),
+    updated_at: new Date().toISOString(),
+  };
+  writeStorage(LOCAL_SCORE_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function isRemoteLeaderboardEnabled(): boolean {
+  return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+}
+
+function restHeaders(): Record<string, string> {
+  return {
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    'Content-Type': 'application/json',
+  };
+}
+
+export async function submitScore(maxStage: number, stars: number, bestEndless: number): Promise<void> {
+  const prof = getPlayerProfile();
+  const best = updateLocalScore(maxStage, stars, bestEndless);
+  if (!isRemoteLeaderboardEnabled()) return;
+
+  const base = SUPABASE_URL.replace(/\/+$/, '');
+  try {
+    const rpcRes = await fetch(`${base}/rest/v1/rpc/submit_score`, {
+      method: 'POST',
+      headers: restHeaders(),
+      body: JSON.stringify({
+        p_player_id: prof.id,
+        p_nickname: prof.name,
+        p_max_stage: best.max_stage,
+        p_stars: best.stars,
+        p_best_endless: best.best_endless,
+      }),
+    });
+    if (rpcRes.ok) return;
+
+    // Fallback to direct upsert if RPC is not deployed
+    await fetch(`${base}/rest/v1/leaderboard?on_conflict=player_id`, {
+      method: 'POST',
+      headers: {
+        ...restHeaders(),
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify({
+        player_id: prof.id,
+        nickname: prof.name,
+        max_stage: best.max_stage,
+        stars: best.stars,
+        best_endless: best.best_endless,
+        updated_at: best.updated_at,
+      }),
+    });
+  } catch {
+    // Offline or network error: ignore silently so gameplay is never affected
+  }
+}
+
+export async function fetchLeaderboard(
+  mode: 'stage' | 'endless',
+  limit = 50,
+): Promise<{ entries: LeaderboardEntry[]; myRank: number | null; remote: boolean }> {
+  const prof = getPlayerProfile();
+  const local = getLocalScore();
+  const localSelf: LeaderboardEntry = {
+    player_id: prof.id,
+    nickname: prof.name,
+    max_stage: local.max_stage,
+    stars: local.stars,
+    best_endless: local.best_endless,
+    updated_at: local.updated_at,
+  };
+
+  if (!isRemoteLeaderboardEnabled()) {
+    const entries = mode === 'endless' && localSelf.best_endless <= 0 ? [] : [localSelf];
+    return { entries, myRank: entries.length > 0 ? 1 : null, remote: false };
+  }
+
+  const base = SUPABASE_URL.replace(/\/+$/, '');
+  const query =
+    mode === 'stage'
+      ? `select=player_id,nickname,max_stage,stars,best_endless,updated_at&order=max_stage.desc,stars.desc,updated_at.asc&limit=${limit}`
+      : `select=player_id,nickname,max_stage,stars,best_endless,updated_at&best_endless=gt.0&order=best_endless.desc,max_stage.desc&limit=${limit}`;
+
+  try {
+    const res = await fetch(`${base}/rest/v1/leaderboard?${query}`, {
+      method: 'GET',
+      headers: restHeaders(),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as LeaderboardEntry[];
+    const entries = Array.isArray(data) ? data : [];
+    const idx = entries.findIndex((e) => e.player_id === prof.id);
+    return { entries, myRank: idx >= 0 ? idx + 1 : null, remote: true };
+  } catch {
+    const entries = mode === 'endless' && localSelf.best_endless <= 0 ? [] : [localSelf];
+    return { entries, myRank: entries.length > 0 ? 1 : null, remote: false };
+  }
+}

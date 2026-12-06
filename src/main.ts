@@ -37,6 +37,12 @@ import type { SaveData, UpgradeKey, SkillKey, CannonKey } from './game/stages';
 import { BattleScene } from './game/BattleScene';
 import type { HudSnapshot, HudSkillState, BattleResult, TacticalCardDef, BriefingInfo } from './game/BattleScene';
 import { sfx } from './game/audio';
+import {
+  getPlayerProfile,
+  setPlayerNickname,
+  submitScore,
+  fetchLeaderboard,
+} from './game/leaderboard';
 
 window.onerror = (msg, _src, ln) => {
   const el = document.getElementById('errToast');
@@ -617,6 +623,7 @@ function handleFinish(res: BattleResult): void {
 
   S.gold += res.unpaidGold + cBonus;
   save();
+  void submitScore(S.unlocked, totalStars(S), S.bestEndless);
   syncUI();
 
   $id('hudBar')?.classList.add('hidden');
@@ -934,6 +941,69 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = 
   },
 };
 
+let lbTab: 'stage' | 'endless' = 'stage';
+let lbReqSeq = 0;
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function renderLeaderboard(): Promise<void> {
+  const reqId = ++lbReqSeq;
+  const prof = getPlayerProfile();
+  const stageBtn = $id('btnLbTabStage');
+  const endlessBtn = $id('btnLbTabEndless');
+  if (stageBtn) stageBtn.className = lbTab === 'stage' ? 'b-gold' : 'b-off';
+  if (endlessBtn) endlessBtn.className = lbTab === 'endless' ? 'b-gold' : 'b-off';
+
+  const nickInput = $id('lbNickInput') as HTMLInputElement | null;
+  if (nickInput && document.activeElement !== nickInput) {
+    nickInput.value = prof.name;
+  }
+
+  setText('lbStatus', '⏳ 랭킹 불러오는 중...');
+  const { entries, myRank, remote } = await fetchLeaderboard(lbTab, 50);
+  if (reqId !== lbReqSeq) return;
+
+  setText('lbMyRank', myRank !== null ? `내 순위 #${myRank}` : '내 순위 -');
+  setText(
+    'lbStatus',
+    remote
+      ? `🌐 글로벌 실시간 랭킹 · 상위 ${entries.length}명`
+      : '📱 로컬 미리보기 (서버 연결 시 글로벌 랭킹 자동 동기화)',
+  );
+
+  const listEl = $id('lbList');
+  if (!listEl) return;
+  if (entries.length === 0) {
+    listEl.innerHTML =
+      lbTab === 'endless'
+        ? '<div class="lb-empty">아직 무한 생존 기록이 없습니다.<br>무한 생존 모드에 도전해보세요!</div>'
+        : '<div class="lb-empty">등록된 랭킹 기록이 없습니다.</div>';
+    return;
+  }
+
+  listEl.innerHTML = entries
+    .map((e, idx) => {
+      const rank = idx + 1;
+      const isMe = e.player_id === prof.id;
+      const rankBadge = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}`;
+      const rankCls = rank <= 3 ? `lb-rank top-${rank}` : 'lb-rank';
+      const scoreTxt =
+        lbTab === 'stage'
+          ? `ST ${e.max_stage} · ⭐${e.stars}`
+          : `${Number(e.best_endless || 0).toFixed(1)}초 · ST ${e.max_stage}`;
+      const meTag = isMe ? ' <span style="color:#fde047;font-size:10px">(나)</span>' : '';
+      return `<div class="lb-row${isMe ? ' is-me' : ''}"><span class="${rankCls}">${rankBadge}</span><span class="lb-name">${escapeHtml(e.nickname || '익명 지휘관')}${meTag}</span><span class="lb-score">${scoreTxt}</span></div>`;
+    })
+    .join('');
+}
+
 function launchBattleNow(): void {
   clearTimers();
   hideBanner();
@@ -950,6 +1020,7 @@ function launchBattleNow(): void {
   $id('game-root')?.classList.remove('locked');
   $id('mainShell')?.classList.add('hidden');
   $id('gimmickModal')?.classList.add('hidden');
+  $id('leaderboardModal')?.classList.add('hidden');
   $id('resultModal')?.classList.add('hidden');
   $id('pauseModal')?.classList.add('hidden');
   $id('briefModal')?.classList.add('hidden');
@@ -960,6 +1031,7 @@ function launchBattleNow(): void {
   syncSkillDock(
     S.equippedSkills.map((id) => ({ id, cd: 0, maxCd: SKILL_MAP[id].cd, active: 0 })),
   );
+  void submitScore(S.unlocked, totalStars(S), S.bestEndless);
   battleScene.startBattle(S.stage);
   syncUI();
 
@@ -984,6 +1056,38 @@ const actions: Record<string, () => void> = {
   tabUpg: () => showUpgrade(),
   dummyAchieve: () => showToast('🏆 업적 시스템은 곧 업데이트됩니다!'),
   dummyShop: () => showToast('💎 상점(패키지·보석)은 곧 오픈됩니다!'),
+  openLeaderboard: () => {
+    resetArm = false;
+    setText('btnReset', '초기화');
+    $id('leaderboardModal')?.classList.remove('hidden');
+    void submitScore(S.unlocked, totalStars(S), S.bestEndless).then(() => renderLeaderboard());
+  },
+  closeLeaderboard: () => {
+    $id('leaderboardModal')?.classList.add('hidden');
+  },
+  lbTabStage: () => {
+    lbTab = 'stage';
+    void renderLeaderboard();
+  },
+  lbTabEndless: () => {
+    lbTab = 'endless';
+    void renderLeaderboard();
+  },
+  lbRefresh: () => {
+    void renderLeaderboard();
+  },
+  lbSaveNick: () => {
+    const nickInput = $id('lbNickInput') as HTMLInputElement | null;
+    const raw = nickInput?.value ?? '';
+    if (!raw.trim()) {
+      showToast('⚠️ 1~12자의 지휘관 이름을 입력해주세요.');
+      return;
+    }
+    const updated = setPlayerNickname(raw);
+    if (nickInput) nickInput.value = updated.name;
+    showToast('✅ 지휘관 이름이 변경되었습니다!');
+    void submitScore(S.unlocked, totalStars(S), S.bestEndless).then(() => renderLeaderboard());
+  },
   gimmickClose: () => {
     $id('gimmickModal')?.classList.add('hidden');
     launchBattleNow();
@@ -1181,6 +1285,7 @@ const actions: Record<string, () => void> = {
     $id('pauseModal')?.classList.add('hidden');
     $id('cardModal')?.classList.add('hidden');
     $id('shareModal')?.classList.add('hidden');
+    $id('leaderboardModal')?.classList.add('hidden');
     $id('game-root')?.classList.add('locked');
     $id('gimmickModal')?.classList.remove('hidden');
   },
@@ -1198,6 +1303,7 @@ const actions: Record<string, () => void> = {
     save();
     $id('hudBar')?.classList.add('hidden');
     $id('gimmickModal')?.classList.add('hidden');
+    $id('leaderboardModal')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
     $id('briefModal')?.classList.add('hidden');
     $id('cardModal')?.classList.add('hidden');
@@ -1279,6 +1385,10 @@ document.addEventListener('click', (e) => {
   const target = e.target as HTMLElement | null;
   if (target && target.id === 'shareModal') {
     actions.closeShare();
+    return;
+  }
+  if (target && target.id === 'leaderboardModal') {
+    actions.closeLeaderboard();
     return;
   }
   const btn = target?.closest?.('button[data-act]') as HTMLButtonElement | null;

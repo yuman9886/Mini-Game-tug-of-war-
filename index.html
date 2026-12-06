@@ -74,6 +74,7 @@
           <div class="gold-pill">🪙 <span id="lobbyGold">0</span></div>
           <div class="gold-pill portal-stars">⭐ <span id="portalStars">0</span></div>
           <div class="top-bar-icons">
+            <button type="button" data-act="openLeaderboard" class="medallion" title="전 세계 랭킹">🏆</button>
             <button type="button" id="btnLobbyMute" data-act="toggleMute" class="medallion" title="소리 켜기/끄기">🔊</button>
             <button type="button" data-act="openShare" class="medallion" title="친구 공유">📲</button>
           </div>
@@ -103,10 +104,9 @@
             <img id="icForge" class="hn-ic-img" alt="" />
             <span>강화소</span>
           </button>
-          <button type="button" data-act="dummyAchieve" class="b-bronze home-nav-btn is-dummy">
-            <span class="hn-lock">🔒</span>
+          <button type="button" data-act="openLeaderboard" class="b-bronze home-nav-btn">
             <img id="icAchieve" class="hn-ic-img" alt="" />
-            <span>업적</span>
+            <span>랭킹</span>
           </button>
           <button type="button" data-act="dummyShop" class="b-emerald home-nav-btn is-dummy">
             <span class="hn-lock">🔒</span>
@@ -368,6 +368,28 @@
         <button type="button" data-act="copyUrl" class="b-blue" style="width:100%;padding:9.5px;font-size:12.5px;margin-bottom:6px">🔗 게임 주소(URL) 복사</button>
         <button type="button" data-act="copyRecord" class="b-wood" style="width:100%;padding:9px;font-size:12px">🏅 내 부대 전적 복사</button>
         <div id="shareMsg" class="hidden" style="margin-top:8px;padding:6px;border-radius:8px;background:#14532d;color:#bbf7d0;font-size:11px;font-weight:800"></div>
+      </div>
+    </div>
+
+    <!-- Global Leaderboard Modal -->
+    <div id="leaderboardModal" class="modal-bg hidden" style="z-index:52">
+      <div class="wood modal-box lb-modal-box">
+        <div class="ribbon">🏆 전 세계 지휘관 랭킹</div>
+        <div class="lb-tabs">
+          <button type="button" id="btnLbTabStage" data-act="lbTabStage" class="b-gold" style="padding:7px 4px;font-size:11.5px">⚔️ 최대 스테이지</button>
+          <button type="button" id="btnLbTabEndless" data-act="lbTabEndless" class="b-off" style="padding:7px 4px;font-size:11.5px">♾️ 무한 생존</button>
+        </div>
+        <div class="lb-nick-row">
+          <input id="lbNickInput" class="lb-nick-input" type="text" maxlength="12" placeholder="지휘관 이름 (1~12자)" />
+          <button type="button" data-act="lbSaveNick" class="b-blue" style="padding:7px 10px;font-size:11.5px">변경</button>
+          <span id="lbMyRank" class="lb-my-rank">내 순위 -</span>
+        </div>
+        <div id="lbStatus" class="lb-status">랭킹 불러오는 중...</div>
+        <div id="lbList" class="lb-list"></div>
+        <div class="grid2">
+          <button type="button" data-act="lbRefresh" class="b-blue" style="padding:9px;font-size:12px">🔄 새로고침</button>
+          <button type="button" data-act="closeLeaderboard" class="b-wood" style="padding:9px;font-size:12px">닫기</button>
+        </div>
       </div>
     </div>
   </div>
