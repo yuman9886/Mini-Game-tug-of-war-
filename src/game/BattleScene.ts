@@ -28,6 +28,7 @@ import {
   getRopeDmg,
   getSkillStats,
   projectPoint,
+  unitPerspScale,
   getSpec,
   getEnemySpawnRate,
   getEnemyHpForTime,
@@ -3280,10 +3281,11 @@ export class BattleScene extends Phaser.Scene {
                   : 0.74;
           const texScale = isCustomRed ? getAssetBaseScale(this, texKey) : 1;
           const p = projectPoint(ru.x, ru.y);
-          const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * p.s;
+          const us = unitPerspScale(p.s);
+          const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * us;
           const depth = 10 + ((ru.y * 0.2) | 0) * 0.01;
           if (spr.texture?.key !== texKey) spr.setTexture(texKey);
-          spr.setScale(tierScale * texScale * p.s).setPosition(p.x, p.y - bob);
+          spr.setScale(tierScale * texScale * us).setPosition(p.x, p.y - bob);
           if (spr.depth !== depth) spr.setDepth(depth);
           if (!spr.visible) spr.setVisible(true);
         }
@@ -3306,7 +3308,8 @@ export class BattleScene extends Phaser.Scene {
         const texScale = isCustomBlue ? getAssetBaseScale(this, bKey) : 1;
         if (spr.texture?.key !== bKey) spr.setTexture(bKey);
         const p = projectPoint(bu.x, bu.y);
-        const bob = Math.abs(Math.sin(strideT * 1.2 + bu.animPhase)) * 2.1 * p.s;
+        const us = unitPerspScale(p.s);
+        const bob = Math.abs(Math.sin(strideT * 1.2 + bu.animPhase)) * 2.1 * us;
         const unitBasePwr = baseSoldierHp * (bu.variant === 'siege' ? 2 : 1);
         const extraPwr = Math.max(0, bu.power - unitBasePwr);
         const pwrScale = isCustomBlue
@@ -3317,7 +3320,7 @@ export class BattleScene extends Phaser.Scene {
             ? 0.76 + Math.min(0.16, extraPwr * 0.035)
             : 0.76;
         const depth = 10 + ((bu.y * 0.2) | 0) * 0.01 + 0.002;
-        spr.setScale(pwrScale * texScale * p.s).setPosition(p.x, p.y - bob);
+        spr.setScale(pwrScale * texScale * us).setPosition(p.x, p.y - bob);
         if (spr.depth !== depth) spr.setDepth(depth);
         if (!spr.visible) spr.setVisible(true);
       } else if (spr.visible) {
@@ -3420,10 +3423,11 @@ export class BattleScene extends Phaser.Scene {
       }
       const spr = this.actorPool[actorSprIdx++];
       const p = projectPoint(ax, ay);
-      const bob = Math.abs(Math.sin(this.timeSec * bobFreq)) * bobAmp * p.s;
+      const us = unitPerspScale(p.s);
+      const bob = Math.abs(Math.sin(this.timeSec * bobFreq)) * bobAmp * us;
       const depth = 10 + ((ay * 0.2) | 0) * 0.01 + 0.005;
       if (spr.texture?.key !== aKey) spr.setTexture(aKey);
-      spr.setScale(getAssetBaseScale(this, aKey) * p.s).setPosition(p.x, p.y - bob);
+      spr.setScale(getAssetBaseScale(this, aKey) * us).setPosition(p.x, p.y - bob);
       if (spr.depth !== depth) spr.setDepth(depth);
       if (!spr.visible) spr.setVisible(true);
     }

@@ -1,4 +1,4 @@
-import { W, H, MAP_TOP, FONT, projectPoint, wallBounds, rRect } from './stages';
+import { W, H, MAP_TOP, FONT, projectPoint, unitPerspScale, wallBounds, rRect } from './stages';
 import type { StageSpec } from './stages';
 import { drawGate } from './renderMap';
 import { SIEGE_GATE_Y } from './types';
@@ -51,7 +51,7 @@ export interface DynamicOverlayState {
 
 export function drawSiegeBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(bs.x, bs.y);
-  const s = p.s;
+  const s = unitPerspScale(p.s);
   if (!skipBody) {
   const bob = Math.abs(Math.sin(timeSec * 6.5)) * 2.2;
 
@@ -174,7 +174,7 @@ export function drawSiegeBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSe
 
 export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(bs.x, bs.y);
-  const s = p.s;
+  const s = unitPerspScale(p.s);
   const t = timeSec;
   if (!skipBody) {
   const floatBob = Math.sin(t * 4.6) * 2.4;
@@ -474,7 +474,7 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
 
 export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(hr.x, hr.y);
-  const s = p.s;
+  const s = unitPerspScale(p.s);
   const t = timeSec;
   const bob = Math.abs(Math.sin(t * 7.2)) * 2.2;
 
@@ -761,7 +761,7 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
 
 export function drawCleaveElite(ctx: CanvasRenderingContext2D, el: RedUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(el.x, el.y);
-  const s = p.s;
+  const s = unitPerspScale(p.s);
   const bob = Math.abs(Math.sin(timeSec * 8 + el.animPhase)) * 1.8;
 
   ctx.save();
@@ -887,7 +887,7 @@ export function drawCleaveElite(ctx: CanvasRenderingContext2D, el: RedUnit, time
 
 export function drawBatteringRam(ctx: CanvasRenderingContext2D, ram: RamUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(ram.x, ram.y);
-  const s = p.s;
+  const s = unitPerspScale(p.s);
   if (!skipBody) {
   const bob = Math.abs(Math.sin(timeSec * 12)) * 1.4;
 

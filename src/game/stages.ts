@@ -265,6 +265,15 @@ export function projectPoint(wx: number, wy: number): ProjectedPoint {
   };
 }
 
+export const UNIT_PERSP_STRENGTH = 0.65;
+const NECK_PROJ_S = projectPoint(W * 0.5, NECK_Y).s;
+
+export function unitPerspScale(s: number): number {
+  const rel = s / NECK_PROJ_S;
+  const boost = Math.max(0.76, Math.min(1.24, 1 + (rel - 1) * UNIT_PERSP_STRENGTH));
+  return s * boost;
+}
+
 export const UPG_STEP = {
   rate: 0.09,
   multi: 0.35,
