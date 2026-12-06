@@ -14,10 +14,15 @@ import {
   CANNONS,
   CANNON_MAP,
   CANNON_MAX_LV,
+  HEROES,
+  HERO_MAP,
+  HERO_MAX_LV,
   SOLDIER_HP_MAX_LV,
   getCannonStats,
   cannonUpgCost,
   getCannonDesc,
+  heroUpgCost,
+  getHeroDesc,
   getSoldierHp,
   soldierHpUpgCost,
   defaultSave,
@@ -33,7 +38,7 @@ import {
   starKey,
   totalStars,
 } from './game/stages';
-import type { SaveData, UpgradeKey, SkillKey, CannonKey } from './game/stages';
+import type { SaveData, UpgradeKey, SkillKey, CannonKey, HeroKey } from './game/stages';
 import { BattleScene } from './game/BattleScene';
 import type {
   HudSnapshot,
@@ -77,7 +82,7 @@ let S: SaveData = loadSave();
 sfx.setMuted(S.muted);
 let resetArm = false;
 let lastWin = false;
-let upgSubTab: 'stat' | 'cannon' | 'skill' = 'stat';
+let upgSubTab: 'stat' | 'cannon' | 'hero' | 'skill' = 'stat';
 let bannerTimer: number | null = null;
 let tutTimer: number | null = null;
 let tutActive = false;
@@ -332,15 +337,18 @@ function syncUI(): void {
     }
   });
 
-  // Upgrade sub-tabs (Stat / Cannon / Skill)
+  // Upgrade sub-tabs (Stat / Cannon / Hero / Skill)
   const bStat = $id('btnUpgTabStat');
   const bCan = $id('btnUpgTabCannon');
+  const bHero = $id('btnUpgTabHero');
   const bSkill = $id('btnUpgTabSkill');
   if (bStat) bStat.className = upgSubTab === 'stat' ? 'b-gold' : 'b-off';
   if (bCan) bCan.className = upgSubTab === 'cannon' ? 'b-gold' : 'b-off';
+  if (bHero) bHero.className = upgSubTab === 'hero' ? 'b-gold' : 'b-off';
   if (bSkill) bSkill.className = upgSubTab === 'skill' ? 'b-gold' : 'b-off';
   $id('upgPaneStat')?.classList.toggle('hidden', upgSubTab !== 'stat');
   $id('upgPaneCannon')?.classList.toggle('hidden', upgSubTab !== 'cannon');
+  $id('upgPaneHero')?.classList.toggle('hidden', upgSubTab !== 'hero');
   $id('upgPaneSkill')?.classList.toggle('hidden', upgSubTab !== 'skill');
 
   // Cannon class shop, equip & upgrade
@@ -393,6 +401,63 @@ function syncUI(): void {
         upgBtn.classList.remove('hidden');
         upgBtn.textContent = isMax ? 'MAX' : `강화 🪙 ${formatGold(cCost)}`;
         upgBtn.className = !isMax && S.gold >= cCost ? 'b-gold' : 'b-off';
+      } else {
+        upgBtn.classList.add('hidden');
+      }
+    }
+  }
+
+  // Hero class shop, equip & upgrade
+  const eqHeroDef = HERO_MAP[S.equippedHero ?? 'paladin'] ?? HERO_MAP.paladin;
+  setText('equippedHeroLbl', `${eqHeroDef.icon} ${eqHeroDef.name} Lv.${S.heroLv?.[eqHeroDef.id] ?? 1}`);
+  for (const hr of HEROES) {
+    const owned = (S.heroes ?? ['paladin']).includes(hr.id);
+    const equipped = (S.equippedHero ?? 'paladin') === hr.id;
+    const lv = Math.max(1, Math.min(HERO_MAX_LV, S.heroLv?.[hr.id] ?? 1));
+    const isMax = lv >= HERO_MAX_LV;
+    const lvEl = $id(`lvHero_${hr.id}`);
+    const descEl = $id(`descHero_${hr.id}`);
+    const stEl = $id(`stHero_${hr.id}`);
+    const btn = $id(`btnHero_${hr.id}`);
+    const upgBtn = $id(`upgHero_${hr.id}`);
+    if (lvEl) {
+      lvEl.textContent = isMax ? `Lv.${lv} MAX` : `Lv.${lv}/${HERO_MAX_LV}`;
+      lvEl.style.color = isMax ? '#fde047' : '#93c5fd';
+      lvEl.classList.toggle('hidden', !owned);
+    }
+    if (descEl) {
+      descEl.textContent = getHeroDesc(hr.id, owned ? lv : 1);
+    }
+    if (stEl) {
+      if (equipped) {
+        stEl.textContent = '장착중';
+        stEl.style.color = '#fde047';
+      } else if (owned) {
+        stEl.textContent = '보유중';
+        stEl.style.color = '#86efac';
+      } else {
+        stEl.textContent = '미보유';
+        stEl.style.color = '#93c5fd';
+      }
+    }
+    if (btn) {
+      if (!owned) {
+        btn.textContent = `🪙 ${formatGold(hr.cost)}`;
+        btn.className = S.gold >= hr.cost ? 'b-gold' : 'b-off';
+      } else if (equipped) {
+        btn.textContent = '장착중';
+        btn.className = 'b-blue';
+      } else {
+        btn.textContent = '장착하기';
+        btn.className = 'b-wood';
+      }
+    }
+    if (upgBtn) {
+      if (owned) {
+        const hCost = heroUpgCost(S, hr.id);
+        upgBtn.classList.remove('hidden');
+        upgBtn.textContent = isMax ? 'MAX' : `강화 🪙 ${formatGold(hCost)}`;
+        upgBtn.className = !isMax && S.gold >= hCost ? 'b-gold' : 'b-off';
       } else {
         upgBtn.classList.add('hidden');
       }
@@ -812,6 +877,34 @@ function upgradeCannon(id: CannonKey): void {
   syncUI();
 }
 
+function handleHeroAction(id: HeroKey): void {
+  const def = HERO_MAP[id];
+  if (!S.heroes) S.heroes = ['paladin'];
+  if (!S.heroes.includes(id)) {
+    if (S.gold < def.cost) return;
+    S.gold -= def.cost;
+    S.heroes.push(id);
+    S.equippedHero = id;
+  } else {
+    S.equippedHero = id;
+  }
+  save();
+  syncUI();
+}
+
+function upgradeHero(id: HeroKey): void {
+  if (!S.heroes || !S.heroes.includes(id)) return;
+  const lv = Math.max(1, Math.min(HERO_MAX_LV, S.heroLv?.[id] ?? 1));
+  if (lv >= HERO_MAX_LV) return;
+  const cost = heroUpgCost(S, id);
+  if (S.gold < cost) return;
+  S.gold -= cost;
+  if (!S.heroLv) S.heroLv = { paladin: 1, archmage: 1, bannerman: 1 };
+  S.heroLv[id] = lv + 1;
+  save();
+  syncUI();
+}
+
 function handleSkillAction(id: SkillKey): void {
   const def = SKILL_MAP[id];
   if (!S.skills.includes(id)) {
@@ -1168,6 +1261,10 @@ const actions: Record<string, () => void> = {
     upgSubTab = 'cannon';
     syncUI();
   },
+  upgTabHero: () => {
+    upgSubTab = 'hero';
+    syncUI();
+  },
   upgTabSkill: () => {
     upgSubTab = 'skill';
     syncUI();
@@ -1178,6 +1275,12 @@ const actions: Record<string, () => void> = {
   upgCannon_royal: () => upgradeCannon('royal'),
   upgCannon_frost: () => upgradeCannon('frost'),
   upgCannon_siege: () => upgradeCannon('siege'),
+  hero_paladin: () => handleHeroAction('paladin'),
+  hero_archmage: () => handleHeroAction('archmage'),
+  hero_bannerman: () => handleHeroAction('bannerman'),
+  upgHero_paladin: () => upgradeHero('paladin'),
+  upgHero_archmage: () => upgradeHero('archmage'),
+  upgHero_bannerman: () => upgradeHero('bannerman'),
   skill_freeze: () => handleSkillAction('freeze'),
   skill_poison: () => handleSkillAction('poison'),
   skill_meteor: () => handleSkillAction('meteor'),

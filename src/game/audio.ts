@@ -327,6 +327,18 @@ class SoundFX {
     }
   }
 
+  public chainLightning(): void {
+    if (!this.canPlay('chainLightning', 160)) return;
+    this.tone(1450, 520, 0.11, 'sawtooth', 0.07, 0);
+    this.tone(2200, 980, 0.09, 'triangle', 0.055, 0.025);
+  }
+
+  public bannerRally(): void {
+    if (!this.canPlay('bannerRally', 280)) return;
+    this.tone(440, 554, 0.18, 'triangle', 0.075, 0);
+    this.tone(659, 880, 0.18, 'sine', 0.075, 0.04);
+  }
+
   public lose(): void {
     if (!this.canPlay('lose', 400)) return;
     this.tone(330, 294, 0.16, 'sawtooth', 0.09, 0);

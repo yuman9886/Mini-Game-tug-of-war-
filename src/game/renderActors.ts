@@ -53,6 +53,8 @@ export interface DynamicOverlayState {
     summoner?: boolean;
     elite?: boolean;
     paladin?: boolean;
+    archmage?: boolean;
+    bannerman?: boolean;
     ram?: boolean;
   };
   bannerMovingImg?: HTMLImageElement | null;
@@ -615,6 +617,56 @@ export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, tim
   ctx.fill();
   ctx.stroke();
 
+  if (hr.heroType === 'archmage') {
+    // Fallback Storm Archmage wizard silhouette + glowing lightning staff
+    ctx.fillStyle = '#1e3a8a';
+    ctx.beginPath();
+    ctx.moveTo(-12, 2);
+    ctx.lineTo(-8, -24);
+    ctx.lineTo(8, -24);
+    ctx.lineTo(12, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.moveTo(-11, -26);
+    ctx.lineTo(0, -44);
+    ctx.lineTo(11, -26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(11, 2);
+    ctx.lineTo(14, -36);
+    ctx.stroke();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.arc(14, -38, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (hr.heroType === 'bannerman') {
+    // Fallback Royal Bannerman armored body + tall royal golden standard
+    ctx.fillStyle = '#1d4ed8';
+    rRect(ctx, -10, -24, 20, 24, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(10, 2);
+    ctx.lineTo(10, -52);
+    ctx.stroke();
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(10, -50, 16, 14);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(10, -50, 16, 14);
+  } else {
   // 3D Plumed Paladin Helmet
   const helmGrad = ctx.createRadialGradient(-2.5, -33, 1.2, 0, -30, 9.5);
   helmGrad.addColorStop(0, '#ffffff');
@@ -630,16 +682,28 @@ export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, tim
   ctx.beginPath();
   ctx.ellipse(0, -40, 3.2, 5.2, 0, 0, Math.PI * 2);
   ctx.fill();
+  }
 
   }
   ctx.restore();
 
   const barW = 38 * s;
-  const hy = Math.max(98, p.y - 49 * s);
+  const hy = hr.heroType === 'bannerman' ? Math.max(94, p.y - 58 * s) : Math.max(98, p.y - 49 * s);
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(p.x - barW * 0.5 - 1, hy - 1, barW + 2, 6);
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(p.x - barW * 0.5, hy, barW * Math.max(0, Math.min(1, hr.hp / Math.max(1, hr.max))), 4);
+  const ratio = Math.max(0, Math.min(1, hr.hp / Math.max(1, hr.max)));
+  if (hr.heroType === 'archmage') {
+    ctx.fillStyle = '#38bdf8';
+  } else if (hr.heroType === 'bannerman') {
+    const g = ctx.createLinearGradient(p.x - barW * 0.5, hy, p.x + barW * 0.5, hy);
+    g.addColorStop(0, '#2563eb');
+    g.addColorStop(0.55, '#f59e0b');
+    g.addColorStop(1, '#fef08a');
+    ctx.fillStyle = g;
+  } else {
+    ctx.fillStyle = '#facc15';
+  }
+  ctx.fillRect(p.x - barW * 0.5, hy, barW * ratio, 4);
 }
 
 
@@ -1295,7 +1359,13 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
     } else if (a.kind === 'elite' && a.boss) {
       drawCleaveElite(ctx, a.boss, st.timeSec, !!skipActorBody?.elite);
     } else if (a.kind === 'hero' && a.hero) {
-      drawPaladinHero(ctx, a.hero, st.timeSec, !!skipActorBody?.paladin);
+      const skipH =
+        a.hero.heroType === 'archmage'
+          ? !!skipActorBody?.archmage
+          : a.hero.heroType === 'bannerman'
+            ? !!skipActorBody?.bannerman
+            : !!skipActorBody?.paladin;
+      drawPaladinHero(ctx, a.hero, st.timeSec, skipH);
     } else if (a.kind === 'ram' && a.ram) {
       drawBatteringRam(ctx, a.ram, st.timeSec, !!skipActorBody?.ram);
     }

@@ -155,11 +155,12 @@
         <div class="wood card" style="display:flex;flex-direction:column;gap:8px">
           <div class="ribbon">왕실 병기 강화소</div>
 
-          <!-- Upgrade Sub-Tabs: Stat / Cannon / Skill -->
-          <div class="grid3">
-            <button type="button" id="btnUpgTabStat" data-act="upgTabStat" class="b-gold" style="padding:7px 4px;font-size:11.5px">⚒️ 능력치</button>
-            <button type="button" id="btnUpgTabCannon" data-act="upgTabCannon" class="b-off" style="padding:7px 4px;font-size:11.5px">🎯 대포</button>
-            <button type="button" id="btnUpgTabSkill" data-act="upgTabSkill" class="b-off" style="padding:7px 4px;font-size:11.5px">✨ 스킬</button>
+          <!-- Upgrade Sub-Tabs: Stat / Cannon / Hero / Skill -->
+          <div class="grid4">
+            <button type="button" id="btnUpgTabStat" data-act="upgTabStat" class="b-gold" style="padding:7px 2px;font-size:11px">⚒️ 능력치</button>
+            <button type="button" id="btnUpgTabCannon" data-act="upgTabCannon" class="b-off" style="padding:7px 2px;font-size:11px">🎯 대포</button>
+            <button type="button" id="btnUpgTabHero" data-act="upgTabHero" class="b-off" style="padding:7px 2px;font-size:11px">🦸 영웅</button>
+            <button type="button" id="btnUpgTabSkill" data-act="upgTabSkill" class="b-off" style="padding:7px 2px;font-size:11px">✨ 스킬</button>
           </div>
 
           <!-- Tab 1: Existing Stat Upgrades -->
@@ -220,6 +221,44 @@
               <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
                 <button type="button" id="btnCannon_siege" data-act="cannon_siege" class="b-gold" style="padding:6px 8px;font-size:11px">🪙 6,500</button>
                 <button type="button" id="upgCannon_siege" data-act="upgCannon_siege" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 900</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Hero Classes (Unlock, Equip & Upgrade) -->
+          <div id="upgPaneHero" class="hidden" style="display:flex;flex-direction:column;gap:7px">
+            <div class="well row" style="padding:7px 9px">
+              <span style="font-size:11px;color:#fde68a;font-weight:800">영웅 클래스 선택 · 강화 (최대 Lv.10)</span>
+              <span id="equippedHeroLbl" class="slot-pill">🛡️ 왕실 성기사 Lv.1</span>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">🛡️ 왕실 성기사 <span id="lvHero_paladin" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_paladin" style="font-size:10px;color:#fde047">장착중</span></div>
+                <div id="descHero_paladin" style="font-size:10px;color:#d6b28d;margin-top:1px">최전선 근접 탱커 · 180° 대검 휩쓸기</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
+                <button type="button" id="btnHero_paladin" data-act="hero_paladin" class="b-blue" style="padding:6px 8px;font-size:11px">장착중</button>
+                <button type="button" id="upgHero_paladin" data-act="upgHero_paladin" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 900</button>
+              </div>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">⚡ 폭풍 대마법사 <span id="lvHero_archmage" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_archmage" style="font-size:10px;color:#93c5fd">미보유</span></div>
+                <div id="descHero_archmage" style="font-size:10px;color:#d6b28d;margin-top:1px">중거리 연쇄 번개 누커 · 보스/정예 추가 피해</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
+                <button type="button" id="btnHero_archmage" data-act="hero_archmage" class="b-gold" style="padding:6px 8px;font-size:11px">🪙 22,000</button>
+                <button type="button" id="upgHero_archmage" data-act="upgHero_archmage" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 1,600</button>
+              </div>
+            </div>
+            <div class="well row" style="padding:8px 9px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">🚩 왕실 군기수 <span id="lvHero_bannerman" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_bannerman" style="font-size:10px;color:#93c5fd">미보유</span></div>
+                <div id="descHero_bannerman" style="font-size:10px;color:#d6b28d;margin-top:1px">이동형 황금 오라 · 주변 아군 실시간 복제 &amp; 기물 강화</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
+                <button type="button" id="btnHero_bannerman" data-act="hero_bannerman" class="b-gold" style="padding:6px 8px;font-size:11px">🪙 55,000</button>
+                <button type="button" id="upgHero_bannerman" data-act="upgHero_bannerman" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 2,200</button>
               </div>
             </div>
           </div>

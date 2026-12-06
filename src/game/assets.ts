@@ -18,6 +18,8 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'unit-red-4', path: 'assets/units/red-4.png', displayH: 34 },
   // Large actors (5)
   { key: 'actor-paladin', path: 'assets/units/paladin.png', displayH: 52 },
+  { key: 'actor-archmage', path: 'assets/units/hero-archmage.png', displayH: 58 },
+  { key: 'actor-bannerman', path: 'assets/units/hero-bannerman.png', displayH: 68 },
   { key: 'actor-ram', path: 'assets/units/ram.png', displayH: 54 },
   { key: 'actor-elite', path: 'assets/units/elite.png', displayH: 46 },
   { key: 'actor-giant', path: 'assets/units/boss-giant.png', displayH: 64 },

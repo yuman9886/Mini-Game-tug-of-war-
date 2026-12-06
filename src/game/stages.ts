@@ -222,6 +222,126 @@ function normalizeCannonKey(v: unknown): CannonKey | null {
   return null;
 }
 
+export type HeroKey = 'paladin' | 'archmage' | 'bannerman';
+export const HERO_MAX_LV = 10;
+
+export interface HeroDef {
+  id: HeroKey;
+  icon: string;
+  name: string;
+  cost: number;
+  desc: string;
+}
+
+export const HEROES: HeroDef[] = [
+  {
+    id: 'paladin',
+    icon: '🛡️',
+    name: '왕실 성기사',
+    cost: 0,
+    desc: '최전선 근접 탱커 · 180° 대검 휩쓸기',
+  },
+  {
+    id: 'archmage',
+    icon: '⚡',
+    name: '폭풍 대마법사',
+    cost: 22000,
+    desc: '중거리 연쇄 번개 누커 · 보스/정예 추가 피해',
+  },
+  {
+    id: 'bannerman',
+    icon: '🚩',
+    name: '왕실 군기수',
+    cost: 55000,
+    desc: '이동형 황금 오라 · 주변 아군 실시간 복제 & 기물 강화',
+  },
+];
+
+export const HERO_MAP: Record<HeroKey, HeroDef> = {
+  paladin: HEROES[0],
+  archmage: HEROES[1],
+  bannerman: HEROES[2],
+};
+
+export interface HeroStats {
+  hpMult: number;
+  dmgAdd: number;
+  radius: number;
+  cd: number;
+  awkCd: number;
+  chainCount: number;
+  bossDmgMult: number;
+  cloneInterval: number;
+  cloneCount: number;
+  auraRadius: number;
+  propAuraBonus: number;
+}
+
+export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
+  const lv = Math.max(1, Math.min(HERO_MAX_LV, Math.floor(rawLv || 1)));
+  const b = lv - 1;
+  if (id === 'archmage') {
+    return {
+      hpMult: 0.78 + b * 0.06,
+      dmgAdd: 1.2 + b * 0.5,
+      radius: 145,
+      cd: Math.max(0.82, 1.1 - b * 0.031),
+      awkCd: Math.max(0.72, 0.96 - b * 0.026),
+      chainCount: 5 + Math.floor(b / 3),
+      bossDmgMult: 1.7,
+      cloneInterval: 0,
+      cloneCount: 0,
+      auraRadius: 0,
+      propAuraBonus: 0,
+    };
+  }
+  if (id === 'bannerman') {
+    return {
+      hpMult: 0.92 + b * 0.09,
+      dmgAdd: 0,
+      radius: 0,
+      cd: 0,
+      awkCd: 0,
+      chainCount: 0,
+      bossDmgMult: 1,
+      cloneInterval: Math.max(1.85, 2.6 - b * 0.083),
+      cloneCount: 4 + Math.floor(b / 3),
+      auraRadius: 64 + b * 1.5,
+      propAuraBonus: 0.25 + b * 0.025,
+    };
+  }
+  return {
+    hpMult: 1 + b * 0.08,
+    dmgAdd: b * 0.4,
+    radius: 50 + b * 2,
+    cd: 0.65,
+    awkCd: 0.56,
+    chainCount: 0,
+    bossDmgMult: 1,
+    cloneInterval: 0,
+    cloneCount: 0,
+    auraRadius: 0,
+    propAuraBonus: 0,
+  };
+}
+
+export function getHeroDesc(id: HeroKey, rawLv: number): string {
+  const st = getHeroStats(id, rawLv);
+  const hpPct = Math.round(st.hpMult * 100);
+  if (id === 'archmage') {
+    return `체력 ${hpPct}% · 연쇄 ${st.chainCount}체(각성+3) · 피해 +${st.dmgAdd.toFixed(1)} · 보스/정예 ×${st.bossDmgMult.toFixed(1)}`;
+  }
+  if (id === 'bannerman') {
+    return `체력 ${hpPct}% · ${st.cloneInterval.toFixed(2)}초마다 최대 ${st.cloneCount}명 복제 · 기물 피해 +${Math.round(st.propAuraBonus * 100)}%`;
+  }
+  return `체력 ${hpPct}% · 휩쓸기 반경 ${Math.round(st.radius)}px · 추가 피해 +${st.dmgAdd.toFixed(1)}`;
+}
+
+function normalizeHeroKey(v: unknown): HeroKey | null {
+  if (v === 'paladin' || v === 'archmage' || v === 'bannerman') return v;
+  return null;
+}
+
 export interface SaveData {
   gold: number;
   unlocked: number;
@@ -240,6 +360,9 @@ export interface SaveData {
   cannons: CannonKey[];
   equippedCannon: CannonKey;
   cannonLv: Record<CannonKey, number>;
+  heroes: HeroKey[];
+  equippedHero: HeroKey;
+  heroLv: Record<HeroKey, number>;
   soldierHpLv: number;
 }
 
@@ -466,6 +589,9 @@ export function defaultSave(): SaveData {
     cannons: ['royal'],
     equippedCannon: 'royal',
     cannonLv: { royal: 1, frost: 1, siege: 1 },
+    heroes: ['paladin'],
+    equippedHero: 'paladin',
+    heroLv: { paladin: 1, archmage: 1, bannerman: 1 },
     soldierHpLv: 1,
   };
 }
@@ -572,6 +698,22 @@ export function loadSave(): SaveData {
           s.cannonLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(CANNON_MAX_LV, Math.floor(lv))) : 1;
         });
       }
+      if (Array.isArray(raw.heroes)) {
+        const ownedH: HeroKey[] = ['paladin'];
+        for (const item of raw.heroes) {
+          const hk = normalizeHeroKey(item);
+          if (hk && !ownedH.includes(hk)) ownedH.push(hk);
+        }
+        s.heroes = ownedH;
+      }
+      const eqHero = normalizeHeroKey(raw.equippedHero);
+      s.equippedHero = eqHero && s.heroes.includes(eqHero) ? eqHero : 'paladin';
+      if (raw.heroLv && typeof raw.heroLv === 'object') {
+        (['paladin', 'archmage', 'bannerman'] as HeroKey[]).forEach((k) => {
+          const lv = Number(raw.heroLv[k]);
+          s.heroLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(HERO_MAX_LV, Math.floor(lv))) : 1;
+        });
+      }
       const shpLv = Number(raw.soldierHpLv);
       s.soldierHpLv = Number.isFinite(shpLv) ? getSoldierHp(shpLv) : 1;
     }
@@ -619,6 +761,15 @@ const CANNON_UPG_MULT: Record<CannonKey, number> = { royal: 1.4, frost: 1.48, si
 export function cannonUpgCost(s: SaveData, id: CannonKey): number {
   const lv = Math.max(1, Math.min(CANNON_MAX_LV, Math.floor(s.cannonLv?.[id] || 1)));
   const rounded = Math.round(CANNON_UPG_BASE[id] * Math.pow(CANNON_UPG_MULT[id], lv - 1));
+  return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
+
+const HERO_UPG_BASE: Record<HeroKey, number> = { paladin: 900, archmage: 1600, bannerman: 2200 };
+const HERO_UPG_MULT: Record<HeroKey, number> = { paladin: 1.48, archmage: 1.52, bannerman: 1.55 };
+
+export function heroUpgCost(s: SaveData, id: HeroKey): number {
+  const lv = Math.max(1, Math.min(HERO_MAX_LV, Math.floor(s.heroLv?.[id] || 1)));
+  const rounded = Math.round(HERO_UPG_BASE[id] * Math.pow(HERO_UPG_MULT[id], lv - 1));
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 

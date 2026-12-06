@@ -1,6 +1,6 @@
-import type { SaveData, SkillKey } from './stages';
+import type { SaveData, SkillKey, HeroKey } from './stages';
 import type { CardKey, TacticalCardDef, SynergyKey, SynergyDef } from './cards';
-export type { CardKey, TacticalCardDef, SynergyKey, SynergyDef };
+export type { CardKey, TacticalCardDef, SynergyKey, SynergyDef, HeroKey };
 
 export type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
 export type BossType = 'siege' | 'overlord' | 'behemoth' | 'summoner';
@@ -63,12 +63,21 @@ export interface VoidOrbFx {
   dur: number;
 }
 
+export interface LightningArcFx {
+  pts: Array<{ x: number; y: number }>;
+  t: number;
+  maxT: number;
+  awk: boolean;
+}
+
 export interface HeroUnit {
   x: number;
   y: number;
   hp: number;
   max: number;
   awk: boolean;
+  heroType?: HeroKey;
+  auraT?: number;
   cd: number;
   sw: number;
   dead: boolean;
