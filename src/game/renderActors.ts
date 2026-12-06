@@ -41,11 +41,13 @@ export interface DynamicOverlayState {
   timeSec: number;
   movingBanner?: { x: number; halfW: number; y: number } | null;
   boostedGate?: { x1: number; x2: number; y: number; lbl: string } | null;
+  skipActorBody?: { giant?: boolean; overlord?: boolean; elite?: boolean; paladin?: boolean; ram?: boolean };
 }
 
-export function drawSiegeBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSec: number): void {
+export function drawSiegeBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(bs.x, bs.y);
   const s = p.s;
+  if (!skipBody) {
   const bob = Math.abs(Math.sin(timeSec * 6.5)) * 2.2;
 
   ctx.save();
@@ -151,6 +153,7 @@ export function drawSiegeBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSe
   ctx.fillRect(1.6, -32, 3.6, 2.8);
 
   ctx.restore();
+  }
 
   // Boss HP Bar
   const barW = 42 * s;
@@ -164,10 +167,11 @@ export function drawSiegeBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSe
 }
 
 
-export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSec: number): void {
+export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(bs.x, bs.y);
   const s = p.s;
   const t = timeSec;
+  if (!skipBody) {
   const floatBob = Math.sin(t * 4.6) * 2.4;
   const wingFlare = Math.sin(t * 5.2) * 3.2;
 
@@ -429,6 +433,7 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
   ctx.fill();
 
   ctx.restore();
+  }
 
   // 9. Styled Boss Nameplate & Gradient HP Bar
   const barW = 54 * s;
@@ -462,7 +467,7 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
 }
 
 
-export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, timeSec: number): void {
+export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(hr.x, hr.y);
   const s = p.s;
   const t = timeSec;
@@ -502,6 +507,7 @@ export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, tim
     ctx.restore();
   }
 
+  if (!skipBody) {
   ctx.translate(0, -bob);
 
   // Greatsword swinging ahead
@@ -586,6 +592,7 @@ export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, tim
   ctx.ellipse(0, -40, 3.2, 5.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  }
   ctx.restore();
 
   const barW = 38 * s;
@@ -729,7 +736,7 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
 }
 
 
-export function drawCleaveElite(ctx: CanvasRenderingContext2D, el: RedUnit, timeSec: number): void {
+export function drawCleaveElite(ctx: CanvasRenderingContext2D, el: RedUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(el.x, el.y);
   const s = p.s;
   const bob = Math.abs(Math.sin(timeSec * 8 + el.animPhase)) * 1.8;
@@ -765,6 +772,7 @@ export function drawCleaveElite(ctx: CanvasRenderingContext2D, el: RedUnit, time
 
   ctx.translate(0, -bob);
 
+  if (!skipBody) {
   // Tattered dark crimson cape
   ctx.fillStyle = '#4c0519';
   ctx.beginPath();
@@ -841,6 +849,7 @@ export function drawCleaveElite(ctx: CanvasRenderingContext2D, el: RedUnit, time
   ctx.fillRect(-3.6, -24.8, 2.4, 1.8);
   ctx.fillRect(1.2, -24.8, 2.4, 1.8);
 
+  }
   ctx.restore();
 
   // Elite HP bar
@@ -853,9 +862,10 @@ export function drawCleaveElite(ctx: CanvasRenderingContext2D, el: RedUnit, time
 }
 
 
-export function drawBatteringRam(ctx: CanvasRenderingContext2D, ram: RamUnit, timeSec: number): void {
+export function drawBatteringRam(ctx: CanvasRenderingContext2D, ram: RamUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(ram.x, ram.y);
   const s = p.s;
+  if (!skipBody) {
   const bob = Math.abs(Math.sin(timeSec * 12)) * 1.4;
 
   ctx.save();
@@ -907,6 +917,7 @@ export function drawBatteringRam(ctx: CanvasRenderingContext2D, ram: RamUnit, ti
   ctx.fillRect(-1.5, -22, 3, 22);
 
   ctx.restore();
+  }
 
   const barW = 34 * s;
   const hy = Math.max(98, p.y - 46 * s);
@@ -1117,19 +1128,19 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
       '#d97706',
     );
   }
-  const { actors } = st;
+  const { actors, skipActorBody } = st;
   actors.sort((a, b) => a.y - b.y);
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i];
     if (a.kind === 'boss' && a.boss) {
-      if (a.boss.bossType === 'overlord') drawOverlordBoss(ctx, a.boss, st.timeSec);
-      else drawSiegeBoss(ctx, a.boss, st.timeSec);
+      if (a.boss.bossType === 'overlord') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.overlord);
+      else drawSiegeBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.giant);
     } else if (a.kind === 'elite' && a.boss) {
-      drawCleaveElite(ctx, a.boss, st.timeSec);
+      drawCleaveElite(ctx, a.boss, st.timeSec, !!skipActorBody?.elite);
     } else if (a.kind === 'hero' && a.hero) {
-      drawPaladinHero(ctx, a.hero, st.timeSec);
+      drawPaladinHero(ctx, a.hero, st.timeSec, !!skipActorBody?.paladin);
     } else if (a.kind === 'ram' && a.ram) {
-      drawBatteringRam(ctx, a.ram, st.timeSec);
+      drawBatteringRam(ctx, a.ram, st.timeSec, !!skipActorBody?.ram);
     }
   }
 

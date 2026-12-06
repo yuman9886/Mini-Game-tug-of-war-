@@ -35,6 +35,7 @@ import type { StageSpec, SkillKey } from './stages';
 import { sfx } from './audio';
 import { SpatialGrid } from './SpatialGrid';
 import { pickTacticalCards } from './cards';
+import { preloadGameAssets, hasCustomAsset, getAssetBaseScale } from './assets';
 import {
   CELL,
   GW,
@@ -202,6 +203,7 @@ export class BattleScene extends Phaser.Scene {
 
   private bluePool: Phaser.GameObjects.Image[] = [];
   private redPool: Phaser.GameObjects.Image[] = [];
+  private actorPool: Phaser.GameObjects.Image[] = [];
 
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.draftPaused || this.briefingPaused) return;
@@ -242,14 +244,18 @@ export class BattleScene extends Phaser.Scene {
     this.spec = getSpec(s.stage, s.hard, s.upg.gold, s.mode === 'endless');
   }
 
+  public preload(): void {
+    preloadGameAssets(this);
+  }
+
   create(): void {
-    this.createBlueSoldierTexture('unit-blue', 'normal');
-    this.createBlueSoldierTexture('unit-blue-frost', 'frost');
-    this.createBlueSoldierTexture('unit-blue-siege', 'siege');
-    this.createRedSoldierTexture('unit-red', 1);
-    this.createRedSoldierTexture('unit-red-2', 2);
-    this.createRedSoldierTexture('unit-red-3', 3);
-    this.createRedSoldierTexture('unit-red-4', 4);
+    if (!hasCustomAsset('unit-blue')) this.createBlueSoldierTexture('unit-blue', 'normal');
+    if (!hasCustomAsset('unit-blue-frost')) this.createBlueSoldierTexture('unit-blue-frost', 'frost');
+    if (!hasCustomAsset('unit-blue-siege')) this.createBlueSoldierTexture('unit-blue-siege', 'siege');
+    if (!hasCustomAsset('unit-red')) this.createRedSoldierTexture('unit-red', 1);
+    if (!hasCustomAsset('unit-red-2')) this.createRedSoldierTexture('unit-red-2', 2);
+    if (!hasCustomAsset('unit-red-3')) this.createRedSoldierTexture('unit-red-3', 3);
+    if (!hasCustomAsset('unit-red-4')) this.createRedSoldierTexture('unit-red-4', 4);
     this.bakeBgTexture(0);
     this.bakeBgTexture(1);
     this.bakeBgTexture(2);
@@ -278,6 +284,9 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < INIT_SPR_POOL; i++) {
       this.redPool.push(this.add.image(-50, -50, 'unit-red').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
       this.bluePool.push(this.add.image(-50, -50, 'unit-blue').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
+    }
+    for (let i = 0; i < 24; i++) {
+      this.actorPool.push(this.add.image(-50, -50, 'unit-red').setOrigin(0.5, 0.78).setVisible(false));
     }
 
     const canvas = this.game?.canvas;
@@ -3058,12 +3067,28 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Small 96x112 cannon sprite texture (always 60fps)
-    const cCtx = this.cannonTex.getContext();
-    cCtx.clearRect(0, 0, 96, 112);
-    drawCannonBody(cCtx, this.wheelRot, this.barrels, this.cb.getSave().equippedCannon);
-    this.cannonTex.refresh();
-    this.cannonImg.setPosition(pCan.x, pCan.y).setScale(s);
+    // Small 96x112 cannon sprite texture or custom WebGL PNG sprite (always 60fps)
+    const eqCannon = this.cb.getSave().equippedCannon;
+    const ck = `cannon-${eqCannon}`;
+    if (hasCustomAsset(ck)) {
+      const recoil = Math.max(this.barrels[0], this.barrels[1], this.barrels[2]);
+      const baseSc = getAssetBaseScale(this, ck) * s;
+      if (this.cannonImg.texture?.key !== ck) {
+        this.cannonImg.setTexture(ck).setOrigin(0.5, 0.72);
+      }
+      this.cannonImg
+        .setPosition(pCan.x, pCan.y + recoil * 3.5 * s)
+        .setScale(baseSc * (1 + recoil * 0.05), baseSc * (1 - recoil * 0.08));
+    } else {
+      if (this.cannonImg.texture?.key !== 'cannon-spr') {
+        this.cannonImg.setTexture('cannon-spr').setOrigin(0.5, 66 / 112);
+      }
+      const cCtx = this.cannonTex.getContext();
+      cCtx.clearRect(0, 0, 96, 112);
+      drawCannonBody(cCtx, this.wheelRot, this.barrels, eqCannon);
+      this.cannonTex.refresh();
+      this.cannonImg.setPosition(pCan.x, pCan.y).setScale(s);
+    }
   }
 
   private renderFrame(): void {
@@ -3108,11 +3133,12 @@ export class BattleScene extends Phaser.Scene {
           const texKey =
             ru.hp >= 4 ? 'unit-red-4' : ru.hp >= 3 ? 'unit-red-3' : ru.hp === 2 ? 'unit-red-2' : 'unit-red';
           const tierScale = ru.hp >= 4 ? 0.96 : ru.hp >= 3 ? 0.9 : ru.hp === 2 ? 0.82 : 0.74;
+          const texScale = hasCustomAsset(texKey) ? getAssetBaseScale(this, texKey) : 1;
           const p = projectPoint(ru.x, ru.y);
           const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * p.s;
           const depth = 10 + ((ru.y * 0.2) | 0) * 0.01;
           if (spr.texture?.key !== texKey) spr.setTexture(texKey);
-          spr.setScale(tierScale * p.s).setPosition(p.x, p.y - bob);
+          spr.setScale(tierScale * texScale * p.s).setPosition(p.x, p.y - bob);
           if (spr.depth !== depth) spr.setDepth(depth);
           if (!spr.visible) spr.setVisible(true);
         }
@@ -3130,12 +3156,13 @@ export class BattleScene extends Phaser.Scene {
         const bu = this.blue[i];
         const bKey =
           bu.variant === 'frost' ? 'unit-blue-frost' : bu.variant === 'siege' ? 'unit-blue-siege' : 'unit-blue';
+        const texScale = hasCustomAsset(bKey) ? getAssetBaseScale(this, bKey) : 1;
         if (spr.texture?.key !== bKey) spr.setTexture(bKey);
         const p = projectPoint(bu.x, bu.y);
         const bob = Math.abs(Math.sin(strideT * 1.2 + bu.animPhase)) * 2.1 * p.s;
         const pwrScale = bu.power > 1 ? 0.76 + Math.min(0.16, (bu.power - 1) * 0.035) : 0.76;
         const depth = 10 + ((bu.y * 0.2) | 0) * 0.01 + 0.002;
-        spr.setScale(pwrScale * p.s).setPosition(p.x, p.y - bob);
+        spr.setScale(pwrScale * texScale * p.s).setPosition(p.x, p.y - bob);
         if (spr.depth !== depth) spr.setDepth(depth);
         if (!spr.visible) spr.setVisible(true);
       } else if (spr.visible) {
@@ -3143,7 +3170,7 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // 3. 공성전 성채 상단 전용 레이어 (420x210, depth 17 — 변경/피격 플래시 시에만 갱신)
+    // 3. 공성전 성채 상단 전용 레이어 (420x210, depth 3 — 변경/피격 플래시 시에만 갱신)
     if (ti === 4) {
       if (!this.castleImg.visible) this.castleImg.setVisible(true);
       if (this.castleDirty || this.castleFlash > 0.02) {
@@ -3166,7 +3193,7 @@ export class BattleScene extends Phaser.Scene {
     // 4. 2.5D 대포 본체(96x112, depth 22) + WebGL 조준선(depth 19) — 드래그 시 항상 60fps
     this.updateCannonAndAim();
 
-    // 5. 동적 이펙트·보스·정예·영웅·공성추·폭탄 레이어 (비어있으면 업로드 스킵, 활성 시 30fps)
+    // 5. 대형 액터 수집 + 커스텀 PNG가 로드된 액터는 60fps WebGL actorPool로 렌더링
     const actors: OverlayActor[] = [];
     for (let i = 0; i < this.red.length; i++) {
       const ru = this.red[i];
@@ -3181,6 +3208,71 @@ export class BattleScene extends Phaser.Scene {
     for (let rm = 0; rm < this.rams.length; rm++) {
       const ram = this.rams[rm];
       if (!ram.dead) actors.push({ y: ram.y, kind: 'ram', ram });
+    }
+
+    const skipActorBody = {
+      giant: hasCustomAsset('actor-giant'),
+      overlord: hasCustomAsset('actor-overlord'),
+      elite: hasCustomAsset('actor-elite'),
+      paladin: hasCustomAsset('actor-paladin'),
+      ram: hasCustomAsset('actor-ram'),
+    };
+    let actorSprIdx = 0;
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i];
+      let aKey: string | null = null;
+      let ax = 0;
+      let ay = 0;
+      let bobFreq = 6.5;
+      let bobAmp = 2.0;
+      if (a.kind === 'boss' && a.boss) {
+        if (a.boss.bossType === 'overlord' && skipActorBody.overlord) {
+          aKey = 'actor-overlord';
+          ax = a.boss.x;
+          ay = a.boss.y;
+          bobFreq = 5.2;
+          bobAmp = 2.4;
+        } else if (a.boss.bossType !== 'overlord' && skipActorBody.giant) {
+          aKey = 'actor-giant';
+          ax = a.boss.x;
+          ay = a.boss.y;
+          bobFreq = 6.5;
+          bobAmp = 2.2;
+        }
+      } else if (a.kind === 'elite' && a.boss && skipActorBody.elite) {
+        aKey = 'actor-elite';
+        ax = a.boss.x;
+        ay = a.boss.y;
+        bobFreq = 8.5;
+        bobAmp = 1.8;
+      } else if (a.kind === 'hero' && a.hero && skipActorBody.paladin) {
+        aKey = 'actor-paladin';
+        ax = a.hero.x;
+        ay = a.hero.y;
+        bobFreq = 9.0;
+        bobAmp = 2.0;
+      } else if (a.kind === 'ram' && a.ram && skipActorBody.ram) {
+        aKey = 'actor-ram';
+        ax = a.ram.x;
+        ay = a.ram.y;
+        bobFreq = 12.0;
+        bobAmp = 1.4;
+      }
+      if (!aKey) continue;
+      if (actorSprIdx >= this.actorPool.length) {
+        this.actorPool.push(this.add.image(-50, -50, aKey).setOrigin(0.5, 0.78).setVisible(false));
+      }
+      const spr = this.actorPool[actorSprIdx++];
+      const p = projectPoint(ax, ay);
+      const bob = Math.abs(Math.sin(this.timeSec * bobFreq)) * bobAmp * p.s;
+      const depth = 10 + ((ay * 0.2) | 0) * 0.01 + 0.005;
+      if (spr.texture?.key !== aKey) spr.setTexture(aKey);
+      spr.setScale(getAssetBaseScale(this, aKey) * p.s).setPosition(p.x, p.y - bob);
+      if (spr.depth !== depth) spr.setDepth(depth);
+      if (!spr.visible) spr.setVisible(true);
+    }
+    for (let i = actorSprIdx; i < this.actorPool.length; i++) {
+      if (this.actorPool[i].visible) this.actorPool[i].setVisible(false);
     }
 
     const movingBanner = { x: this.bannerX, halfW: this.bannerHalfW, y: NECK_Y - 36 };
@@ -3231,6 +3323,7 @@ export class BattleScene extends Phaser.Scene {
       timeSec: this.timeSec,
       movingBanner,
       boostedGate,
+      skipActorBody,
     });
 
     this.overlayTex.refresh();
