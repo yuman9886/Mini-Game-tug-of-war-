@@ -624,7 +624,7 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
     const drawW = Math.min(W - 4, fortW + 84);
     const drawH = Math.min(148, drawW * (img.height / Math.max(1, img.width)));
     const drawX = W * 0.5 - drawW * 0.5;
-    const drawY = fortY - drawH + 16;
+    const drawY = Math.max(90, fortY - drawH + 22);
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
   } else {
     // Main Citadel Wall

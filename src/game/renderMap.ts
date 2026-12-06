@@ -404,13 +404,36 @@ export function drawBgMap(
   if (backdropImg) {
     const iw = backdropImg.width || W;
     const ih = backdropImg.height || H;
-    const sc = Math.max(W / iw, H / ih);
+    const sc = Math.max((W + 8) / iw, (H + 8) / ih);
     const dw = iw * sc;
     const dh = ih * sc;
+    bgCtx.save();
+    bgCtx.filter = 'blur(2.2px) brightness(0.74) saturate(0.86)';
     bgCtx.drawImage(backdropImg, (W - dw) * 0.5, (H - dh) * 0.5, dw, dh);
-    const vig = bgCtx.createRadialGradient(W * 0.5, H * 0.52, W * 0.28, W * 0.5, H * 0.52, H * 0.64);
-    vig.addColorStop(0, 'rgba(6,10,18,0)');
-    vig.addColorStop(1, 'rgba(6,10,18,0.13)');
+    bgCtx.filter = 'none';
+    bgCtx.restore();
+
+    // Theme atmospheric mist + outer vignette so backdrop reads as recessed diorama
+    const mistCol =
+      ti === 0
+        ? 'rgba(186,230,253,0.14)'
+        : ti === 1
+          ? 'rgba(217,119,6,0.12)'
+          : ti === 2
+            ? 'rgba(49,46,129,0.22)'
+            : ti === 3
+              ? 'rgba(124,45,18,0.20)'
+              : 'rgba(15,23,42,0.22)';
+    const mistGrad = bgCtx.createLinearGradient(0, 0, 0, H);
+    mistGrad.addColorStop(0, mistCol);
+    mistGrad.addColorStop(0.42, 'rgba(6,10,18,0.08)');
+    mistGrad.addColorStop(1, 'rgba(4,8,16,0.34)');
+    bgCtx.fillStyle = mistGrad;
+    bgCtx.fillRect(0, 0, W, H);
+
+    const vig = bgCtx.createRadialGradient(W * 0.5, H * 0.48, W * 0.24, W * 0.5, H * 0.52, H * 0.62);
+    vig.addColorStop(0, 'rgba(4,8,16,0)');
+    vig.addColorStop(1, 'rgba(4,8,16,0.28)');
     bgCtx.fillStyle = vig;
     bgCtx.fillRect(0, 0, W, H);
   } else {
@@ -636,10 +659,9 @@ export function drawBgMap(
     rightPts.push({ ...pR, wy: y });
   }
 
-  if (!backdropImg) {
   // 3. 3D Extruded Outer Cliff / Bridge Drop Wall underneath road edges
   const dropPx = ti === 2 ? 34 : 20;
-  bgCtx.fillStyle = ti === 0 ? '#64748b' : ti === 1 ? '#1e293b' : '#111827';
+  bgCtx.fillStyle = ti === 0 ? '#475569' : ti === 1 ? '#2c221a' : '#0f172a';
   // Left outer cliff face
   bgCtx.beginPath();
   bgCtx.moveTo(leftPts[0].x - 6 * leftPts[0].s, leftPts[0].y);
@@ -679,8 +701,8 @@ export function drawBgMap(
     }
   }
 
-  // Theme 0 snowy rocky embankments & layered 2.5D snow-dusted pine trees on sides
-  if (ti === 0) {
+  // Theme 0 snowy rocky embankments & layered 2.5D snow-dusted pine trees on sides (only in procedural fallback)
+  if (!backdropImg && ti === 0) {
     const trees = [
       [32, 224, 0.72],
       [388, 236, 0.72],
@@ -731,7 +753,6 @@ export function drawBgMap(
       }
     }
   }
-  }
 
   // 4. Playable 3D Perspective Road Floor Polygon
   const traceRoad = () => {
@@ -741,6 +762,18 @@ export function drawBgMap(
     for (let i = rightPts.length - 1; i >= 0; i--) bgCtx.lineTo(rightPts[i].x, rightPts[i].y);
     bgCtx.closePath();
   };
+
+  // Multi-layer dark outer contact shadow grounding the road onto the backdrop
+  bgCtx.save();
+  bgCtx.lineJoin = 'round';
+  traceRoad();
+  bgCtx.strokeStyle = 'rgba(4,8,16,0.28)';
+  bgCtx.lineWidth = 26;
+  bgCtx.stroke();
+  bgCtx.strokeStyle = 'rgba(4,8,16,0.42)';
+  bgCtx.lineWidth = 14;
+  bgCtx.stroke();
+  bgCtx.restore();
 
   const floorGrad = bgCtx.createLinearGradient(0, leftPts[0].y, 0, H);
   if (ti === 0) {
@@ -864,7 +897,7 @@ export function drawBgMap(
   }
 
   // Inner parapet ambient occlusion shadow along road edges
-  bgCtx.strokeStyle = 'rgba(0,0,0,0.24)';
+  bgCtx.strokeStyle = 'rgba(6,10,20,0.28)';
   bgCtx.lineWidth = 10;
   traceRoad();
   bgCtx.stroke();
@@ -889,10 +922,13 @@ export function drawBgMap(
 
   bgCtx.restore();
 
-  // 5. Raised 3D Left & Right Parapet Walls
-  const wallDark = ti === 0 ? '#4a2e18' : ti === 1 || ti === 4 ? '#334155' : ti === 2 ? '#1f2937' : '#291512';
-  const wallMid = ti === 0 ? '#7c4e2a' : ti === 1 || ti === 4 ? '#64748b' : ti === 2 ? '#4b5563' : '#572820';
-  const wallTop = ti === 0 ? '#c79968' : ti === 1 ? '#cbd5e1' : ti === 2 ? '#94a3b8' : ti === 4 ? '#fbbf24' : '#ea580c';
+  // 5. Raised 3D Left & Right Parapet Walls (2.5D cartoon stone / antique bronze)
+  const wallDark =
+    ti === 0 ? '#334155' : ti === 1 ? '#5c4028' : ti === 2 ? '#1e2433' : ti === 3 ? '#241614' : '#1f2937';
+  const wallMid =
+    ti === 0 ? '#64748b' : ti === 1 ? '#8f6841' : ti === 2 ? '#3b4459' : ti === 3 ? '#4a2d28' : '#475569';
+  const wallTop =
+    ti === 0 ? '#cbd5e1' : ti === 1 ? '#cfa56a' : ti === 2 ? '#7c8aa3' : ti === 3 ? '#9a4a2c' : '#a68344';
 
   const drawSideParapet = (pts: Array<{ x: number; y: number; s: number }>, dir: -1 | 1) => {
     // Base wall body
@@ -905,6 +941,9 @@ export function drawBgMap(
     bgCtx.closePath();
     bgCtx.fillStyle = wallDark;
     bgCtx.fill();
+    bgCtx.strokeStyle = '#0f172a';
+    bgCtx.lineWidth = 1.5;
+    bgCtx.stroke();
 
     // Raised bevel top coping
     bgCtx.beginPath();
@@ -916,6 +955,20 @@ export function drawBgMap(
     bgCtx.closePath();
     bgCtx.fillStyle = wallMid;
     bgCtx.fill();
+    bgCtx.strokeStyle = '#0f172a';
+    bgCtx.lineWidth = 1.5;
+    bgCtx.stroke();
+
+    // Stone brick seam ticks along top coping
+    bgCtx.strokeStyle = 'rgba(15,23,42,0.52)';
+    bgCtx.lineWidth = 1.1;
+    for (let i = 3; i < pts.length - 2; i += 4) {
+      const pt = pts[i];
+      bgCtx.beginPath();
+      bgCtx.moveTo(pt.x, pt.y - 5 * pt.s);
+      bgCtx.lineTo(pt.x + dir * 9 * pt.s, pt.y - 9 * pt.s);
+      bgCtx.stroke();
+    }
 
     // Highlight edge line
     bgCtx.beginPath();
@@ -935,6 +988,9 @@ export function drawBgMap(
       bgCtx.fillRect(px, pt.y - ph, pw, ph);
       bgCtx.fillStyle = wallTop;
       bgCtx.fillRect(px, pt.y - ph, pw, 3 * pt.s);
+      bgCtx.strokeStyle = '#0f172a';
+      bgCtx.lineWidth = 1.2;
+      bgCtx.strokeRect(px, pt.y - ph, pw, ph);
     }
   };
   drawSideParapet(leftPts, -1);
@@ -1037,41 +1093,49 @@ export function drawBgMap(
 
   // 7. Sealed Bay 3D Bastion Walls & 8. 3D Extruded Lane Dividers
   if (ti === 3 || ti === 4) {
-    const bayTop = ti === 4 ? '#b45309' : '#9a3412';
-    const bayFront = ti === 4 ? '#1e293b' : '#1c0c0a';
-    const baySide = ti === 4 ? '#475569' : '#451a03';
-    const merlonCol = ti === 4 ? '#fbbf24' : '#ea580c';
+    const bayTop = wallTop;
+    const bayFront = wallDark;
+    const baySide = wallMid;
     // Seal both Bay A (left bomb/catapult bay) and Bay D (right 3x bomb/ram bay) from bottleneck
     draw3DWallStrip(bgCtx, 54, SEAL_TOP, DIV4_1, SEAL_BOT, 2, 16, bayTop, bayFront, baySide);
     draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, 366, SEAL_BOT, 2, 16, bayTop, bayFront, baySide);
     for (let bx = 62; bx < DIV4_1 - 6; bx += 18) {
       const bp = projectPoint(bx, SEAL_TOP + 8);
-      bgCtx.fillStyle = merlonCol;
+      bgCtx.fillStyle = bayTop;
       bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+      bgCtx.strokeStyle = '#0f172a';
+      bgCtx.lineWidth = 1;
+      bgCtx.strokeRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
     }
     for (let bx = DIV4_3 + 6; bx < 360; bx += 18) {
       const bp = projectPoint(bx, SEAL_TOP + 8);
-      bgCtx.fillStyle = merlonCol;
+      bgCtx.fillStyle = bayTop;
       bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+      bgCtx.strokeStyle = '#0f172a';
+      bgCtx.lineWidth = 1;
+      bgCtx.strokeRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
     }
     // 3 inner dividers separating 4 routes: A | B | C | D
-    draw3DWallStrip(bgCtx, DIV4_1, SEAL_TOP, DIV4_1, DIV_BOT, 3.2, 11, merlonCol, bayFront, baySide);
-    draw3DWallStrip(bgCtx, DIV4_2, DIV_TOP, DIV4_2, DIV_BOT, 3.2, 11, '#94a3b8', '#1e293b', '#475569');
-    draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, DIV4_3, DIV_BOT, 3.2, 11, merlonCol, bayFront, baySide);
+    draw3DWallStrip(bgCtx, DIV4_1, SEAL_TOP, DIV4_1, DIV_BOT, 3.2, 11, bayTop, bayFront, baySide);
+    draw3DWallStrip(bgCtx, DIV4_2, DIV_TOP, DIV4_2, DIV_BOT, 3.2, 11, bayTop, bayFront, baySide);
+    draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, DIV4_3, DIV_BOT, 3.2, 11, bayTop, bayFront, baySide);
   } else {
     if (ti === 1 || ti === 2) {
       const wallRight = ti === 1 ? 376 : 366;
-      draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, wallRight, SEAL_BOT, 2, 16, '#64748b', '#1e293b', '#334155');
+      draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, wallRight, SEAL_BOT, 2, 16, wallTop, wallDark, wallMid);
       for (let bx = DIV_R + 6; bx < wallRight - 8; bx += 18) {
         const bp = projectPoint(bx, SEAL_TOP + 8);
-        bgCtx.fillStyle = '#94a3b8';
+        bgCtx.fillStyle = wallTop;
         bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+        bgCtx.strokeStyle = '#0f172a';
+        bgCtx.lineWidth = 1;
+        bgCtx.strokeRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
       }
-      draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, DIV_R, DIV_BOT, 3.5, 11, '#64748b', '#1e293b', '#334155');
+      draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, DIV_R, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
     }
-    draw3DWallStrip(bgCtx, DIV_L, DIV_TOP, DIV_L, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
+    draw3DWallStrip(bgCtx, DIV_L, DIV_TOP, DIV_L, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
     if (ti === 0) {
-      draw3DWallStrip(bgCtx, DIV_R, DIV_TOP, DIV_R, DIV_BOT, 3.5, 11, '#94a3b8', '#1e293b', '#475569');
+      draw3DWallStrip(bgCtx, DIV_R, DIV_TOP, DIV_R, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
     }
   }
 

@@ -1095,7 +1095,8 @@ export class BattleScene extends Phaser.Scene {
       // Infinite refill!
       this.bombAHP = sp.bombAHp;
       this.bombAMax = sp.bombAHp;
-      this.launchBomb(sp.bombDmg, sp.bombRadius + 4, false);
+      const bombRad = Math.round(sp.bombRadius * 1.35);
+      this.launchBomb(sp.bombDmg, bombRad, false);
       this.addPop(94.5, PROP_Y - 28, '💣 화염 폭탄 투하!', '#fb923c');
       if (this.mode === 'PLAYING') {
         sfx.ropeBreak();
@@ -1113,10 +1114,11 @@ export class BattleScene extends Phaser.Scene {
       // Infinite refill + 3 staggered bombs (0s, 0.38s, 0.76s)
       this.bombDHP = sp.bombDHp;
       this.bombDMax = sp.bombDHp;
-      this.launchBomb(sp.bombDmg, sp.bombRadius, true);
+      const bombRad = Math.round(sp.bombRadius * 1.35);
+      this.launchBomb(sp.bombDmg, bombRad, true);
       this.pendingBombs.push(
-        { delay: 0.38, dmg: sp.bombDmg, radius: sp.bombRadius, triple: true, seq: 2 },
-        { delay: 0.76, dmg: sp.bombDmg, radius: sp.bombRadius, triple: true, seq: 3 },
+        { delay: 0.38, dmg: sp.bombDmg, radius: bombRad, triple: true, seq: 2 },
+        { delay: 0.76, dmg: sp.bombDmg, radius: bombRad, triple: true, seq: 3 },
       );
       this.addPop(325.5, PROP_Y - 28, '🔥 3연발 시차 폭격!', '#fda4af');
       if (this.mode === 'PLAYING') {
@@ -3190,16 +3192,16 @@ export class BattleScene extends Phaser.Scene {
   private syncUnderlayPropSprites(ti: number): void {
     if (ti === 1) {
       this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
-      this.syncPropSprite(this.propRightImg, 'prop-turret', 318, -16, 62, 66);
+      this.syncPropSprite(this.propRightImg, 'prop-turret', 318, -19, 72, 74);
     } else if (ti === 2) {
       this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
-      this.syncPropSprite(this.propRightImg, 'prop-shrine', 316, -20, 70, 68);
+      this.syncPropSprite(this.propRightImg, 'prop-shrine', 316, -25, 88, 82);
     } else if (ti === 3) {
-      this.syncPropSprite(this.propLeftImg, 'prop-bomb-single', 94.5, -16, 58, 62);
-      this.syncPropSprite(this.propRightImg, 'prop-bomb-triple', 325.5, -16, 58, 66);
+      this.syncPropSprite(this.propLeftImg, 'prop-bomb-single', 94.5, -18, 66, 68);
+      this.syncPropSprite(this.propRightImg, 'prop-bomb-triple', 325.5, -18, 66, 72);
     } else if (ti === 4) {
-      this.syncPropSprite(this.propLeftImg, 'prop-catapult', 94.5, -16, 58, 68);
-      this.syncPropSprite(this.propRightImg, 'prop-ram-workshop', 325.5, -16, 60, 66);
+      this.syncPropSprite(this.propLeftImg, 'prop-catapult', 94.5, -18, 66, 74);
+      this.syncPropSprite(this.propRightImg, 'prop-ram-workshop', 325.5, -18, 68, 72);
     } else {
       this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
       this.syncPropSprite(this.propRightImg, null, 0, 0, 0, 0);
