@@ -191,6 +191,8 @@ export class BattleScene extends Phaser.Scene {
 
   private bgImg!: Phaser.GameObjects.Image;
   private underlayTex!: Phaser.Textures.CanvasTexture;
+  private propLeftImg!: Phaser.GameObjects.Image;
+  private propRightImg!: Phaser.GameObjects.Image;
   private overlayTex!: Phaser.Textures.CanvasTexture;
   private overlayImg!: Phaser.GameObjects.Image;
   private castleTex!: Phaser.Textures.CanvasTexture;
@@ -292,6 +294,8 @@ export class BattleScene extends Phaser.Scene {
     this.cannonTex = canTex;
 
     this.add.image(W * 0.5, H * 0.5, 'underlay').setDepth(5);
+    this.propLeftImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
+    this.propRightImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.castleImg = this.add.image(W * 0.5, 105, 'castle-layer').setDepth(3).setVisible(this.spec.ti === 4);
     this.gatesImg = this.add.image(W * 0.5, H * 0.5, this.ensureGatesTexture(this.spec.ti, this.spec.neck)).setDepth(18);
     this.aimGfx = this.add.graphics().setDepth(19);
@@ -3112,6 +3116,58 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private syncPropSprite(
+    spr: Phaser.GameObjects.Image,
+    key: string | null,
+    wx: number,
+    cy: number,
+    targetH: number,
+    maxW: number,
+  ): void {
+    if (!key || !hasCustomAsset(key) || !this.textures.exists(key)) {
+      if (spr.visible) spr.setVisible(false);
+      return;
+    }
+    const frame = this.textures.getFrame(key);
+    const iw = frame?.width ?? 0;
+    const ih = frame?.height ?? 0;
+    if (iw <= 0 || ih <= 0) {
+      if (spr.visible) spr.setVisible(false);
+      return;
+    }
+    const pt = projectPoint(wx, PROP_Y);
+    const s = pt.s;
+    const aspect = iw / ih;
+    let dh = targetH;
+    let dw = dh * aspect;
+    if (dw > maxW) {
+      dw = maxW;
+      dh = dw / Math.max(0.1, aspect);
+    }
+    if (spr.texture?.key !== key) spr.setTexture(key);
+    spr.setPosition(pt.x, pt.y + cy * s).setDisplaySize(dw * s, dh * s);
+    if (!spr.visible) spr.setVisible(true);
+  }
+
+  private syncUnderlayPropSprites(ti: number): void {
+    if (ti === 1) {
+      this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
+      this.syncPropSprite(this.propRightImg, 'prop-turret', 318, -16, 62, 66);
+    } else if (ti === 2) {
+      this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
+      this.syncPropSprite(this.propRightImg, 'prop-shrine', 316, -20, 70, 68);
+    } else if (ti === 3) {
+      this.syncPropSprite(this.propLeftImg, 'prop-bomb-single', 94.5, -16, 58, 62);
+      this.syncPropSprite(this.propRightImg, 'prop-bomb-triple', 325.5, -16, 58, 66);
+    } else if (ti === 4) {
+      this.syncPropSprite(this.propLeftImg, 'prop-catapult', 94.5, -16, 58, 68);
+      this.syncPropSprite(this.propRightImg, 'prop-ram-workshop', 325.5, -16, 60, 66);
+    } else {
+      this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
+      this.syncPropSprite(this.propRightImg, null, 0, 0, 0, 0);
+    }
+  }
+
   private renderFrame(): void {
     const sp = this.spec;
     const ti = sp.ti;
@@ -3119,6 +3175,7 @@ export class BattleScene extends Phaser.Scene {
     // 1. 기물·밧줄 레이어 (변경될 때만 GPU 업로드, 3D 투영 좌표)
     if (this.underlayDirty) {
       this.underlayDirty = false;
+      this.syncUnderlayPropSprites(ti);
       drawUnderlayProps(this.underlayTex.getContext(), {
         ti,
         turHP: this.turHP,
@@ -3134,7 +3191,7 @@ export class BattleScene extends Phaser.Scene {
         ramChargeMax: this.ramChargeMax,
         lRope: this.lRope,
         cRope: this.cRope,
-      }, this.propImgs);
+      }, this.propImgs, true);
       this.underlayTex.refresh();
     }
 

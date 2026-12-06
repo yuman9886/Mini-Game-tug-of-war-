@@ -1278,6 +1278,7 @@ function drawPropSprite(
   targetH: number,
   cy: number,
   maxW = 68,
+  skipImage = false,
 ): void {
   const aspect = img.width / Math.max(1, img.height);
   let dh = targetH;
@@ -1290,11 +1291,18 @@ function drawPropSprite(
   ctx.beginPath();
   ctx.ellipse(0, cy + dh * 0.42, dw * 0.44, 7.5, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.drawImage(img, -dw * 0.5, cy - dh * 0.5, dw, dh);
+  if (!skipImage) {
+    ctx.drawImage(img, -dw * 0.5, cy - dh * 0.5, dw, dh);
+  }
 }
 
 
-export function drawUnderlayProps(uCtx: CanvasRenderingContext2D, st: UnderlayState, imgs?: PropImageMap): void {
+export function drawUnderlayProps(
+  uCtx: CanvasRenderingContext2D,
+  st: UnderlayState,
+  imgs?: PropImageMap,
+  skipPropSprites = false,
+): void {
   const ti = st.ti;
   uCtx.clearRect(0, 0, W, H);
   if (ti === 1) {
@@ -1316,7 +1324,7 @@ export function drawUnderlayProps(uCtx: CanvasRenderingContext2D, st: UnderlaySt
         uCtx.arc(0, -10, 36, 0, Math.PI * 2);
         uCtx.fill();
       }
-      drawPropSprite(uCtx, imgs.turret, 62, -16, 66);
+      drawPropSprite(uCtx, imgs.turret, 62, -16, 66, skipPropSprites);
       uCtx.fillStyle = '#0f172a';
       rRect(uCtx, -24, 10, 48, 18, 5);
       uCtx.fill();
@@ -1377,7 +1385,7 @@ export function drawUnderlayProps(uCtx: CanvasRenderingContext2D, st: UnderlaySt
     uCtx.translate(ps.x, ps.y);
     uCtx.scale(s, s);
     if (imgs?.shrine) {
-      drawPropSprite(uCtx, imgs.shrine, 66, -20, 64);
+      drawPropSprite(uCtx, imgs.shrine, 70, -20, 68, skipPropSprites);
     } else {
       // 3D Stepped Marble Pedestal
       uCtx.fillStyle = 'rgba(0,0,0,0.36)';
@@ -1430,7 +1438,7 @@ export function drawUnderlayProps(uCtx: CanvasRenderingContext2D, st: UnderlaySt
     uCtx.translate(pA.x, pA.y);
     uCtx.scale(sA, sA);
     if (imgs?.bombSingle) {
-      drawPropSprite(uCtx, imgs.bombSingle, 58, -16, 62);
+      drawPropSprite(uCtx, imgs.bombSingle, 58, -16, 62, skipPropSprites);
     } else {
       uCtx.fillStyle = 'rgba(0,0,0,0.4)';
       rRect(uCtx, -28, -10, 58, 36, 7);
@@ -1484,7 +1492,7 @@ export function drawUnderlayProps(uCtx: CanvasRenderingContext2D, st: UnderlaySt
     uCtx.translate(pD.x, pD.y);
     uCtx.scale(sD, sD);
     if (imgs?.bombTriple) {
-      drawPropSprite(uCtx, imgs.bombTriple, 58, -16, 66);
+      drawPropSprite(uCtx, imgs.bombTriple, 58, -16, 66, skipPropSprites);
     } else {
       uCtx.fillStyle = 'rgba(0,0,0,0.4)';
       rRect(uCtx, -28, -10, 58, 36, 7);
@@ -1535,7 +1543,7 @@ export function drawUnderlayProps(uCtx: CanvasRenderingContext2D, st: UnderlaySt
     uCtx.translate(pA.x, pA.y);
     uCtx.scale(sA, sA);
     if (imgs?.catapult) {
-      drawPropSprite(uCtx, imgs.catapult, 58, -16, 68);
+      drawPropSprite(uCtx, imgs.catapult, 58, -16, 68, skipPropSprites);
     } else {
       uCtx.fillStyle = 'rgba(0,0,0,0.4)';
       rRect(uCtx, -28, -10, 58, 36, 7);
@@ -1591,7 +1599,7 @@ export function drawUnderlayProps(uCtx: CanvasRenderingContext2D, st: UnderlaySt
     uCtx.translate(pD.x, pD.y);
     uCtx.scale(sD, sD);
     if (imgs?.ramWorkshop) {
-      drawPropSprite(uCtx, imgs.ramWorkshop, 60, -16, 66);
+      drawPropSprite(uCtx, imgs.ramWorkshop, 60, -16, 66, skipPropSprites);
     } else {
       uCtx.fillStyle = 'rgba(0,0,0,0.4)';
       rRect(uCtx, -28, -10, 58, 36, 7);
