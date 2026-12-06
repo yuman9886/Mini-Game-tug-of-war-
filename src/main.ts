@@ -224,7 +224,10 @@ function syncUI(): void {
         ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}${cardNote}`
         : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}${cardNote}`,
   );
-  setText('statTotalStars', String(totalStars(S)));
+  const totalSt = String(totalStars(S));
+  setText('statTotalStars', totalSt);
+  setText('portalStars', totalSt);
+  setText('homeLatestBadge', `STAGE ${S.unlocked}`);
   setText('statEndlessBest', `${S.bestEndless.toFixed(1)}초`);
   const tip = $id('stTip');
   if (tip) tip.innerHTML = th.tip;
@@ -756,29 +759,89 @@ function shareToast(msg: string): void {
   }
 }
 
+const homeBgUrl = `${import.meta.env.BASE_URL}assets/maps/home-bg.png`;
+const homeBgProbe = new Image();
+homeBgProbe.onload = () => {
+  $id('mainShell')?.style.setProperty('--home-bg-img', `url("${homeBgUrl}")`);
+};
+homeBgProbe.src = homeBgUrl;
+
+let toastTimer: number | null = null;
+function showToast(msg: string): void {
+  const el = $id('uiToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  if (toastTimer !== null) window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    el.classList.add('hidden');
+    toastTimer = null;
+  }, 2200);
+}
+
+function showPortal(): void {
+  resetArm = false;
+  setText('btnReset', '초기화');
+  $id('screenMainHome')?.classList.remove('hidden');
+  $id('screenHome')?.classList.add('hidden');
+  $id('screenUpgrade')?.classList.add('hidden');
+  $id('bottomDock')?.classList.add('hidden');
+  $id('mainShell')?.classList.add('in-portal');
+  setText('homeLatestBadge', `STAGE ${S.unlocked}`);
+  syncUI();
+}
+
+function showStageSelect(jumpLatest = false): void {
+  resetArm = false;
+  setText('btnReset', '초기화');
+  if (jumpLatest) {
+    S.stage = S.unlocked;
+    if (S.mode === 'endless') {
+      S.mode = 'std';
+      S.hard = false;
+    }
+    save();
+    battleScene.startDemo(S.stage);
+  }
+  $id('screenMainHome')?.classList.add('hidden');
+  $id('screenUpgrade')?.classList.add('hidden');
+  $id('screenHome')?.classList.remove('hidden');
+  $id('bottomDock')?.classList.remove('hidden');
+  $id('mainShell')?.classList.remove('in-portal');
+  const bP = $id('btnTabPortal');
+  const bH = $id('btnTabHome');
+  const bU = $id('btnTabUpg');
+  if (bP) bP.className = 'b-wood';
+  if (bH) bH.className = 'b-gold';
+  if (bU) bU.className = 'b-off';
+  syncUI();
+}
+
+function showUpgrade(): void {
+  resetArm = false;
+  setText('btnReset', '초기화');
+  $id('screenMainHome')?.classList.add('hidden');
+  $id('screenHome')?.classList.add('hidden');
+  $id('screenUpgrade')?.classList.remove('hidden');
+  $id('bottomDock')?.classList.remove('hidden');
+  $id('mainShell')?.classList.remove('in-portal');
+  const bP = $id('btnTabPortal');
+  const bH = $id('btnTabHome');
+  const bU = $id('btnTabUpg');
+  if (bP) bP.className = 'b-wood';
+  if (bH) bH.className = 'b-off';
+  if (bU) bU.className = 'b-gold';
+  syncUI();
+}
+
 const actions: Record<string, () => void> = {
-  tabHome: () => {
-    resetArm = false;
-    setText('btnReset', '초기화');
-    $id('screenHome')?.classList.remove('hidden');
-    $id('screenUpgrade')?.classList.add('hidden');
-    const bH = $id('btnTabHome');
-    const bU = $id('btnTabUpg');
-    if (bH) bH.className = 'b-gold';
-    if (bU) bU.className = 'b-off';
-    syncUI();
-  },
-  tabUpg: () => {
-    resetArm = false;
-    setText('btnReset', '초기화');
-    $id('screenHome')?.classList.add('hidden');
-    $id('screenUpgrade')?.classList.remove('hidden');
-    const bH = $id('btnTabHome');
-    const bU = $id('btnTabUpg');
-    if (bH) bH.className = 'b-off';
-    if (bU) bU.className = 'b-gold';
-    syncUI();
-  },
+  tabPortal: () => showPortal(),
+  openStageSelect: () => showStageSelect(true),
+  openUpgradeFromHome: () => showUpgrade(),
+  tabHome: () => showStageSelect(false),
+  tabUpg: () => showUpgrade(),
+  dummyAchieve: () => showToast('🏆 업적 시스템은 곧 업데이트됩니다!'),
+  dummyShop: () => showToast('💎 상점(패키지·보석)은 곧 오픈됩니다!'),
   upgTabStat: () => {
     upgSubTab = 'stat';
     syncUI();
@@ -965,7 +1028,7 @@ const actions: Record<string, () => void> = {
     $id('shareModal')?.classList.add('hidden');
     $id('mainShell')?.classList.remove('hidden');
     battleScene.startDemo(S.stage);
-    syncUI();
+    showStageSelect(false);
   },
   modalPrimary: () => {
     const won = lastWin;
@@ -981,7 +1044,7 @@ const actions: Record<string, () => void> = {
     $id('mainShell')?.classList.remove('hidden');
     $id('game-root')?.classList.add('locked');
     battleScene.startDemo(S.stage);
-    actions.tabUpg();
+    showUpgrade();
   },
   modalHome: () => {
     lastWin = false;
@@ -990,7 +1053,7 @@ const actions: Record<string, () => void> = {
     $id('mainShell')?.classList.remove('hidden');
     $id('game-root')?.classList.add('locked');
     battleScene.startDemo(S.stage);
-    actions.tabHome();
+    showPortal();
   },
   openShare: () => {
     resetArm = false;
@@ -1054,4 +1117,5 @@ document.addEventListener('click', (e) => {
   actions[act]();
 });
 
+showPortal();
 syncUI();

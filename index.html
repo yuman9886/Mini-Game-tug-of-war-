@@ -61,20 +61,57 @@
     </div>
 
     <!-- Main Lobby & Upgrade Shell -->
-    <div id="mainShell">
+    <div id="mainShell" class="in-portal">
       <div class="wood top-bar row">
-        <div>
+        <div class="brand-title">
           <div style="font-size:10px;color:#fcd34d;font-weight:800;letter-spacing:.4px">ROYAL CROWD DEFENSE</div>
           <div style="font-size:16.5px;font-weight:900;text-shadow:0 2px 0 #261409">탑 로드: 크라우드 디펜스</div>
         </div>
-        <div style="display:flex;align-items:center;gap:6px">
+        <div class="top-bar-right">
           <div class="gold-pill">🪙 <span id="lobbyGold">0</span></div>
-          <button type="button" id="btnLobbyMute" data-act="toggleMute" class="medallion" title="소리 켜기/끄기">🔊</button>
-          <button type="button" data-act="openShare" class="medallion" title="친구 공유">📲</button>
+          <div class="gold-pill portal-stars">⭐ <span id="portalStars">0</span></div>
+          <div class="top-bar-icons">
+            <button type="button" id="btnLobbyMute" data-act="toggleMute" class="medallion" title="소리 켜기/끄기">🔊</button>
+            <button type="button" data-act="openShare" class="medallion" title="친구 공유">📲</button>
+          </div>
         </div>
       </div>
 
-      <div id="screenHome" class="screen">
+      <!-- Main Portal Home Screen -->
+      <div id="screenMainHome" class="screen home-hub">
+        <div class="home-crest">
+          <div class="home-crest-wings" aria-hidden="true"></div>
+          <div class="home-crest-shield" aria-hidden="true"></div>
+          <div class="home-crest-title">탑 로드</div>
+          <div class="home-crest-ribbon">크라우드 디펜스</div>
+        </div>
+
+        <div class="home-spacer"></div>
+
+        <div class="home-cta-wrap">
+          <div id="homeLatestBadge" class="home-stage-pill">STAGE 1</div>
+          <button type="button" data-act="openStageSelect" class="b-gold home-cta-btn">⚔️ 스테이지 선택</button>
+        </div>
+
+        <div class="wood home-dock">
+          <button type="button" data-act="openUpgradeFromHome" class="b-blue home-nav-btn">
+            <span class="hn-ic">⚒️</span>
+            <span>강화소</span>
+          </button>
+          <button type="button" data-act="dummyAchieve" class="b-wood home-nav-btn is-dummy">
+            <span class="hn-lock">🔒</span>
+            <span class="hn-ic">🏆</span>
+            <span>업적</span>
+          </button>
+          <button type="button" data-act="dummyShop" class="b-emerald home-nav-btn is-dummy">
+            <span class="hn-lock">🔒</span>
+            <span class="hn-ic">💎</span>
+            <span>상점</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="screenHome" class="screen hidden">
         <div class="wood card">
           <div class="ribbon">전투 작전 사령부</div>
           <div class="grid3" style="margin-bottom:8px">
@@ -225,11 +262,14 @@
         </div>
       </div>
 
-      <div id="bottomDock">
-        <button type="button" id="btnTabHome" data-act="tabHome" class="b-gold" style="padding:10px;font-size:13px">🏰 사령부</button>
-        <button type="button" id="btnTabUpg" data-act="tabUpg" class="b-off" style="padding:10px;font-size:13px">⚒️ 병기 강화</button>
+      <div id="bottomDock" class="hidden">
+        <button type="button" id="btnTabPortal" data-act="tabPortal" class="b-wood" style="padding:10px;font-size:12.5px">🏠 홈</button>
+        <button type="button" id="btnTabHome" data-act="tabHome" class="b-gold" style="padding:10px;font-size:12.5px">⚔️ 스테이지</button>
+        <button type="button" id="btnTabUpg" data-act="tabUpg" class="b-off" style="padding:10px;font-size:12.5px">⚒️ 강화소</button>
       </div>
     </div>
+
+    <div id="uiToast" class="ui-toast hidden"></div>
 
     <!-- Pause Modal -->
     <div id="pauseModal" class="modal-bg hidden">
