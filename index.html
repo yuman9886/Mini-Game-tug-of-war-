@@ -137,7 +137,7 @@
               <button type="button" id="buy_rate" data-act="upgRate" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 80</button>
             </div>
             <div class="well row" style="padding:8px 9px">
-              <div><div style="font-size:12.5px;font-weight:800">👥 연사 병력 <span id="lv_multi" style="color:#93c5fd">Lv.1</span></div><div id="desc_multi" style="font-size:10px;color:#d6b28d">포격당 병력 +0.35명 증가</div></div>
+              <div><div style="font-size:12.5px;font-weight:800"><span id="title_multi">👥 연사 병력</span> <span id="lv_multi" style="color:#93c5fd">Lv.1</span></div><div id="desc_multi" style="font-size:10px;color:#d6b28d">포격당 병력 +0.35명 증가</div></div>
               <button type="button" id="buy_multi" data-act="upgMulti" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 120</button>
             </div>
             <div class="well row" style="padding:8px 9px">
@@ -150,32 +150,41 @@
             </div>
           </div>
 
-          <!-- Tab 2: Cannon Classes (Unlock & Equip) -->
+          <!-- Tab 2: Cannon Classes (Unlock, Equip & Upgrade) -->
           <div id="upgPaneCannon" class="hidden" style="display:flex;flex-direction:column;gap:7px">
             <div class="well row" style="padding:7px 9px">
-              <span style="font-size:11px;color:#fde68a;font-weight:800">대포 클래스 선택 (골드 해금)</span>
+              <span style="font-size:11px;color:#fde68a;font-weight:800">대포 클래스 선택 · 강화 (최대 Lv.10)</span>
               <span id="equippedCannonLbl" class="slot-pill">🛡️ 왕실 표준포</span>
             </div>
             <div class="well row" style="padding:8px 9px">
               <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">🛡️ 왕실 표준포 <span id="stCannon_royal" style="font-size:10px;color:#fde047">장착중</span></div>
-                <div style="font-size:10px;color:#d6b28d;margin-top:1px">균형 잡힌 기본 왕실 3연장포 (연사 100% · 기물 100%)</div>
+                <div style="font-size:12.5px;font-weight:800">🛡️ 왕실 표준포 <span id="lvCannon_royal" style="color:#93c5fd">Lv.1/10</span> <span id="stCannon_royal" style="font-size:10px;color:#fde047">장착중</span></div>
+                <div id="descCannon_royal" style="font-size:10px;color:#d6b28d;margin-top:1px">균형 잡힌 기본 왕실 3연장포 (연사 100% · 기물 100%)</div>
               </div>
-              <button type="button" id="btnCannon_royal" data-act="cannon_royal" class="b-blue" style="padding:7px 10px;font-size:11px;min-width:82px">장착중</button>
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
+                <button type="button" id="btnCannon_royal" data-act="cannon_royal" class="b-blue" style="padding:6px 8px;font-size:11px">장착중</button>
+                <button type="button" id="upgCannon_royal" data-act="upgCannon_royal" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 320</button>
+              </div>
             </div>
             <div class="well row" style="padding:8px 9px">
               <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">❄️ 서리 산탄포 <span id="stCannon_frost" style="font-size:10px;color:#93c5fd">미보유</span></div>
-                <div style="font-size:10px;color:#d6b28d;margin-top:1px">연사 +15% · 넓은 산개 · 4발마다 빙결(1.8초 -45%) 서리병 출격</div>
+                <div style="font-size:12.5px;font-weight:800">❄️ 서리 산탄포 <span id="lvCannon_frost" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stCannon_frost" style="font-size:10px;color:#93c5fd">미보유</span></div>
+                <div id="descCannon_frost" style="font-size:10px;color:#d6b28d;margin-top:1px">전원 서리병 출격 · 사망 시 광역 빙결 둔화</div>
               </div>
-              <button type="button" id="btnCannon_frost" data-act="cannon_frost" class="b-gold" style="padding:7px 10px;font-size:11px;min-width:82px">🪙 1,800</button>
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
+                <button type="button" id="btnCannon_frost" data-act="cannon_frost" class="b-gold" style="padding:6px 8px;font-size:11px">🪙 1,800</button>
+                <button type="button" id="upgCannon_frost" data-act="upgCannon_frost" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 550</button>
+              </div>
             </div>
             <div class="well row" style="padding:8px 9px">
               <div style="flex:1;min-width:0">
-                <div style="font-size:12.5px;font-weight:800">🔥 황제 공성포 <span id="stCannon_siege" style="font-size:10px;color:#93c5fd">미보유</span></div>
-                <div style="font-size:10px;color:#d6b28d;margin-top:1px">power 2배 중장병 · 기물/성채 +35% · 처치 시 15% 화염 폭발</div>
+                <div style="font-size:12.5px;font-weight:800">🔥 황제 공성포 <span id="lvCannon_siege" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stCannon_siege" style="font-size:10px;color:#93c5fd">미보유</span></div>
+                <div id="descCannon_siege" style="font-size:10px;color:#d6b28d;margin-top:1px">체력 2배 중장갑병 · 기물/성채 강타 · 처치 시 화염 폭발</div>
               </div>
-              <button type="button" id="btnCannon_siege" data-act="cannon_siege" class="b-gold" style="padding:7px 10px;font-size:11px;min-width:82px">🪙 6,500</button>
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
+                <button type="button" id="btnCannon_siege" data-act="cannon_siege" class="b-gold" style="padding:6px 8px;font-size:11px">🪙 6,500</button>
+                <button type="button" id="upgCannon_siege" data-act="upgCannon_siege" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 900</button>
+              </div>
             </div>
           </div>
 

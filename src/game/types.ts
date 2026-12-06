@@ -39,6 +39,7 @@ export interface RedUnit {
   cleaveCd?: number;
   cleaveSw?: number;
   slowTimer?: number;
+  slowStrength?: number;
   animPhase: number;
   dead: boolean;
 }

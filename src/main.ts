@@ -13,6 +13,13 @@ import {
   SKILL_MAP,
   CANNONS,
   CANNON_MAP,
+  CANNON_MAX_LV,
+  SOLDIER_HP_MAX_LV,
+  getCannonStats,
+  cannonUpgCost,
+  getCannonDesc,
+  getSoldierHp,
+  soldierHpUpgCost,
   defaultSave,
   loadSave,
   writeSave,
@@ -164,9 +171,11 @@ function syncSkillDock(skills: HudSkillState[]): void {
     btn.classList.add(`sk-${def.theme}`);
     setText(`skillIco${i}`, def.icon);
     setText(`skillLbl${i}`, def.short);
-    const deg = st.cd > 0 ? Math.min(360, Math.round((st.cd / Math.max(0.1, st.maxCd)) * 360)) : 0;
+    const deg = st.active > 0 && st.cd <= 0 ? 0 : st.cd > 0 ? Math.min(360, Math.round((st.cd / Math.max(0.1, st.maxCd)) * 360)) : 0;
     btn.style.setProperty('--cd-deg', `${deg}deg`);
-    if (st.active > 0) {
+    if (st.active > 0 && st.cd <= 0) {
+      btn.classList.add('active');
+    } else if (st.active > 0) {
       btn.classList.add('active');
     } else if (st.cd > 0) {
       btn.classList.add('cooling');
@@ -174,7 +183,10 @@ function syncSkillDock(skills: HudSkillState[]): void {
       btn.classList.add('ready');
     }
     if (cdEl) {
-      if (st.cd > 0) {
+      if (st.active > 0 && st.cd <= 0) {
+        cdEl.textContent = `${st.active.toFixed(1)}s`;
+        cdEl.classList.remove('hidden');
+      } else if (st.cd > 0) {
         cdEl.textContent = `${Math.ceil(st.cd)}`;
         cdEl.classList.remove('hidden');
       } else {
@@ -234,17 +246,49 @@ function syncUI(): void {
   if (btnNext) btnNext.className = S.stage < S.unlocked ? 'b-wood' : 'b-off';
 
   const eqCan = CANNON_MAP[S.equippedCannon] ?? CANNON_MAP.royal;
-  setText('statRate', `${(getFireRate(S.upg.rate) * eqCan.rateMult).toFixed(1)}/초`);
-  setText('statMulti', `${getMultiCount(S.upg.multi).toFixed(2)}명`);
-  setText('statRope', (getRopeDmg(S.upg.rope) * eqCan.propMult).toFixed(2));
+  const canSt = getCannonStats(eqCan.id, S.cannonLv?.[eqCan.id] ?? 1);
+  const totalMulti = getMultiCount(S.upg.multi) + canSt.bonusMulti;
+  setText('statRate', `${(getFireRate(S.upg.rate) * canSt.rateMult).toFixed(1)}/초`);
+  setText(
+    'statMulti',
+    S.upg.multi >= UPG_MAX_LV.multi
+      ? `${totalMulti.toFixed(1)}명·HP${getSoldierHp(S.soldierHpLv)}`
+      : `${totalMulti.toFixed(2)}명`,
+  );
+  setText('statRope', (getRopeDmg(S.upg.rope) * canSt.propMult).toFixed(2));
   setText('statGold', `${Math.round(getGoldMult(S.upg.gold) * 100)}%`);
 
   (['rate', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
     const lv = S.upg[k];
     const maxLv = UPG_MAX_LV[k];
     const isMax = lv >= maxLv;
-    const cost = upgCost(S, k);
     const lvEl = $id(`lv_${k}`);
+    const btn = $id(`buy_${k}`);
+    if (k === 'multi' && isMax) {
+      const hpLv = getSoldierHp(S.soldierHpLv);
+      const hpMax = hpLv >= SOLDIER_HP_MAX_LV;
+      const hpCost = soldierHpUpgCost(S);
+      setText('title_multi', '🛡️ 병사 강화');
+      if (lvEl) {
+        lvEl.textContent = hpMax ? `Lv.${hpLv} MAX` : `Lv.${hpLv}/${SOLDIER_HP_MAX_LV}`;
+        lvEl.style.color = hpMax ? '#fde047' : '#93c5fd';
+      }
+      setText(
+        'desc_multi',
+        hpMax
+          ? `기본 병사 체력 최대 (HP ${hpLv} · 중장갑병 HP ${hpLv * 2})`
+          : `기본 병사 체력 +1 (현재 HP ${hpLv} · 중장갑병 HP ${hpLv * 2})`,
+      );
+      if (btn) {
+        btn.textContent = hpMax ? 'MAX' : `🪙 ${formatGold(hpCost)}`;
+        btn.className = !hpMax && S.gold >= hpCost ? 'b-gold' : 'b-off';
+      }
+      return;
+    }
+    if (k === 'multi') {
+      setText('title_multi', '👥 연사 병력');
+    }
+    const cost = upgCost(S, k);
     if (lvEl) {
       lvEl.textContent = isMax ? `Lv.${lv} MAX` : maxLv < 99 ? `Lv.${lv}/${maxLv}` : `Lv.${lv}`;
       lvEl.style.color = isMax ? '#fde047' : '#93c5fd';
@@ -260,7 +304,6 @@ function syncUI(): void {
             ? `밧줄·화포·성소·폭탄 타격력 +${(step * 100).toFixed(1)}%`
             : `적 처치 코인 획득량 +${(step * 100).toFixed(1)}%`;
     setText(`desc_${k}`, descMsg);
-    const btn = $id(`buy_${k}`);
     if (btn) {
       btn.textContent = isMax ? 'MAX' : `🪙 ${formatGold(cost)}`;
       btn.className = !isMax && S.gold >= cost ? 'b-gold' : 'b-off';
@@ -278,13 +321,26 @@ function syncUI(): void {
   $id('upgPaneCannon')?.classList.toggle('hidden', upgSubTab !== 'cannon');
   $id('upgPaneSkill')?.classList.toggle('hidden', upgSubTab !== 'skill');
 
-  // Cannon class shop & equip
-  setText('equippedCannonLbl', `${eqCan.icon} ${eqCan.name}`);
+  // Cannon class shop, equip & upgrade
+  setText('equippedCannonLbl', `${eqCan.icon} ${eqCan.name} Lv.${S.cannonLv?.[eqCan.id] ?? 1}`);
   for (const cn of CANNONS) {
     const owned = S.cannons.includes(cn.id);
     const equipped = S.equippedCannon === cn.id;
+    const lv = Math.max(1, Math.min(CANNON_MAX_LV, S.cannonLv?.[cn.id] ?? 1));
+    const isMax = lv >= CANNON_MAX_LV;
+    const lvEl = $id(`lvCannon_${cn.id}`);
+    const descEl = $id(`descCannon_${cn.id}`);
     const stEl = $id(`stCannon_${cn.id}`);
     const btn = $id(`btnCannon_${cn.id}`);
+    const upgBtn = $id(`upgCannon_${cn.id}`);
+    if (lvEl) {
+      lvEl.textContent = isMax ? `Lv.${lv} MAX` : `Lv.${lv}/${CANNON_MAX_LV}`;
+      lvEl.style.color = isMax ? '#fde047' : '#93c5fd';
+      lvEl.classList.toggle('hidden', !owned);
+    }
+    if (descEl) {
+      descEl.textContent = getCannonDesc(cn.id, owned ? lv : 1);
+    }
     if (stEl) {
       if (equipped) {
         stEl.textContent = '장착중';
@@ -307,6 +363,16 @@ function syncUI(): void {
       } else {
         btn.textContent = '장착하기';
         btn.className = 'b-wood';
+      }
+    }
+    if (upgBtn) {
+      if (owned) {
+        const cCost = cannonUpgCost(S, cn.id);
+        upgBtn.classList.remove('hidden');
+        upgBtn.textContent = isMax ? 'MAX' : `강화 🪙 ${formatGold(cCost)}`;
+        upgBtn.className = !isMax && S.gold >= cCost ? 'b-gold' : 'b-off';
+      } else {
+        upgBtn.classList.add('hidden');
       }
     }
   }
@@ -587,6 +653,18 @@ new Phaser.Game({
 });
 
 function buyKey(k: UpgradeKey): void {
+  if (k === 'multi' && S.upg.multi >= UPG_MAX_LV.multi) {
+    const hpLv = getSoldierHp(S.soldierHpLv);
+    if (hpLv >= SOLDIER_HP_MAX_LV) return;
+    const hpCost = soldierHpUpgCost(S);
+    if (S.gold >= hpCost) {
+      S.gold -= hpCost;
+      S.soldierHpLv = hpLv + 1;
+      save();
+      syncUI();
+    }
+    return;
+  }
   if (S.upg[k] >= UPG_MAX_LV[k]) return;
   const cost = upgCost(S, k);
   if (S.gold >= cost) {
@@ -609,6 +687,19 @@ function handleCannonAction(id: CannonKey): void {
   }
   save();
   battleScene.startDemo(S.stage);
+  syncUI();
+}
+
+function upgradeCannon(id: CannonKey): void {
+  if (!S.cannons.includes(id)) return;
+  const lv = Math.max(1, Math.min(CANNON_MAX_LV, S.cannonLv?.[id] ?? 1));
+  if (lv >= CANNON_MAX_LV) return;
+  const cost = cannonUpgCost(S, id);
+  if (S.gold < cost) return;
+  S.gold -= cost;
+  if (!S.cannonLv) S.cannonLv = { royal: 1, frost: 1, siege: 1 };
+  S.cannonLv[id] = lv + 1;
+  save();
   syncUI();
 }
 
@@ -694,6 +785,9 @@ const actions: Record<string, () => void> = {
   cannon_royal: () => handleCannonAction('royal'),
   cannon_frost: () => handleCannonAction('frost'),
   cannon_siege: () => handleCannonAction('siege'),
+  upgCannon_royal: () => upgradeCannon('royal'),
+  upgCannon_frost: () => upgradeCannon('frost'),
+  upgCannon_siege: () => upgradeCannon('siege'),
   skill_freeze: () => handleSkillAction('freeze'),
   skill_poison: () => handleSkillAction('poison'),
   skill_meteor: () => handleSkillAction('meteor'),

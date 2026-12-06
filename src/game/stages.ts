@@ -57,7 +57,7 @@ export const SKILLS: readonly SkillDef[] = [
     cd: 14,
     dur: 3.5,
     theme: 'ice',
-    desc: '적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 쿨 14초',
+    desc: '적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 종료 후 쿨 14초',
   },
   {
     id: 'meteor',
@@ -86,6 +86,9 @@ function normalizeSkillKey(v: unknown): SkillKey | null {
 
 export type CannonKey = 'royal' | 'frost' | 'siege';
 
+export const CANNON_MAX_LV = 10;
+export const SOLDIER_HP_MAX_LV = 10;
+
 export interface CannonDef {
   id: CannonKey;
   icon: string;
@@ -113,20 +116,20 @@ export const CANNONS: CannonDef[] = [
     icon: '❄️',
     name: '서리 산탄포',
     cost: 1800,
-    rateMult: 1.15,
-    propMult: 0.9,
-    castleMult: 0.95,
-    desc: '연사 +15% · 넓은 산개 · 4발마다 빙결(1.8초 -45%) 서리병 출격',
+    rateMult: 1.08,
+    propMult: 0.95,
+    castleMult: 1.0,
+    desc: '연사 +8% · 넓은 산개 · 전원 서리병 출격(사망 시 광역 둔화)',
   },
   {
     id: 'siege',
     icon: '🔥',
     name: '황제 공성포',
     cost: 6500,
-    rateMult: 0.8,
-    propMult: 1.35,
+    rateMult: 0.65,
+    propMult: 1.3,
     castleMult: 1.35,
-    desc: 'power 2배 중장병 · 기물/성채 +35% · 처치 시 15% 소형 화염 폭발',
+    desc: '체력 2배 중장갑병 · 기물 +30%/성채 +35% · 처치 시 화염 폭발',
   },
 ];
 
@@ -135,6 +138,76 @@ export const CANNON_MAP: Record<CannonKey, CannonDef> = {
   frost: CANNONS[1],
   siege: CANNONS[2],
 };
+
+export interface CannonStats {
+  rateMult: number;
+  propMult: number;
+  castleMult: number;
+  bonusMulti: number;
+  hpMult: number;
+  frostRadius: number;
+  frostDur: number;
+  frostSlow: number;
+  frostDmgChance: number;
+  siegeExplodeChance: number;
+  siegeExplodeRadius: number;
+  siegeExplodeDmg: number;
+}
+
+export function getCannonStats(id: CannonKey, rawLv: number): CannonStats {
+  const lv = Math.max(1, Math.min(CANNON_MAX_LV, Math.floor(rawLv || 1)));
+  const b = lv - 1;
+  if (id === 'frost') {
+    return {
+      rateMult: 1.08 + b * 0.025,
+      propMult: 0.95 + b * 0.04,
+      castleMult: 1.0 + b * 0.04,
+      bonusMulti: 0,
+      hpMult: 1,
+      frostRadius: 26 + b * 2,
+      frostDur: 1.2 + b * 0.15,
+      frostSlow: Math.min(0.56, 0.38 + b * 0.02),
+      frostDmgChance: lv >= 3 ? Math.min(0.5, 0.15 + (lv - 3) * 0.05) : 0,
+      siegeExplodeChance: 0,
+      siegeExplodeRadius: 0,
+      siegeExplodeDmg: 0,
+    };
+  }
+  if (id === 'siege') {
+    return {
+      rateMult: 0.65,
+      propMult: 1.3 + b * 0.08,
+      castleMult: 1.35 + b * 0.08,
+      bonusMulti: 0,
+      hpMult: 2,
+      frostRadius: 0,
+      frostDur: 0,
+      frostSlow: 0,
+      frostDmgChance: 0,
+      siegeExplodeChance: Math.min(0.55, 0.15 + b * 0.04),
+      siegeExplodeRadius: 20 + b * 1.5,
+      siegeExplodeDmg: lv >= 5 ? 2 : 1,
+    };
+  }
+  return {
+    rateMult: 1.0 + b * 0.04,
+    propMult: 1.0 + b * 0.06,
+    castleMult: 1.0 + b * 0.06,
+    bonusMulti: b * 0.12,
+    hpMult: 1,
+    frostRadius: 0,
+    frostDur: 0,
+    frostSlow: 0,
+    frostDmgChance: 0,
+    siegeExplodeChance: 0,
+    siegeExplodeRadius: 0,
+    siegeExplodeDmg: 0,
+  };
+}
+
+export function getSoldierHp(lv: number): number {
+  return Math.max(1, Math.min(SOLDIER_HP_MAX_LV, Math.floor(lv || 1)));
+}
 
 function normalizeCannonKey(v: unknown): CannonKey | null {
   if (v === 'royal' || v === 'frost' || v === 'siege') return v;
@@ -158,6 +231,8 @@ export interface SaveData {
   skillLv: Record<SkillKey, number>;
   cannons: CannonKey[];
   equippedCannon: CannonKey;
+  cannonLv: Record<CannonKey, number>;
+  soldierHpLv: number;
 }
 
 export interface ThemeInfo {
@@ -336,6 +411,8 @@ export function defaultSave(): SaveData {
     skillLv: { freeze: 1, poison: 1, meteor: 1 },
     cannons: ['royal'],
     equippedCannon: 'royal',
+    cannonLv: { royal: 1, frost: 1, siege: 1 },
+    soldierHpLv: 1,
   };
 }
 
@@ -435,6 +512,14 @@ export function loadSave(): SaveData {
       }
       const eqCan = normalizeCannonKey(raw.equippedCannon);
       s.equippedCannon = eqCan && s.cannons.includes(eqCan) ? eqCan : 'royal';
+      if (raw.cannonLv && typeof raw.cannonLv === 'object') {
+        (['royal', 'frost', 'siege'] as CannonKey[]).forEach((k) => {
+          const lv = Number(raw.cannonLv[k]);
+          s.cannonLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(CANNON_MAX_LV, Math.floor(lv))) : 1;
+        });
+      }
+      const shpLv = Number(raw.soldierHpLv);
+      s.soldierHpLv = Number.isFinite(shpLv) ? getSoldierHp(shpLv) : 1;
     }
   } catch {
     // ignore corrupted save
@@ -471,6 +556,21 @@ export function skillUpgCost(s: SaveData, k: SkillKey): number {
     cost *= mult;
   }
   const rounded = Math.round(cost);
+  return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
+
+const CANNON_UPG_BASE: Record<CannonKey, number> = { royal: 320, frost: 550, siege: 900 };
+const CANNON_UPG_MULT: Record<CannonKey, number> = { royal: 1.48, frost: 1.5, siege: 1.52 };
+
+export function cannonUpgCost(s: SaveData, id: CannonKey): number {
+  const lv = Math.max(1, Math.min(CANNON_MAX_LV, Math.floor(s.cannonLv?.[id] || 1)));
+  const rounded = Math.round(CANNON_UPG_BASE[id] * Math.pow(CANNON_UPG_MULT[id], lv - 1));
+  return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
+
+export function soldierHpUpgCost(s: SaveData): number {
+  const lv = getSoldierHp(s.soldierHpLv);
+  const rounded = Math.round(30000 * Math.pow(2.35, Math.max(0, lv - 1)));
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
@@ -542,11 +642,26 @@ function fmtNum(v: number): string {
   return v.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
 }
 
+export function getCannonDesc(id: CannonKey, rawLv: number): string {
+  const st = getCannonStats(id, rawLv);
+  const ratePct = Math.round(st.rateMult * 100);
+  const propPct = Math.round(st.propMult * 100);
+  if (id === 'frost') {
+    const dmgTxt = st.frostDmgChance > 0 ? ` · ${Math.round(st.frostDmgChance * 100)}% 동상 1피해` : '';
+    return `연사 ${ratePct}% · 전원 서리병 · 사망 시 반경 ${st.frostRadius} 둔화 -${Math.round(st.frostSlow * 100)}%(${fmtNum(st.frostDur)}초)${dmgTxt}`;
+  }
+  if (id === 'siege') {
+    return `연사 ${ratePct}% · 체력 2배 중장갑병 · 기물 ${propPct}%/성채 ${Math.round(st.castleMult * 100)}% · 처치 ${Math.round(st.siegeExplodeChance * 100)}% 폭발(${st.siegeExplodeDmg}피해)`;
+  }
+  const bonusTxt = st.bonusMulti > 0 ? ` · 추가 출격 +${fmtNum(st.bonusMulti)}명` : '';
+  return `연사 ${ratePct}% · 기물/성채 ${propPct}%${bonusTxt}`;
+}
+
 export function getSkillDesc(id: SkillKey, lv: number): string {
   const def = SKILL_MAP[id];
   const st = getSkillStats(id, lv);
   if (id === 'freeze') {
-    return `적 전체 ${fmtNum(st.dur)}초 빙결(속도 -${Math.round(st.freezeSlow * 100)}%) + 전방 ${st.freezeDmg}피해 · 쿨 ${def.cd}초`;
+    return `적 전체 ${fmtNum(st.dur)}초 빙결(속도 -${Math.round(st.freezeSlow * 100)}%) + 전방 ${st.freezeDmg}피해 · 종료 후 쿨 ${def.cd}초`;
   }
   if (id === 'poison') {
     return `독가스 폭탄 투하 · ${fmtNum(st.dur)}초간 고정 범위 지속 피해 · 쿨 ${def.cd}초`;
@@ -603,7 +718,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
   const propScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.24 + post10 * 0.14) * (hard ? 1.15 : 1);
   const topRopeScale = endless
     ? 1.0
-    : Math.pow(1.22, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.28) * (hard ? 1.18 : 1.0);
+    : Math.pow(1.13, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.14) * (hard ? 1.14 : 1.0);
   const shrineScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const bombScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const ramPowerScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);

@@ -21,6 +21,8 @@ import {
   CAN_Y,
   SKILL_MAP,
   CANNON_MAP,
+  getCannonStats,
+  getSoldierHp,
   getFireRate,
   getMultiCount,
   getRopeDmg,
@@ -50,7 +52,6 @@ import {
   RED_SEP_DIST,
   COMBAT_HIT_DIST,
   RED_WALL_PAD,
-  HERO_CLEAVE_DIST,
   HERO_BODY_RAD,
   HERO_COLLIDE_DIST,
   HERO_MIN_Y,
@@ -493,11 +494,13 @@ export class BattleScene extends Phaser.Scene {
     if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused) return false;
     const s = this.cb.getSave();
     const id = s.equippedSkills[slotIdx];
-    if (!id || this.skillCDs[id] > 0) return false;
+    if (!id || this.skillCDs[id] > 0 || (id === 'freeze' && this.freezeTimer > 0)) return false;
     const def = SKILL_MAP[id];
     const sk = getSkillStats(id, s.skillLv[id] ?? 1);
     const sp = this.spec;
-    this.skillCDs[id] = def.cd * this.cardCdMult;
+    if (id !== 'freeze') {
+      this.skillCDs[id] = def.cd * this.cardCdMult;
+    }
     this.hudAcc = 1;
 
     if (id === 'freeze') {
@@ -774,10 +777,10 @@ export class BattleScene extends Phaser.Scene {
           !u.dead &&
           u.originLane === lane &&
           (u.variant ?? 'normal') === variant &&
-          u.power < 12 &&
+          u.power < 48 &&
           Math.abs(u.y - y) < 36
         ) {
-          u.power = Math.min(12, u.power + power);
+          u.power = Math.min(48, u.power + power);
           return;
         }
       }
@@ -796,6 +799,48 @@ export class BattleScene extends Phaser.Scene {
       variant,
       dead: false,
     });
+  }
+
+  private triggerFrostDeath(x: number, y: number, demo: boolean): void {
+    const s = this.cb.getSave();
+    const canSt = getCannonStats('frost', s.cannonLv?.frost ?? 1);
+    const rad = canSt.frostRadius;
+    const rad2 = rad * rad;
+    const fcx = (x / CELL) | 0;
+    const fcy = (y / CELL) | 0;
+    const sp = this.spec;
+    for (let fdy = -3; fdy <= 3; fdy++) {
+      const fny = fcy + fdy;
+      if (fny < 0 || fny >= GH) continue;
+      for (let fdx = -3; fdx <= 3; fdx++) {
+        const fnx = fcx + fdx;
+        if (fnx < 0 || fnx >= GW) continue;
+        for (let fj = this.grid.hA[fny * GW + fnx]; fj !== -1; fj = this.grid.nA[fj]) {
+          const fr = this.red[fj];
+          if (!fr || fr.dead) continue;
+          const sdx = fr.x - x;
+          const sdy = fr.y - y;
+          if (sdx * sdx + sdy * sdy <= rad2) {
+            fr.slowTimer = Math.max(fr.slowTimer ?? 0, canSt.frostDur);
+            fr.slowStrength = Math.max(fr.slowStrength ?? 0, canSt.frostSlow);
+            if (canSt.frostDmgChance > 0 && Math.random() < canSt.frostDmgChance) {
+              fr.hp -= 1;
+              if (fr.hp <= 0) {
+                fr.dead = true;
+                this.kills++;
+                this.goldAcc += sp.goldPerKill * this.cardGoldMult;
+                if (fr.isBoss || fr.isElite) {
+                  this.awardSpecialKill(fr, demo, '서리 ');
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    if (this.rings.length < 36 && Math.random() < 0.35) {
+      this.rings.push({ x, y, r: 4, max: rad, col: '#38bdf8' });
+    }
   }
 
   private spawnElite(sp: StageSpec): void {
@@ -854,8 +899,9 @@ export class BattleScene extends Phaser.Scene {
 
   private damageCastle(dmg: number, hx: number, hy: number, demo: boolean): void {
     if (!this.spec.isSiege || this.castleHP <= 0) return;
-    const can = CANNON_MAP[this.cb.getSave().equippedCannon] ?? CANNON_MAP.royal;
-    const effDmg = dmg * this.cardCastleMult * can.castleMult;
+    const sv = this.cb.getSave();
+    const canSt = getCannonStats(sv.equippedCannon, sv.cannonLv?.[sv.equippedCannon] ?? 1);
+    const effDmg = dmg * this.cardCastleMult * canSt.castleMult;
     this.castleHP = Math.max(0, this.castleHP - effDmg);
     this.castleFlash = Math.min(1, this.castleFlash + 0.45);
     this.castleDirty = true;
@@ -969,7 +1015,7 @@ export class BattleScene extends Phaser.Scene {
         hp: hHp,
         max: hHp,
         awk: false,
-        cd: 0.25,
+        cd: 0.35,
         sw: 0,
         dead: false,
       });
@@ -1252,7 +1298,7 @@ export class BattleScene extends Phaser.Scene {
       const totalCount = 1 + actualAdd;
       const perUnit = Math.floor(totalPower / totalCount);
       const rem = totalPower % totalCount;
-      b.power = Math.min(12, perUnit + (rem > 0 ? 1 : 0));
+      b.power = Math.min(48, perUnit + (rem > 0 ? 1 : 0));
       clonePower = perUnit;
       for (let i = 0; i < actualAdd; i++) {
         const ox = ((i % 5) - 2) * 5.4 + (Math.random() - 0.5) * 2;
@@ -1275,7 +1321,7 @@ export class BattleScene extends Phaser.Scene {
           st: cloneSt ?? b.st,
           spread: Math.max(-0.92, Math.min(0.92, sp)),
           animPhase: Math.random() * Math.PI * 2,
-          power: Math.min(12, clonePower + (i + 1 < rem ? 1 : 0)),
+          power: Math.min(48, clonePower + (i + 1 < rem ? 1 : 0)),
           variant: b.variant,
           dead: false,
         });
@@ -1494,24 +1540,36 @@ export class BattleScene extends Phaser.Scene {
     }
 
     if (!demo) {
-      this.skillCDs.freeze = Math.max(0, this.skillCDs.freeze - dt);
+      if (this.freezeTimer > 0) {
+        this.freezeTimer = Math.max(0, this.freezeTimer - dt);
+        if (this.freezeTimer <= 0) {
+          this.skillCDs.freeze = SKILL_MAP.freeze.cd * this.cardCdMult;
+          this.hudAcc = 1;
+        }
+      } else {
+        this.skillCDs.freeze = Math.max(0, this.skillCDs.freeze - dt);
+      }
       this.skillCDs.poison = Math.max(0, this.skillCDs.poison - dt);
       this.skillCDs.meteor = Math.max(0, this.skillCDs.meteor - dt);
-      this.freezeTimer = Math.max(0, this.freezeTimer - dt);
     }
 
     const canFire = CANNON_MAP[s.equippedCannon] ?? CANNON_MAP.royal;
-    const fRate = getFireRate(s.upg.rate) * this.cardRateMult * canFire.rateMult;
+    const canSt = getCannonStats(canFire.id, s.cannonLv?.[canFire.id] ?? 1);
+    const fRate = getFireRate(s.upg.rate) * this.cardRateMult * canSt.rateMult;
     this.fireCD -= dt;
     for (let bi = 0; bi < 3; bi++) {
       this.barrels[bi] = Math.max(0, this.barrels[bi] - dt * 5);
     }
     if (this.fireCD <= 0) {
       this.fireCD = 1 / fRate;
-      const avgMulti = getMultiCount(s.upg.multi) + this.cardExtraMulti;
+      const avgMulti = getMultiCount(s.upg.multi) + this.cardExtraMulti + canSt.bonusMulti;
       const baseCnt = Math.floor(avgMulti);
       const cnt = baseCnt + (Math.random() < avgMulti - baseCnt ? 1 : 0);
       const spreadStep = canFire.id === 'frost' ? 14 : 9;
+      const baseSoldierHp = getSoldierHp(s.soldierHpLv);
+      const unitPower = baseSoldierHp * canSt.hpMult;
+      const variant: 'normal' | 'frost' | 'siege' =
+        canFire.id === 'siege' ? 'siege' : canFire.id === 'frost' ? 'frost' : 'normal';
       for (let c = 0; c < cnt; c++) {
         this.shotSeq++;
         const sx = Math.max(58, Math.min(362, this.canX + (c - (cnt - 1) * 0.5) * spreadStep));
@@ -1521,9 +1579,6 @@ export class BattleScene extends Phaser.Scene {
         } else {
           ln = sx < DIV_L ? 'LEFT' : sx > DIV_R ? 'RIGHT' : 'CENTER';
         }
-        const variant: 'normal' | 'frost' | 'siege' =
-          canFire.id === 'siege' ? 'siege' : canFire.id === 'frost' && this.shotSeq % 4 === 0 ? 'frost' : 'normal';
-        const unitPower = canFire.id === 'siege' ? 2 : 1;
         this.spawnBlue(sx, CAN_Y - 24, ln, false, false, unitPower, variant);
       }
       this.barrels[(Math.random() * 3) | 0] = 1;
@@ -1751,7 +1806,10 @@ export class BattleScene extends Phaser.Scene {
             const take = Math.min(bu.power, remDmg);
             bu.power -= take;
             remDmg -= take;
-            if (bu.power <= 0) bu.dead = true;
+            if (bu.power <= 0) {
+              bu.dead = true;
+              if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
+            }
           }
         }
         if (this.rings.length < 36) {
@@ -1913,8 +1971,7 @@ export class BattleScene extends Phaser.Scene {
       lkY = vanY;
     }
 
-    const can = CANNON_MAP[s.equippedCannon] ?? CANNON_MAP.royal;
-    const rDmg = getRopeDmg(s.upg.rope) * this.cardPropMult * can.propMult;
+    const rDmg = getRopeDmg(s.upg.rope) * this.cardPropMult * canSt.propMult;
     const nbP = wallBounds(ti, NECK_Y);
     const pMid = (nbP[0] + nbP[1]) * 0.5;
     const pHalf = (nbP[1] - nbP[0] - 16) * 0.5;
@@ -2475,7 +2532,8 @@ export class BattleScene extends Phaser.Scene {
       const freezeSlow = !demo && this.freezeTimer > 0 ? 1 - getSkillStats('freeze', s.skillLv.freeze).freezeSlow : 1.0;
       const cardSlow = !demo ? 1 - this.cardEnemySlow : 1.0;
       r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
-      const unitSlow = r.slowTimer > 0 ? 0.55 : 1.0;
+      if (r.slowTimer <= 0) r.slowStrength = 0;
+      const unitSlow = r.slowTimer > 0 ? 1 - (r.slowStrength ?? 0.4) : 1.0;
       r.prevX = r.x;
       r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
       r.y += r.vy * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
@@ -2517,7 +2575,10 @@ export class BattleScene extends Phaser.Scene {
                   const take = Math.min(cb.power, cleaveMax - cleavedPower);
                   cb.power -= take;
                   cleavedPower += take;
-                  if (cb.power <= 0) cb.dead = true;
+                  if (cb.power <= 0) {
+                    cb.dead = true;
+                    if (cb.variant === 'frost') this.triggerFrostDeath(cb.x, cb.y, demo);
+                  }
                 }
               }
             }
@@ -2700,13 +2761,12 @@ export class BattleScene extends Phaser.Scene {
       if ((hr.cd -= dt) <= 0) {
         let hits = 0;
         let kl = 0;
-        const mk = hr.awk ? Math.round(sp.heroCleave * 1.5) : sp.heroCleave;
-        for (let j = 0; j < this.red.length && hits < mk; j++) {
+        for (let j = 0; j < this.red.length; j++) {
           const r2 = this.red[j];
           const dxH = r2.x - hr.x;
           const dyH = r2.y - hr.y;
           const d2H = dxH * dxH + dyH * dyH;
-          if (!r2.dead && dyH < 24 && d2H < HERO_CLEAVE_DIST * HERO_CLEAVE_DIST) {
+          if (!r2.dead && dyH < 20 && d2H < 50 * 50) {
             r2.hp -= sp.heroDmg;
             hits++;
             if (r2.hp <= 0) {
@@ -2723,7 +2783,7 @@ export class BattleScene extends Phaser.Scene {
           }
         }
         if (hits > 0) {
-          hr.cd = 0.38;
+          hr.cd = hr.awk ? 0.56 : 0.65;
           hr.sw = 1;
           if (!demo) {
             sfx.heroSwipe();
@@ -2733,7 +2793,7 @@ export class BattleScene extends Phaser.Scene {
             this.kills += kl;
             this.goldAcc += kl * sp.goldPerKill * this.cardGoldMult;
           }
-          hr.hp -= Math.max(2, Math.ceil(hits * 0.22));
+          hr.hp -= Math.min(6, Math.max(2, Math.ceil(hits * 0.14)));
           this.rings.push({ x: hr.x, y: hr.y - 10, r: 10, max: 48, col: '#fde047' });
           this.addPop(hr.x, hr.y - 24, kl > 0 ? '⚔️ ' + kl + '명 휩쓸기!' : '⚔️ ' + hits + '명 타격!', '#fef08a');
           if (hr.hp <= 0) {
@@ -2862,32 +2922,6 @@ export class BattleScene extends Phaser.Scene {
               const deal = Math.min(bu.power, rr.hp);
               rr.hp -= deal;
               bu.power -= deal;
-              if (bu.variant === 'frost') {
-                const fx = rr.x;
-                const fy = rr.y;
-                const fcx = (fx / CELL) | 0;
-                const fcy = (fy / CELL) | 0;
-                for (let fdy = -3; fdy <= 3; fdy++) {
-                  const fny = fcy + fdy;
-                  if (fny < 0 || fny >= GH) continue;
-                  for (let fdx = -3; fdx <= 3; fdx++) {
-                    const fnx = fcx + fdx;
-                    if (fnx < 0 || fnx >= GW) continue;
-                    for (let fj = this.grid.hA[fny * GW + fnx]; fj !== -1; fj = this.grid.nA[fj]) {
-                      const fr = this.red[fj];
-                      if (fr.dead) continue;
-                      const sdx = fr.x - fx;
-                      const sdy = fr.y - fy;
-                      if (sdx * sdx + sdy * sdy <= 24 * 24) {
-                        fr.slowTimer = Math.max(fr.slowTimer ?? 0, 1.8);
-                      }
-                    }
-                  }
-                }
-                if (this.rings.length < 36) {
-                  this.rings.push({ x: fx, y: fy, r: 4, max: 24, col: '#38bdf8' });
-                }
-              }
               let killed = false;
               if (rr.hp <= 0) {
                 rr.dead = true;
@@ -2899,12 +2933,13 @@ export class BattleScene extends Phaser.Scene {
                 } else if (!demo) {
                   sfx.hit();
                 }
-                const siegeProc = bu.variant === 'siege' && Math.random() < 0.15;
+                const siegeProc = bu.variant === 'siege' && Math.random() < canSt.siegeExplodeChance;
                 const cardProc = !demo && this.cardExplodeChance > 0 && Math.random() < this.cardExplodeChance;
                 if (siegeProc || cardProc) {
                   const ex = rr.x;
                   const ey = rr.y;
-                  const rad = cardProc ? 26 : 20;
+                  const rad = cardProc ? Math.max(26, canSt.siegeExplodeRadius) : canSt.siegeExplodeRadius;
+                  const exDmg = siegeProc ? canSt.siegeExplodeDmg : 1;
                   const rad2 = rad * rad;
                   const ecx = (ex / CELL) | 0;
                   const ecy = (ey / CELL) | 0;
@@ -2920,7 +2955,7 @@ export class BattleScene extends Phaser.Scene {
                         const ddx = er.x - ex;
                         const ddy = er.y - ey;
                         if (ddx * ddx + ddy * ddy <= rad2) {
-                          er.hp -= 1;
+                          er.hp -= exDmg;
                           if (er.hp <= 0) {
                             er.dead = true;
                             this.kills++;
@@ -2938,6 +2973,7 @@ export class BattleScene extends Phaser.Scene {
               }
               if (bu.power <= 0) {
                 bu.dead = true;
+                if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
               }
               if (this.rings.length < 36) {
                 const isOverlord = rr.bossType === 'overlord';
@@ -3242,6 +3278,7 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     const bLen = this.blue.length;
+    const baseSoldierHp = getSoldierHp(this.cb.getSave().soldierHpLv);
     while (this.bluePool.length < bLen) {
       this.bluePool.push(this.add.image(-50, -50, 'unit-blue').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
     }
@@ -3256,12 +3293,14 @@ export class BattleScene extends Phaser.Scene {
         if (spr.texture?.key !== bKey) spr.setTexture(bKey);
         const p = projectPoint(bu.x, bu.y);
         const bob = Math.abs(Math.sin(strideT * 1.2 + bu.animPhase)) * 2.1 * p.s;
+        const unitBasePwr = baseSoldierHp * (bu.variant === 'siege' ? 2 : 1);
+        const extraPwr = Math.max(0, bu.power - unitBasePwr);
         const pwrScale = isCustomBlue
-          ? bu.power > 1
-            ? 0.86 + Math.min(0.18, (bu.power - 1) * 0.035)
+          ? extraPwr > 0
+            ? 0.86 + Math.min(0.18, extraPwr * 0.035)
             : 0.86
-          : bu.power > 1
-            ? 0.76 + Math.min(0.16, (bu.power - 1) * 0.035)
+          : extraPwr > 0
+            ? 0.76 + Math.min(0.16, extraPwr * 0.035)
             : 0.76;
         const depth = 10 + ((bu.y * 0.2) | 0) * 0.01 + 0.002;
         spr.setScale(pwrScale * texScale * p.s).setPosition(p.x, p.y - bob);
