@@ -971,7 +971,7 @@ export class BattleScene extends Phaser.Scene {
             fr.slowTimer = Math.max(fr.slowTimer ?? 0, canSt.frostDur);
             fr.slowStrength = Math.max(fr.slowStrength ?? 0, canSt.frostSlow);
             if (canSt.frostDmgChance > 0 && Math.random() < canSt.frostDmgChance) {
-              fr.hp -= 1;
+              fr.hp -= canSt.frostDmg;
               if (fr.hp <= 0) {
                 fr.dead = true;
                 this.kills++;
@@ -1297,7 +1297,7 @@ export class BattleScene extends Phaser.Scene {
         ty,
         t: 0,
         dur: 0.48,
-        dmg: Math.round(sp.bombDmg * 1.18),
+        dmg: Math.round(sp.bombDmg * 1.06),
         radius: 56,
         triple: false,
         siegeCastleDmg: sp.isSiege ? sp.catapultCastleDmg : 0,
@@ -1798,7 +1798,9 @@ export class BattleScene extends Phaser.Scene {
         } else {
           ln = sx < DIV_L ? 'LEFT' : sx > DIV_R ? 'RIGHT' : 'CENTER';
         }
-        this.spawnBlue(sx, CAN_Y - 24, ln, false, false, unitPower, variant);
+        const isRoyalGuard = canSt.royalCritChance > 0 && Math.random() < canSt.royalCritChance;
+        const shotPower = unitPower * (isRoyalGuard ? 2 : 1);
+        this.spawnBlue(sx, CAN_Y - 24, ln, false, false, shotPower, variant);
       }
       this.barrels[(Math.random() * 3) | 0] = 1;
       if (!demo) {
