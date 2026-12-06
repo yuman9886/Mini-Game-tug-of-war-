@@ -2304,7 +2304,7 @@ export class BattleScene extends Phaser.Scene {
           const gr = this.red[gi];
           if (!gr.dead && gr.isElite && gr.isRaidGuard) livingGuards++;
         }
-        const maxGuards = this.activeStage >= 28 ? 5 : 4;
+        const maxGuards = this.activeStage >= 28 ? 3 : 2;
         for (let rs = 0; rs < nAdd; rs++) {
           this.raidGuardSide = this.raidGuardSide < 0 ? 1 : -1;
           const sx = (this.raidGuardSide < 0 ? 120 : 300) + (Math.random() - 0.5) * 18;

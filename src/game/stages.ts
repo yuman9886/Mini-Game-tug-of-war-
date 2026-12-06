@@ -1082,9 +1082,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   return {
     ti,
     neck: 3,
-    van: Math.round((isRaid ? 12 : ti === 4 ? 22 : 28) * volScale),
-    baseRate: Math.round((isRaid ? 6.5 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : ti === 3 ? 11.0 : 10.0) * volScale),
-    peakRate: Math.round((isRaid ? 17 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : ti === 3 ? 34 : 30) * volScale),
+    van: Math.round((isRaid ? 4 : ti === 4 ? 22 : 28) * volScale),
+    baseRate: Math.round((isRaid ? 2.2 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : ti === 3 ? 11.0 : 10.0) * volScale),
+    peakRate: Math.round((isRaid ? 5.6 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : ti === 3 ? 34 : 30) * volScale),
     duration: isRaid ? 45 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
     hard,
     hasOverlord: isRaid ? false : hard || safeSt >= 10,
