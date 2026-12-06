@@ -788,6 +788,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
   const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 ? 30 : 32;
   const heroHp = Math.round(65 * 0.8 * heroHpScale);
   const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1));
+  const earlyBossBoost = endless
+    ? 1.45
+    : 1 + 1.8 * Math.pow(Math.max(0, 1 - (safeSt - 1) / 29), 1.6);
   return {
     ti,
     neck: 3,
@@ -817,8 +820,20 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     eliteCleaveMax: Math.min(10, 4 + Math.floor(safeSt / 4)),
     enemyHpMult: endless ? 1.0 : (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0),
     rampShift: endless ? 0 : Math.min(0.16, (safeSt - 1) * 0.018),
-    bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1) * (1 + post10 * 0.18) * (cardEra ? 1.32 : 1)),
-    overlordHp: Math.round((20 + safeSt * 6) * (hard ? 1.35 : 1.05) * (1 + post10 * 0.2) * (cardEra ? 1.32 : 1)),
+    bossHp: Math.round(
+      (14 + (endless ? 4 : safeSt * 4)) *
+        (hard ? 1.25 : 1) *
+        (1 + post10 * 0.18) *
+        (cardEra ? 1.32 : 1) *
+        earlyBossBoost,
+    ),
+    overlordHp: Math.round(
+      (20 + safeSt * 6) *
+        (hard ? 1.35 : 1.05) *
+        (1 + post10 * 0.2) *
+        (cardEra ? 1.32 : 1) *
+        earlyBossBoost,
+    ),
     finalBossType: safeSt % 3 === 1 ? 'behemoth' : safeSt % 3 === 2 ? 'summoner' : 'overlord',
     cHP: Math.round(baseCenterHp * topRopeScale * midRopeBoost),
     lHP: ti === 0 ? Math.round(14 * propScale * midRopeBoost) : 0,

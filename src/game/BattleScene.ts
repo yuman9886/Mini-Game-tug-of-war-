@@ -1218,7 +1218,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     if (bossType === 'summoner') {
-      const hp = Math.round(sp.overlordHp * 0.95);
+      const hp = Math.round(sp.overlordHp * 1.1);
       this.red.push({
         x: bx,
         y: by,
@@ -1233,7 +1233,7 @@ export class BattleScene extends Phaser.Scene {
         bossType: 'summoner',
         bossPhase: 'walk',
         bossPhaseT: 0,
-        bossSkillCD: 3.5,
+        bossSkillCD: 2.4,
         animPhase: 0,
         dead: false,
       });
@@ -3169,7 +3169,7 @@ export class BattleScene extends Phaser.Scene {
               const bu = this.blue[bi];
               if (bu.dead || bu.power <= 0) continue;
               const dyB = bu.y - r.y;
-              if (dyB >= -25 && dyB <= 118 && Math.abs(bu.x - r.x) <= 95) {
+              if (dyB >= -30 && dyB <= 142 && Math.abs(bu.x - r.x) <= 114) {
                 hasTarget = true;
                 break;
               }
@@ -3179,7 +3179,7 @@ export class BattleScene extends Phaser.Scene {
                 const hr = this.heroes[hi];
                 if (hr.dead) continue;
                 const dyH = hr.y - r.y;
-                if (dyH >= -25 && dyH <= 118 && Math.abs(hr.x - r.x) <= 95) {
+                if (dyH >= -30 && dyH <= 142 && Math.abs(hr.x - r.x) <= 114) {
                   hasTarget = true;
                   break;
                 }
@@ -3203,8 +3203,8 @@ export class BattleScene extends Phaser.Scene {
             r.bossPhase = 'slam';
             r.bossPhaseT = 0.45;
             const slamX = r.x;
-            const slamY = r.y + 24;
-            const slamR2 = 105 * 105;
+            const slamY = r.y + 30;
+            const slamR2 = 126 * 126;
             for (let bi = 0; bi < this.blue.length; bi++) {
               const bu = this.blue[bi];
               if (bu.dead || bu.power <= 0) continue;
@@ -3244,8 +3244,8 @@ export class BattleScene extends Phaser.Scene {
               this.addShake(7.5);
             }
             if (this.rings.length < 36) {
-              this.rings.push({ x: slamX, y: slamY, r: 12, max: 105, col: '#f97316' });
-              this.rings.push({ x: slamX, y: slamY, r: 6, max: 72, col: '#fde047' });
+              this.rings.push({ x: slamX, y: slamY, r: 12, max: 126, col: '#f97316' });
+              this.rings.push({ x: slamX, y: slamY, r: 6, max: 86, col: '#fde047' });
             }
             this.addPop(slamX, slamY - 12, '🌋 대지 분쇄!', '#fdba74');
           }
@@ -3269,19 +3269,19 @@ export class BattleScene extends Phaser.Scene {
         const phaseDt = !demo && this.freezeTimer > 0 ? dt * 0.35 : dt;
         const ph = r.bossPhase ?? 'walk';
         if (ph === 'walk') {
-          r.bossSkillCD = (r.bossSkillCD ?? 3.5) - dt;
+          r.bossSkillCD = (r.bossSkillCD ?? 2.4) - dt;
           if (r.bossSkillCD <= 0 && r.y < NECK_Y - 28) {
             let livingSummonedElites = 0;
             for (let si = 0; si < this.red.length; si++) {
               const sr = this.red[si];
               if (!sr.dead && sr.summonedByBoss && sr.isElite) livingSummonedElites++;
             }
-            if (livingSummonedElites < 3) {
+            if (livingSummonedElites < 4) {
               const ty = NECK_Y - 30 + Math.random() * 34;
               const wbT = wallBounds(ti, ty);
               const tx = wbT[0] + 22 + Math.random() * Math.max(10, wbT[1] - wbT[0] - 44);
               r.bossPhase = 'cast';
-              r.bossPhaseT = 1.15;
+              r.bossPhaseT = 0.95;
               r.bossTargetX = tx;
               r.bossTargetY = ty;
               if (!demo) sfx.summonerCast();
@@ -3302,7 +3302,7 @@ export class BattleScene extends Phaser.Scene {
               dur: 0.65,
             });
             r.bossPhase = 'walk';
-            r.bossSkillCD = 8.5;
+            r.bossSkillCD = 6.2;
           }
         }
       }
@@ -3418,7 +3418,7 @@ export class BattleScene extends Phaser.Scene {
             bu.x = Math.max(wbB[0] + 10, Math.min(wbB[1] - 10, bu.x));
           }
         }
-        const sumEliteHp = Math.max(4, Math.round(sp.eliteHp * 0.72));
+        const sumEliteHp = Math.max(5, Math.round(sp.eliteHp * 0.85));
         this.red.push({
           x: orb.tx,
           y: orb.ty,
@@ -3436,7 +3436,7 @@ export class BattleScene extends Phaser.Scene {
           animPhase: Math.random() * Math.PI * 2,
           dead: false,
         });
-        if (this.activeStage >= 15) {
+        if (this.activeStage >= 10) {
           const escHp = Math.max(1, Math.round(sp.enemyHpMult));
           const offsets = [
             [-14, 6],
@@ -3733,24 +3733,30 @@ export class BattleScene extends Phaser.Scene {
 
     this.grid.ensureCap(this.red.length);
     this.grid.indexMain(this.red);
-    const slamBehemoths: RedUnit[] = [];
+    const livingBehemoths: RedUnit[] = [];
     for (let rbi = 0; rbi < this.red.length; rbi++) {
       const rb = this.red[rbi];
-      if (!rb.dead && rb.bossType === 'behemoth' && (rb.bossPhase === 'slam' || rb.bossPhase === 'recover')) {
-        slamBehemoths.push(rb);
+      if (!rb.dead && rb.bossType === 'behemoth') {
+        livingBehemoths.push(rb);
       }
     }
     for (let i = 0; i < this.blue.length; i++) {
       const bu = this.blue[i];
       if (bu.dead || bu.power <= 0) continue;
 
-      // Extended axe hitbox for Lava Behemoth during slam / recover phases
-      if (slamBehemoths.length > 0) {
-        for (let sb = 0; sb < slamBehemoths.length && !bu.dead; sb++) {
-          const beh = slamBehemoths[sb];
+      // Enlarged body (r=36) + extended slam/recover axe (y+52, r=54) hitboxes for Lava Behemoth
+      if (livingBehemoths.length > 0) {
+        let hitBehemoth = false;
+        for (let sb = 0; sb < livingBehemoths.length && !bu.dead; sb++) {
+          const beh = livingBehemoths[sb];
           if (beh.dead) continue;
-          const axD2 = (bu.x - beh.x) * (bu.x - beh.x) + (bu.y - (beh.y + 34)) * (bu.y - (beh.y + 34));
-          if (axD2 <= 38 * 38) {
+          const bodyD2 = (bu.x - beh.x) * (bu.x - beh.x) + (bu.y - beh.y) * (bu.y - beh.y);
+          const isSlamOrRec = beh.bossPhase === 'slam' || beh.bossPhase === 'recover';
+          const axeD2 = isSlamOrRec
+            ? (bu.x - beh.x) * (bu.x - beh.x) + (bu.y - (beh.y + 52)) * (bu.y - (beh.y + 52))
+            : Number.POSITIVE_INFINITY;
+          if (bodyD2 <= 36 * 36 || axeD2 <= 54 * 54) {
+            hitBehemoth = true;
             const dmgMult = beh.bossPhase === 'recover' ? 1.25 : 1;
             const effDeal = Math.min(beh.hp, bu.power * dmgMult);
             beh.hp -= effDeal;
@@ -3770,15 +3776,16 @@ export class BattleScene extends Phaser.Scene {
             if (this.rings.length < 36) {
               this.rings.push({
                 x: (bu.x + beh.x) * 0.5,
-                y: (bu.y + beh.y + 18) * 0.5,
+                y: (bu.y + beh.y + (axeD2 <= 54 * 54 ? 26 : 0)) * 0.5,
                 r: 3,
-                max: killed ? 48 : 11,
+                max: killed ? 52 : 11,
                 col: killed ? '#f97316' : '#fde047',
               });
             }
+            break;
           }
         }
-        if (bu.dead || bu.power <= 0) continue;
+        if (hitBehemoth || bu.dead || bu.power <= 0) continue;
       }
 
       const cx = (bu.x / CELL) | 0;
@@ -3792,23 +3799,20 @@ export class BattleScene extends Phaser.Scene {
           if (nx < 0 || nx >= GW) continue;
           for (let j = this.grid.hA[ny * GW + nx]; j !== -1 && !bu.dead; j = this.grid.nA[j]) {
             const rr = this.red[j];
-            if (rr.dead) continue;
+            if (rr.dead || rr.bossType === 'behemoth') continue;
             const d2 = (bu.x - rr.x) * (bu.x - rr.x) + (bu.y - rr.y) * (bu.y - rr.y);
             const unitPad = rr.isBoss
-              ? rr.bossType === 'behemoth'
-                ? 14
-                : rr.bossType === 'overlord' || rr.bossType === 'summoner'
-                  ? 10
-                  : 7
+              ? rr.bossType === 'overlord' || rr.bossType === 'summoner'
+                ? 10
+                : 7
               : rr.isElite
                 ? 4
                 : 0;
             const hitSq = unitPad > 0 ? (COMBAT_HIT_DIST + unitPad) * (COMBAT_HIT_DIST + unitPad) : bD2;
             if (d2 <= hitSq) {
-              const dmgMult = rr.bossType === 'behemoth' && rr.bossPhase === 'recover' ? 1.25 : 1;
-              const effDeal = Math.min(rr.hp, bu.power * dmgMult);
-              rr.hp -= effDeal;
-              bu.power -= Math.ceil(effDeal / dmgMult);
+              const deal = Math.min(bu.power, rr.hp);
+              rr.hp -= deal;
+              bu.power -= deal;
               let killed = false;
               if (rr.hp <= 0) {
                 rr.dead = true;
@@ -3871,25 +3875,21 @@ export class BattleScene extends Phaser.Scene {
                 if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
               }
               if (this.rings.length < 36) {
-                const isFinalBoss =
-                  rr.bossType === 'overlord' || rr.bossType === 'behemoth' || rr.bossType === 'summoner';
+                const isFinalBoss = rr.bossType === 'overlord' || rr.bossType === 'summoner';
                 this.rings.push({
                   x: (bu.x + rr.x) * 0.5,
                   y: (bu.y + rr.y) * 0.5,
                   r: 3,
                   max: rr.isBoss && killed ? (isFinalBoss ? 48 : 36) : rr.isElite && killed ? 22 : killed ? 13 : 9,
-                  col:
-                    rr.bossType === 'behemoth'
-                      ? '#f97316'
-                      : rr.bossType === 'overlord' || rr.bossType === 'summoner'
-                        ? '#c084fc'
-                        : rr.isBoss
-                          ? '#fbbf24'
-                          : rr.isElite
-                            ? '#fb7185'
-                            : killed
-                              ? '#fff'
-                              : '#fde047',
+                  col: isFinalBoss
+                    ? '#c084fc'
+                    : rr.isBoss
+                      ? '#fbbf24'
+                      : rr.isElite
+                        ? '#fb7185'
+                        : killed
+                          ? '#fff'
+                          : '#fde047',
                 });
               }
             }
@@ -4321,12 +4321,12 @@ export class BattleScene extends Phaser.Scene {
           r.bossPhase === 'windup1'
             ? Math.max(0, Math.min(1, (0.65 - (r.bossPhaseT ?? 0)) / 1.4))
             : Math.max(0, Math.min(1, (0.65 + (0.75 - (r.bossPhaseT ?? 0))) / 1.4));
-        const slamY = r.y + 24;
+        const slamY = r.y + 30;
         const pc = projectPoint(r.x, slamY);
-        const rx = Math.max(24, Math.abs(projectPoint(r.x + 105, slamY).x - pc.x));
+        const rx = Math.max(24, Math.abs(projectPoint(r.x + 126, slamY).x - pc.x));
         const ry = Math.max(
           16,
-          (Math.abs(projectPoint(r.x, slamY + 105).y - pc.y) + Math.abs(pc.y - projectPoint(r.x, slamY - 105).y)) * 0.5,
+          (Math.abs(projectPoint(r.x, slamY + 126).y - pc.y) + Math.abs(pc.y - projectPoint(r.x, slamY - 126).y)) * 0.5,
         );
         fg.fillStyle(0xef4444, 0.16);
         fg.fillEllipse(pc.x, pc.y, rx * 2, ry * 2);

@@ -454,9 +454,11 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
   // 9. Styled Boss Nameplate & Gradient HP Bar
   const isBehemoth = bs.bossType === 'behemoth';
   const isSummoner = bs.bossType === 'summoner';
-  const barW = (isBehemoth ? 64 : 54) * s;
+  const barW = (isBehemoth ? 76 : 54) * s;
   const barH = Math.max(6, 7.2 * s);
-  const by = Math.max(102, p.y - (isBehemoth ? 98 : isSummoner ? 74 : 62) * s);
+  const by = isBehemoth
+    ? Math.max(96, p.y - 142 * s)
+    : Math.max(102, p.y - (isSummoner ? 74 : 62) * s);
   const title = isBehemoth
     ? bs.bossPhase === 'recover'
       ? '🌋 용암 거수 (약점!)'
