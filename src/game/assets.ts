@@ -8,14 +8,14 @@ export interface SpriteAssetSpec {
 
 export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   // Blue soldiers (3)
-  { key: 'unit-blue', path: 'assets/units/blue-royal.png', displayH: 28 },
-  { key: 'unit-blue-frost', path: 'assets/units/blue-frost.png', displayH: 28 },
-  { key: 'unit-blue-siege', path: 'assets/units/blue-siege.png', displayH: 30 },
+  { key: 'unit-blue', path: 'assets/units/blue-royal.png', displayH: 30 },
+  { key: 'unit-blue-frost', path: 'assets/units/blue-frost.png', displayH: 30 },
+  { key: 'unit-blue-siege', path: 'assets/units/blue-siege.png', displayH: 32 },
   // Red soldiers (4 — exact existing keys)
-  { key: 'unit-red', path: 'assets/units/red-1.png', displayH: 28 },
-  { key: 'unit-red-2', path: 'assets/units/red-2.png', displayH: 29 },
-  { key: 'unit-red-3', path: 'assets/units/red-3.png', displayH: 30 },
-  { key: 'unit-red-4', path: 'assets/units/red-4.png', displayH: 32 },
+  { key: 'unit-red', path: 'assets/units/red-1.png', displayH: 30 },
+  { key: 'unit-red-2', path: 'assets/units/red-2.png', displayH: 31 },
+  { key: 'unit-red-3', path: 'assets/units/red-3.png', displayH: 32 },
+  { key: 'unit-red-4', path: 'assets/units/red-4.png', displayH: 34 },
   // Large actors (5)
   { key: 'actor-paladin', path: 'assets/units/paladin.png', displayH: 52 },
   { key: 'actor-ram', path: 'assets/units/ram.png', displayH: 54 },

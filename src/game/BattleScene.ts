@@ -3132,8 +3132,23 @@ export class BattleScene extends Phaser.Scene {
         } else {
           const texKey =
             ru.hp >= 4 ? 'unit-red-4' : ru.hp >= 3 ? 'unit-red-3' : ru.hp === 2 ? 'unit-red-2' : 'unit-red';
-          const tierScale = ru.hp >= 4 ? 0.96 : ru.hp >= 3 ? 0.9 : ru.hp === 2 ? 0.82 : 0.74;
-          const texScale = hasCustomAsset(texKey) ? getAssetBaseScale(this, texKey) : 1;
+          const isCustomRed = hasCustomAsset(texKey);
+          const tierScale = isCustomRed
+            ? ru.hp >= 4
+              ? 1.04
+              : ru.hp >= 3
+                ? 0.98
+                : ru.hp === 2
+                  ? 0.92
+                  : 0.86
+            : ru.hp >= 4
+              ? 0.96
+              : ru.hp >= 3
+                ? 0.9
+                : ru.hp === 2
+                  ? 0.82
+                  : 0.74;
+          const texScale = isCustomRed ? getAssetBaseScale(this, texKey) : 1;
           const p = projectPoint(ru.x, ru.y);
           const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * p.s;
           const depth = 10 + ((ru.y * 0.2) | 0) * 0.01;
@@ -3156,11 +3171,18 @@ export class BattleScene extends Phaser.Scene {
         const bu = this.blue[i];
         const bKey =
           bu.variant === 'frost' ? 'unit-blue-frost' : bu.variant === 'siege' ? 'unit-blue-siege' : 'unit-blue';
-        const texScale = hasCustomAsset(bKey) ? getAssetBaseScale(this, bKey) : 1;
+        const isCustomBlue = hasCustomAsset(bKey);
+        const texScale = isCustomBlue ? getAssetBaseScale(this, bKey) : 1;
         if (spr.texture?.key !== bKey) spr.setTexture(bKey);
         const p = projectPoint(bu.x, bu.y);
         const bob = Math.abs(Math.sin(strideT * 1.2 + bu.animPhase)) * 2.1 * p.s;
-        const pwrScale = bu.power > 1 ? 0.76 + Math.min(0.16, (bu.power - 1) * 0.035) : 0.76;
+        const pwrScale = isCustomBlue
+          ? bu.power > 1
+            ? 0.86 + Math.min(0.18, (bu.power - 1) * 0.035)
+            : 0.86
+          : bu.power > 1
+            ? 0.76 + Math.min(0.16, (bu.power - 1) * 0.035)
+            : 0.76;
         const depth = 10 + ((bu.y * 0.2) | 0) * 0.01 + 0.002;
         spr.setScale(pwrScale * texScale * p.s).setPosition(p.x, p.y - bob);
         if (spr.depth !== depth) spr.setDepth(depth);
