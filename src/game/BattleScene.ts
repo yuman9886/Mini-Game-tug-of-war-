@@ -580,12 +580,40 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private devGodMode = false;
+
   public setSpeed(mult: number): void {
     this.speedMult = mult > 1.2 ? 1.5 : 1;
   }
 
   public getSpeed(): number {
     return this.speedMult;
+  }
+
+  public setDevGodMode(on: boolean): void {
+    this.devGodMode = on;
+  }
+
+  public getDevGodMode(): boolean {
+    return this.devGodMode;
+  }
+
+  public devForceWin(): void {
+    if (this.mode === 'PLAYING') {
+      this.finishBattle(true);
+    }
+  }
+
+  public devTriggerCardDraft(): void {
+    if (this.mode === 'PLAYING' && !this.draftPaused) {
+      this.triggerCardDraft(this.spec);
+    }
+  }
+
+  public devSpawnWaveBoss(): void {
+    if (this.mode === 'PLAYING') {
+      this.spawnOverlordBoss(this.spec);
+    }
   }
 
   private hasSyn(k: SynergyKey): boolean {
@@ -3653,6 +3681,10 @@ export class BattleScene extends Phaser.Scene {
       this.enforceRedRopeBlock(ti, r);
       if (!demo && r.y > this.deepestRedY) this.deepestRedY = r.y;
       if (!demo && r.y >= BREACH_Y) {
+        if (this.devGodMode) {
+          r.dead = true;
+          continue;
+        }
         this.finishBattle(false);
         return;
       }

@@ -24,6 +24,7 @@
             <button type="button" id="btnPause" data-act="togglePause" class="b-wood" style="padding:4px 7px;font-size:10.5px">⏸️</button>
             <button type="button" id="btnSpeed" data-act="toggleSpeed" class="b-wood" style="padding:4px 7px;font-size:10.5px">1x</button>
             <button type="button" id="btnHudMute" data-act="toggleMute" class="b-wood" style="padding:4px 7px;font-size:10.5px">🔊</button>
+            <button type="button" id="btnDevHud" data-act="openDev" class="b-red hidden" style="padding:4px 7px;font-size:10.5px" title="개발자 테스트">🛠️</button>
             <span id="hudStage" class="chip b-gold">ST 1</span>
           </div>
           <div class="gold-pill">🪙 <span id="hudGold">0</span></div>
@@ -66,7 +67,7 @@
       <div class="home-bg-vignette" aria-hidden="true"></div>
 
       <div class="wood top-bar row">
-        <div class="brand-title">
+        <div id="lobbyTitleTap" class="brand-title">
           <div style="font-size:10px;color:#fcd34d;font-weight:800;letter-spacing:.4px">CANNON RUSH · CROWD BATTLE</div>
           <div style="font-size:16.5px;font-weight:900;text-shadow:0 2px 0 #261409">캐논 러시: 크라우드 배틀</div>
         </div>
@@ -74,6 +75,7 @@
           <div class="gold-pill">🪙 <span id="lobbyGold">0</span></div>
           <div class="gold-pill portal-stars">⭐ <span id="portalStars">0</span></div>
           <div class="top-bar-icons">
+            <button type="button" id="btnDevLobby" data-act="openDev" class="medallion hidden" title="개발자 테스트">🛠️</button>
             <button type="button" data-act="openLeaderboard" class="medallion" title="전 세계 랭킹">🏆</button>
             <button type="button" id="btnLobbyMute" data-act="toggleMute" class="medallion" title="소리 켜기/끄기">🔊</button>
             <button type="button" data-act="openShare" class="medallion" title="친구 공유">📲</button>
@@ -430,6 +432,56 @@
           <button type="button" data-act="lbRefresh" class="b-blue" style="padding:9px;font-size:12px">🔄 새로고침</button>
           <button type="button" data-act="closeLeaderboard" class="b-wood" style="padding:9px;font-size:12px">닫기</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Developer Test Mode Modal -->
+    <div id="devModal" class="modal-bg hidden" style="z-index:65">
+      <div class="wood modal-box dev-modal-box">
+        <div class="ribbon">🛠️ 개발자 테스트 모드</div>
+        <div id="devSandboxBadge" class="dev-badge">🔒 샌드박스 대기</div>
+
+        <div class="dev-sec-title">💰 골드</div>
+        <div class="dev-grid">
+          <button type="button" data-act="devGold100k" class="b-gold">+100K</button>
+          <button type="button" data-act="devGold10m" class="b-gold">+10M</button>
+          <button type="button" data-act="devGoldInf" class="b-gold">♾️ 무한 골드</button>
+        </div>
+
+        <div class="dev-sec-title">🎯 스테이지 이동</div>
+        <div class="dev-stage-row">
+          <input id="devStageInput" type="number" min="1" max="999" value="30" />
+          <button type="button" data-act="devStageGo" class="b-blue" style="padding:7px 14px;font-size:11.5px">이동</button>
+        </div>
+        <div class="dev-grid cols5">
+          <button type="button" data-act="devSt10" class="b-wood">ST 10</button>
+          <button type="button" data-act="devSt21" class="b-wood">ST 21</button>
+          <button type="button" data-act="devSt30" class="b-wood">ST 30</button>
+          <button type="button" data-act="devSt35" class="b-wood">ST 35</button>
+          <button type="button" data-act="devSt45" class="b-wood">ST 45</button>
+        </div>
+
+        <div class="dev-sec-title">⚡ 세팅</div>
+        <div class="dev-grid cols2">
+          <button type="button" data-act="devAllMax" class="b-gold">🔥 올 MAX 풀강</button>
+          <button type="button" data-act="devMaxStars" class="b-blue">⭐ 전 스테이지 3별</button>
+        </div>
+
+        <div class="dev-sec-title">⚔️ 전투 치트</div>
+        <div class="dev-grid cols2">
+          <button type="button" data-act="devWin" class="b-gold">🏆 즉시 승리</button>
+          <button type="button" data-act="devDraft" class="b-blue">🃏 카드 뽑기</button>
+          <button type="button" data-act="devBoss" class="b-red">👹 보스 소환</button>
+          <button type="button" id="btnDevGod" data-act="devToggleGod" class="b-off">🛡️ 무적 OFF</button>
+        </div>
+
+        <div class="dev-sec-title">🧹 리셋 &amp; 복원</div>
+        <div class="dev-grid cols2" style="margin-bottom:10px">
+          <button type="button" id="btnDevRestore" data-act="devRestore" class="b-blue">↩️ 원본 세이브 복원</button>
+          <button type="button" id="btnDevHardReset" data-act="devHardReset" class="b-red">💣 내 기기 완전 하드리셋</button>
+        </div>
+
+        <button type="button" data-act="closeDev" class="b-wood" style="width:100%;padding:9px;font-size:12px">닫기</button>
       </div>
     </div>
   </div>

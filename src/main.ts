@@ -58,7 +58,18 @@ import {
   setPlayerNickname,
   submitScore,
   fetchLeaderboard,
+  fetchRemoteResetEpoch,
 } from './game/leaderboard';
+import {
+  isDevUrlFlag,
+  isDevSandbox,
+  enterDevSandbox,
+  restoreDevBackup,
+  hasDevBackup,
+  getLocalResetEpoch,
+  setLocalResetEpoch,
+  clearAllLocalData,
+} from './game/devMode';
 
 window.onerror = (msg, _src, ln) => {
   const el = document.getElementById('errToast');
@@ -1633,7 +1644,194 @@ const actions: Record<string, () => void> = {
     );
     shareToast('🏅 내 부대 전적과 게임 주소가 복사되었습니다!');
   },
+  openDev: () => {
+    devHardResetArm = false;
+    devButtonsVisible = true;
+    syncDevUI();
+    $id('devModal')?.classList.remove('hidden');
+  },
+  closeDev: () => {
+    devHardResetArm = false;
+    $id('devModal')?.classList.add('hidden');
+  },
+  devGold100k: () => {
+    enterDevSandbox(S);
+    S.gold += 100_000;
+    save();
+    syncUI();
+    syncDevUI();
+    showToast('💰 +100K 골드 지급');
+  },
+  devGold10m: () => {
+    enterDevSandbox(S);
+    S.gold += 10_000_000;
+    save();
+    syncUI();
+    syncDevUI();
+    showToast('💰 +10M 골드 지급');
+  },
+  devGoldInf: () => {
+    enterDevSandbox(S);
+    S.gold = 999_999_999;
+    save();
+    syncUI();
+    syncDevUI();
+    showToast('♾️ 무한 골드 적용');
+  },
+  devStageGo: () => {
+    const inp = $id('devStageInput') as HTMLInputElement | null;
+    const target = Number(inp?.value ?? 1);
+    applyDevStage(target);
+  },
+  devSt10: () => applyDevStage(10),
+  devSt21: () => applyDevStage(21),
+  devSt30: () => applyDevStage(30),
+  devSt35: () => applyDevStage(35),
+  devSt45: () => applyDevStage(45),
+  devAllMax: () => {
+    enterDevSandbox(S);
+    S.upg = { rate: UPG_MAX_LV.rate, multi: UPG_MAX_LV.multi, rope: 30, gold: 30 };
+    S.soldierHpLv = SOLDIER_HP_MAX_LV;
+    S.cannons = ['royal', 'frost', 'siege'];
+    S.cannonLv = { royal: CANNON_MAX_LV, frost: CANNON_MAX_LV, siege: CANNON_MAX_LV };
+    S.heroes = ['paladin', 'archmage', 'bannerman'];
+    S.heroLv = { paladin: HERO_MAX_LV, archmage: HERO_MAX_LV, bannerman: HERO_MAX_LV };
+    S.skills = ['poison', 'freeze', 'meteor'];
+    S.skillLv = { poison: 10, freeze: 10, meteor: 10 };
+    S.gold = Math.max(S.gold, 999_999_999);
+    save();
+    battleScene.startDemo(S.stage);
+    syncUI();
+    syncDevUI();
+    showToast('🔥 올 MAX 풀강 적용!');
+  },
+  devMaxStars: () => {
+    enterDevSandbox(S);
+    for (let i = 1; i <= S.unlocked; i++) {
+      S.stars[starKey(i)] = 3;
+    }
+    save();
+    syncUI();
+    syncDevUI();
+    showToast(`⭐ ST 1~${S.unlocked} 전 스테이지 3별 달성!`);
+  },
+  devWin: () => {
+    enterDevSandbox(S);
+    $id('devModal')?.classList.add('hidden');
+    battleScene.devForceWin();
+    syncDevUI();
+  },
+  devDraft: () => {
+    enterDevSandbox(S);
+    $id('devModal')?.classList.add('hidden');
+    battleScene.devTriggerCardDraft();
+    syncDevUI();
+  },
+  devBoss: () => {
+    enterDevSandbox(S);
+    battleScene.devSpawnWaveBoss();
+    syncDevUI();
+    showToast('👹 최종 보스 소환!');
+  },
+  devToggleGod: () => {
+    enterDevSandbox(S);
+    const next = !battleScene.getDevGodMode();
+    battleScene.setDevGodMode(next);
+    syncDevUI();
+    showToast(next ? '🛡️ 무적 모드 ON' : '🛡️ 무적 모드 OFF');
+  },
+  devRestore: () => {
+    const restored = restoreDevBackup();
+    if (restored) {
+      S = restored;
+    }
+    battleScene.setDevGodMode(false);
+    devHardResetArm = false;
+    save();
+    battleScene.startDemo(S.stage);
+    syncUI();
+    syncDevUI();
+    showToast('↩️ 정상 세이브로 복원되었습니다!');
+  },
+  devHardReset: () => {
+    if (!devHardResetArm) {
+      devHardResetArm = true;
+      syncDevUI();
+      showToast('⚠️ 한번 더 누르면 내 기기 기록이 완전 초기화됩니다.');
+      return;
+    }
+    clearAllLocalData('top_lords_timber_v7');
+    memHiddenGimmicks = [];
+    S = defaultSave();
+    battleScene.setDevGodMode(false);
+    devHardResetArm = false;
+    save();
+    battleScene.startDemo(1);
+    syncUI();
+    syncDevUI();
+    showToast('💣 내 기기 기록이 완전 초기화되었습니다!');
+  },
 };
+
+let devHardResetArm = false;
+let devButtonsVisible = isDevUrlFlag() || isDevSandbox();
+
+function syncDevUI(): void {
+  const showBtn = devButtonsVisible || isDevSandbox();
+  $id('btnDevLobby')?.classList.toggle('hidden', !showBtn);
+  $id('btnDevHud')?.classList.toggle('hidden', !showBtn);
+
+  const badge = $id('devSandboxBadge');
+  if (badge) {
+    const active = isDevSandbox();
+    badge.textContent = active ? '🧪 테스트 모드 활성 (리더보드 전송 차단됨)' : '🔒 샌드박스 대기';
+    badge.classList.toggle('is-active', active);
+  }
+
+  const godBtn = $id('btnDevGod');
+  if (godBtn) {
+    const god = battleScene.getDevGodMode();
+    godBtn.textContent = god ? '🛡️ 무적 ON' : '🛡️ 무적 OFF';
+    godBtn.className = god ? 'b-gold' : 'b-off';
+  }
+
+  const restoreBtn = $id('btnDevRestore');
+  if (restoreBtn) {
+    restoreBtn.className = hasDevBackup() || isDevSandbox() ? 'b-blue' : 'b-off';
+  }
+
+  const hrBtn = $id('btnDevHardReset');
+  if (hrBtn) {
+    hrBtn.textContent = devHardResetArm ? '⚠️ 한번 더 누르면 초기화' : '💣 내 기기 완전 하드리셋';
+  }
+}
+
+function applyDevStage(rawStage: number): void {
+  const targetSt = Math.max(1, Math.min(999, Math.floor(rawStage) || 1));
+  enterDevSandbox(S);
+  S.unlocked = Math.max(S.unlocked, targetSt);
+  S.stage = targetSt;
+  S.mode = 'std';
+  S.hard = false;
+  save();
+  battleScene.startDemo(S.stage);
+  syncUI();
+  syncDevUI();
+  showToast(`🎯 STAGE ${targetSt}로 이동했습니다!`);
+}
+
+let devTapTimes: number[] = [];
+$id('lobbyTitleTap')?.addEventListener('click', () => {
+  const now = Date.now();
+  devTapTimes = devTapTimes.filter((t) => now - t <= 2500);
+  devTapTimes.push(now);
+  if (devTapTimes.length >= 7) {
+    devTapTimes = [];
+    sfx.unlock();
+    sfx.uiClick();
+    actions.openDev();
+  }
+});
 
 let lastTap = 0;
 document.addEventListener('click', (e) => {
@@ -1644,6 +1842,10 @@ document.addEventListener('click', (e) => {
   }
   if (target && target.id === 'leaderboardModal') {
     actions.closeLeaderboard();
+    return;
+  }
+  if (target && target.id === 'devModal') {
+    actions.closeDev();
     return;
   }
   const btn = target?.closest?.('button[data-act]') as HTMLButtonElement | null;
@@ -1661,3 +1863,19 @@ document.addEventListener('click', (e) => {
 
 showPortal();
 syncUI();
+syncDevUI();
+
+void fetchRemoteResetEpoch().then((remoteEpoch) => {
+  if (remoteEpoch !== null && remoteEpoch > getLocalResetEpoch()) {
+    clearAllLocalData('top_lords_timber_v7');
+    memHiddenGimmicks = [];
+    setLocalResetEpoch(remoteEpoch);
+    S = defaultSave();
+    battleScene.setDevGodMode(false);
+    save();
+    battleScene.startDemo(1);
+    syncUI();
+    syncDevUI();
+    showToast('🔄 새 시즌 초기화가 적용되었습니다! (ST 1)');
+  }
+});

@@ -1,3 +1,5 @@
+import { isDevSandbox } from './devMode';
+
 export const SUPABASE_URL =
   (import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://gvmjlkopmrrwxkunoplt.supabase.co';
 export const SUPABASE_ANON_KEY =
@@ -153,6 +155,7 @@ function restHeaders(): Record<string, string> {
 }
 
 export async function submitScore(maxStage: number, stars: number, bestEndless: number): Promise<void> {
+  if (isDevSandbox()) return;
   const prof = getPlayerProfile();
   const best = updateLocalScore(maxStage, stars, bestEndless);
   if (!isRemoteLeaderboardEnabled()) return;
@@ -190,6 +193,24 @@ export async function submitScore(maxStage: number, stars: number, bestEndless: 
     });
   } catch {
     // Offline or network error: ignore silently so gameplay is never affected
+  }
+}
+
+export async function fetchRemoteResetEpoch(): Promise<number | null> {
+  if (!isRemoteLeaderboardEnabled()) return null;
+  const base = SUPABASE_URL.replace(/\/+$/, '');
+  try {
+    const res = await fetch(`${base}/rest/v1/game_config?select=int_val&key=eq.reset_epoch&limit=1`, {
+      method: 'GET',
+      headers: restHeaders(),
+    });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ int_val?: unknown }>;
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const val = Number(rows[0]?.int_val);
+    return Number.isFinite(val) && val > 0 ? Math.floor(val) : null;
+  } catch {
+    return null;
   }
 }
 
