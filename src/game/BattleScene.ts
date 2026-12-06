@@ -1526,7 +1526,7 @@ export class BattleScene extends Phaser.Scene {
           tier1Used: b.tier1Used,
           neckUsed: b.neckUsed,
           bannerUsed: b.bannerUsed,
-          windZoneMod: b.windZoneMod ?? 0,
+          windImprint: b.windImprint,
           st: cloneSt ?? b.st,
           spread: Math.max(-0.92, Math.min(0.92, sp)),
           animPhase: Math.random() * Math.PI * 2,
@@ -1562,7 +1562,7 @@ export class BattleScene extends Phaser.Scene {
         tier1Used: b.tier1Used,
         neckUsed: b.neckUsed,
         bannerUsed: b.bannerUsed,
-        windZoneMod: b.windZoneMod ?? 0,
+        windImprint: b.windImprint,
         st: cloneSt ?? b.st,
         spread: Math.max(-0.92, Math.min(0.92, sp)),
         animPhase: Math.random() * Math.PI * 2,
@@ -1914,7 +1914,7 @@ export class BattleScene extends Phaser.Scene {
         this.addPop(
           wxPop,
           wyMid,
-          kind === 'tailwind' ? '💨 가속·체력+2 지대!' : '🔥 감속·체력-2 지대!',
+          kind === 'tailwind' ? '💨 축복 지대! 게이트+2 · HP+2' : '🔥 저주 지대! 게이트÷2 · 약화',
           kind === 'tailwind' ? '#7dd3fc' : '#fda4af',
         );
       }
@@ -2484,24 +2484,30 @@ export class BattleScene extends Phaser.Scene {
         }
       }
       b.prevX = b.x;
-      const blueBuffSpd = this.getWindMult(b.x, b.y, true);
-      b.x += vx * blueBuffSpd * dt;
-      b.y += vy * blueBuffSpd * dt;
+      const imprintSpd = b.windImprint === 'blue' ? 1.25 : b.windImprint === 'red' ? 0.75 : 1.0;
+      b.x += vx * imprintSpd * dt;
+      b.y += vy * imprintSpd * dt;
 
-      const targetWindMod = this.isInWindZone(b.x, b.y) ? (this.wind.kind === 'tailwind' ? 2 : -2) : 0;
-      const curWindMod = b.windZoneMod ?? 0;
-      if (curWindMod !== targetWindMod) {
-        if (curWindMod > 0) b.power = Math.max(1, b.power - curWindMod);
-        else if (curWindMod < 0) b.power = Math.min(48, b.power - curWindMod);
-        b.windZoneMod = 0;
-        if (targetWindMod > 0) {
-          const add = Math.min(2, 48 - b.power);
-          b.power += add;
-          b.windZoneMod = add;
-        } else if (targetWindMod < 0) {
-          const sub = Math.min(2, Math.max(0, b.power - 1));
-          b.power -= sub;
-          b.windZoneMod = -sub;
+      if (!b.dead && !b.windImprint && this.isInWindZone(b.x, b.y)) {
+        if (this.wind.kind === 'tailwind') {
+          b.windImprint = 'blue';
+          b.power = Math.min(48, b.power + 2);
+          if (this.rings.length < 36 && Math.random() < 0.25) {
+            this.rings.push({ x: b.x, y: b.y, r: 3, max: 14, col: '#38bdf8' });
+          }
+        } else {
+          b.windImprint = 'red';
+          if (b.power <= 1) {
+            if (Math.random() < 0.4) {
+              b.dead = true;
+              if (this.rings.length < 36) {
+                this.rings.push({ x: b.x, y: b.y, r: 3, max: 14, col: '#f43f5e' });
+              }
+            }
+          } else {
+            b.power = Math.max(1, Math.floor(b.power * 0.5));
+          }
+          if (b.dead) continue;
         }
       }
 
@@ -2635,7 +2641,15 @@ export class BattleScene extends Phaser.Scene {
         for (let si = 0; si < 3; si++) {
           if (!(b.st & (1 << si)) && b.prevY >= STAIR_Y[si] && b.y < STAIR_Y[si]) {
             b.st |= 1 << si;
-            if (boostLane === 'LEFT') {
+            if (this.isInWindZone(b.x, b.y)) {
+              if (this.wind.kind === 'tailwind') {
+                this.multBlue(b, 3, '💨+2', '#7dd3fc', 7);
+              } else if (Math.random() < 0.5) {
+                this.multBlue(b, 2, '+1', '#60a5fa', 7);
+              } else if (Math.random() < 0.25) {
+                this.addPop(b.x, b.y - 8, '🔥증폭 무효', '#fda4af');
+              }
+            } else if (boostLane === 'LEFT') {
               this.multBlue(b, 3, '⚡+2!', '#fde047', 7);
             } else {
               this.multBlue(b, 2, '+1', '#60a5fa', 7);
@@ -2643,34 +2657,48 @@ export class BattleScene extends Phaser.Scene {
           }
         }
       } else if (!b.tier1Used) {
+        let baseM = 0;
+        let baseLbl = '';
+        let baseCol = '#38bdf8';
         if (isFourLane) {
           if (b.originLane === 'B' && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
             b.tier1Used = true;
-            const bm = boostLane === 'B' ? 5 : 3;
-            this.multBlue(b, bm, boostLane === 'B' ? '⚡x5!' : 'x3', boostLane === 'B' ? '#fde047' : '#38bdf8');
+            baseM = boostLane === 'B' ? 5 : 3;
+            baseLbl = boostLane === 'B' ? '⚡x5!' : 'x3';
+            baseCol = boostLane === 'B' ? '#fde047' : '#38bdf8';
           } else if (b.originLane === 'C' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
             b.tier1Used = true;
-            const cm = boostLane === 'C' ? 8 : 6;
-            this.multBlue(b, cm, boostLane === 'C' ? '⚡x8!' : 'x6', boostLane === 'C' ? '#fde047' : '#c084fc');
+            baseM = boostLane === 'C' ? 8 : 6;
+            baseLbl = boostLane === 'C' ? '⚡x8!' : 'x6';
+            baseCol = boostLane === 'C' ? '#fde047' : '#c084fc';
           }
         } else if (b.originLane === 'LEFT' && this.lRope <= 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
           const baseLm = ti === 1 ? 2 : 4;
-          const lm = boostLane === 'LEFT' ? baseLm + 2 : baseLm;
-          this.multBlue(
-            b,
-            lm,
-            boostLane === 'LEFT' ? `⚡x${lm}!` : 'x' + lm,
-            boostLane === 'LEFT' ? '#fde047' : ti === 1 ? '#38bdf8' : '#60a5fa',
-          );
+          baseM = boostLane === 'LEFT' ? baseLm + 2 : baseLm;
+          baseLbl = boostLane === 'LEFT' ? `⚡x${baseM}!` : 'x' + baseM;
+          baseCol = boostLane === 'LEFT' ? '#fde047' : ti === 1 ? '#38bdf8' : '#60a5fa';
         } else if (b.originLane === 'CENTER' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
           b.tier1Used = true;
-          const cm = boostLane === 'CENTER' ? 8 : 6;
-          this.multBlue(b, cm, boostLane === 'CENTER' ? '⚡x8!' : 'x6', boostLane === 'CENTER' ? '#fde047' : '#c084fc');
+          baseM = boostLane === 'CENTER' ? 8 : 6;
+          baseLbl = boostLane === 'CENTER' ? '⚡x8!' : 'x6';
+          baseCol = boostLane === 'CENTER' ? '#fde047' : '#c084fc';
         } else if (b.originLane === 'RIGHT' && ti === 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
-          const rm = boostLane === 'RIGHT' ? 4 : 2;
-          this.multBlue(b, rm, boostLane === 'RIGHT' ? '⚡x4!' : 'x2', boostLane === 'RIGHT' ? '#fde047' : '#38bdf8');
+          baseM = boostLane === 'RIGHT' ? 4 : 2;
+          baseLbl = boostLane === 'RIGHT' ? '⚡x4!' : 'x2';
+          baseCol = boostLane === 'RIGHT' ? '#fde047' : '#38bdf8';
+        }
+        if (baseM > 0) {
+          const finalM = this.applyWindGateMod(b, baseM);
+          if (finalM <= 1) {
+            if (Math.random() < 0.2) this.addPop(b.x, b.y - 8, '🔥증폭 무효', '#fda4af');
+          } else if (finalM !== baseM) {
+            const isTail = this.wind.kind === 'tailwind';
+            this.multBlue(b, finalM, (isTail ? '💨x' : '🔥x') + finalM, isTail ? '#7dd3fc' : '#fda4af');
+          } else {
+            this.multBlue(b, finalM, baseLbl, baseCol);
+          }
         }
       }
       if (!b.neckUsed && b.prevY >= NECK_Y && b.y < NECK_Y) {
@@ -2939,10 +2967,9 @@ export class BattleScene extends Phaser.Scene {
       r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
       if (r.slowTimer <= 0) r.slowStrength = 0;
       const unitSlow = r.slowTimer > 0 ? 1 - (r.slowStrength ?? 0.4) : 1.0;
-      const redBuffSpd = this.getWindMult(r.x, r.y, false);
       r.prevX = r.x;
-      r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * redBuffSpd * dt;
-      r.y += r.vy * bossSpdScale * freezeSlow * cardSlow * unitSlow * redBuffSpd * dt;
+      r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
+      r.y += r.vy * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
       const wb4 = wallBounds(ti, r.y);
       r.x = Math.max(wb4[0] + RED_WALL_PAD, Math.min(wb4[1] - RED_WALL_PAD, r.x));
       this.enforceDividerWalls(r.prevX, r, ti, 9);
@@ -3623,9 +3650,10 @@ export class BattleScene extends Phaser.Scene {
     );
   }
 
-  private getWindMult(x: number, y: number, isBlue: boolean): number {
-    if (!isBlue || !this.isInWindZone(x, y)) return 1;
-    return this.wind.kind === 'tailwind' ? 1.3 : 0.7;
+  private applyWindGateMod(b: BlueUnit, baseMult: number): number {
+    if (!this.isInWindZone(b.x, b.y)) return baseMult;
+    if (this.wind.kind === 'tailwind') return baseMult + 2;
+    return Math.max(1, Math.floor(baseMult * 0.5));
   }
 
   private updateWindVisual(_ti: number): void {
@@ -3701,7 +3729,7 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    const lbl = isTail ? '💨 +30% HP+2' : '🔥 -30% HP-2';
+    const lbl = isTail ? '💨 게이트+2 · HP+2' : '🔥 게이트÷2 · HP÷2';
     const lblCol = isTail ? '#bae6fd' : '#fecdd3';
     const lblX = topMidX + dxMid * 0.16;
     const lblY = topMidY + zoneH * 0.16;
@@ -3893,8 +3921,12 @@ export class BattleScene extends Phaser.Scene {
           : extraPwr > 0
             ? 0.76 + Math.min(0.16, extraPwr * 0.035)
             : 0.76;
+        const imprintScale = bu.windImprint === 'blue' ? 1.08 : bu.windImprint === 'red' ? 0.92 : 1.0;
         const depth = 10 + ((bu.y * 0.2) | 0) * 0.01 + 0.002;
-        spr.setScale(pwrScale * texScale * us).setPosition(p.x, p.y - bob);
+        spr.setScale(pwrScale * imprintScale * texScale * us).setPosition(p.x, p.y - bob);
+        if (bu.windImprint === 'blue') spr.setTint(0xbae6fd);
+        else if (bu.windImprint === 'red') spr.setTint(0xfca5a5);
+        else spr.clearTint();
         if (spr.depth !== depth) spr.setDepth(depth);
         if (!spr.visible) spr.setVisible(true);
       } else if (spr.visible) {

@@ -18,7 +18,7 @@ export interface BlueUnit {
   power: number;
   variant?: 'normal' | 'frost' | 'siege';
   bannerUsed?: boolean;
-  windZoneMod?: number;
+  windImprint?: 'blue' | 'red';
   prevX?: number;
   dead: boolean;
 }
