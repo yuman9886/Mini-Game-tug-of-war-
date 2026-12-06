@@ -537,7 +537,7 @@ function showBriefModal(info: BriefingInfo): void {
   if (gm.cursedBanner) {
     gmItems.push({
       key: 'cursed',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">💀 저주 정화 배너</span> — 랜덤 라우트를 막고 아군을 흡수합니다. 정화하면 <b>3.8초간 황금 x2</b>로 반전! 오래 방치하면 <b>다른 라우트로 이동</b>합니다.</div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">💀 저주 정화 배너</span> — 랜덤 라우트를 막고 아군을 흡수합니다. 정화하면 <b>4.5초간 황금 x2</b>로 반전! 오래 방치하면 <b>다른 라우트로 이동</b>합니다.</div>',
     });
   } else if (gm.movingBanner) {
     gmItems.push({
@@ -588,6 +588,7 @@ function handleFinish(res: BattleResult): void {
   hideBanner();
   dismissTutorial();
   $id('pauseModal')?.classList.add('hidden');
+  $id('gimmickModal')?.classList.add('hidden');
   $id('briefModal')?.classList.add('hidden');
   $id('cardModal')?.classList.add('hidden');
   $id('skillDock')?.classList.add('hidden');
@@ -881,6 +882,97 @@ function showUpgrade(): void {
   syncUI();
 }
 
+type GimmickTipKey = 'moving' | 'cursed' | 'goblin' | 'wind';
+const HIDE_GIMMICK_KEY = 'cannon_rush_hidden_gimmicks_v1';
+let memHiddenGimmicks: GimmickTipKey[] = [];
+let pendingGimmickKeys: GimmickTipKey[] = [];
+
+function loadHiddenGimmicks(): Set<GimmickTipKey> {
+  try {
+    const raw = localStorage.getItem(HIDE_GIMMICK_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        const valid = arr.filter(
+          (k): k is GimmickTipKey => k === 'moving' || k === 'cursed' || k === 'goblin' || k === 'wind',
+        );
+        memHiddenGimmicks = valid;
+        return new Set(valid);
+      }
+    }
+  } catch {
+    // fallback to memory
+  }
+  return new Set(memHiddenGimmicks);
+}
+
+function saveHiddenGimmicks(set: Set<GimmickTipKey>): void {
+  memHiddenGimmicks = Array.from(set);
+  try {
+    localStorage.setItem(HIDE_GIMMICK_KEY, JSON.stringify(memHiddenGimmicks));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = {
+  moving: {
+    head: '✨ 이동 x2 배너',
+    body: '라우트 입구를 천천히 왕복합니다. 배너를 통과하는 아군 병력이 즉시 <b>x2 증폭</b>됩니다.',
+  },
+  cursed: {
+    head: '💀 저주 정화 배너',
+    body: '시작 2.5초 후 랜덤 라우트를 막고 아군을 흡수합니다. 정화하면 <b>4.5초간 황금 x2</b>로 반전되며, 오래 방치하면 다른 라우트로 이동합니다.',
+  },
+  goblin: {
+    head: '💰 황금 고블린',
+    body: '웃음소리와 함께 대포 앞을 질주합니다. 처치 시 <b>성기사 즉시 출격 + 7초 황금 피버(연사+30% · +1명)</b>가 발동합니다!',
+  },
+  wind: {
+    head: '🌪️ 속성 바람 지대',
+    body: '라우트에 랜덤 장판이 깔립니다.<br><b>💨 파랑</b>: 게이트+2 · 영구 HP+2 · 이속+25%<br><b>🔥 빨강</b>: 게이트÷2 · HP 절반 · 이속-25%',
+  },
+};
+
+function launchBattleNow(): void {
+  clearTimers();
+  hideBanner();
+  resetArm = false;
+  lastWin = false;
+  setText('btnReset', '초기화');
+  setText('btnPause', '⏸️');
+  const spdBtn = $id('btnSpeed');
+  if (spdBtn) {
+    const spd = battleScene.getSpeed();
+    spdBtn.textContent = spd > 1.2 ? '1.5x' : '1x';
+    spdBtn.className = spd > 1.2 ? 'b-gold' : 'b-wood';
+  }
+  $id('game-root')?.classList.remove('locked');
+  $id('mainShell')?.classList.add('hidden');
+  $id('gimmickModal')?.classList.add('hidden');
+  $id('resultModal')?.classList.add('hidden');
+  $id('pauseModal')?.classList.add('hidden');
+  $id('briefModal')?.classList.add('hidden');
+  $id('cardModal')?.classList.add('hidden');
+  $id('shareModal')?.classList.add('hidden');
+  resetHudCards();
+  $id('hudBar')?.classList.remove('hidden');
+  syncSkillDock(
+    S.equippedSkills.map((id) => ({ id, cd: 0, maxCd: SKILL_MAP[id].cd, active: 0 })),
+  );
+  battleScene.startBattle(S.stage);
+  syncUI();
+
+  if (!S.tutDone) {
+    tutActive = true;
+    $id('tutOverlay')?.classList.remove('hidden');
+    tutTimer = window.setTimeout(dismissTutorial, 6000);
+  } else {
+    tutActive = false;
+    $id('tutOverlay')?.classList.add('hidden');
+  }
+}
+
 const actions: Record<string, () => void> = {
   tabPortal: () => showPortal(),
   openStageSelect: () => showStageSelect(true),
@@ -892,6 +984,18 @@ const actions: Record<string, () => void> = {
   tabUpg: () => showUpgrade(),
   dummyAchieve: () => showToast('🏆 업적 시스템은 곧 업데이트됩니다!'),
   dummyShop: () => showToast('💎 상점(패키지·보석)은 곧 오픈됩니다!'),
+  gimmickClose: () => {
+    $id('gimmickModal')?.classList.add('hidden');
+    launchBattleNow();
+  },
+  gimmickNever: () => {
+    const hidden = loadHiddenGimmicks();
+    for (const k of pendingGimmickKeys) hidden.add(k);
+    saveHiddenGimmicks(hidden);
+    pendingGimmickKeys = [];
+    $id('gimmickModal')?.classList.add('hidden');
+    launchBattleNow();
+  },
   upgTabStat: () => {
     upgSubTab = 'stat';
     syncUI();
@@ -1014,6 +1118,12 @@ const actions: Record<string, () => void> = {
       return;
     }
     S = defaultSave();
+    memHiddenGimmicks = [];
+    try {
+      localStorage.removeItem(HIDE_GIMMICK_KEY);
+    } catch {
+      // ignore storage errors
+    }
     sfx.setMuted(S.muted);
     resetArm = false;
     setText('btnReset', '초기화');
@@ -1022,41 +1132,57 @@ const actions: Record<string, () => void> = {
     syncUI();
   },
   startGame: () => {
-    clearTimers();
-    hideBanner();
-    resetArm = false;
-    lastWin = false;
-    setText('btnReset', '초기화');
-    setText('btnPause', '⏸️');
-    const spdBtn = $id('btnSpeed');
-    if (spdBtn) {
-      const spd = battleScene.getSpeed();
-      spdBtn.textContent = spd > 1.2 ? '1.5x' : '1x';
-      spdBtn.className = spd > 1.2 ? 'b-gold' : 'b-wood';
+    const isEndless = S.mode === 'endless';
+    const gm = getStageGimmicks(S.stage, isEndless, S.unlocked);
+    const activeKeys: GimmickTipKey[] = [];
+    if (gm.cursedBanner) activeKeys.push('cursed');
+    else if (gm.movingBanner) activeKeys.push('moving');
+    if (gm.goldGoblin) activeKeys.push('goblin');
+    if (gm.windZone) activeKeys.push('wind');
+
+    const hiddenSet = loadHiddenGimmicks();
+    const pending = activeKeys.filter((k) => !hiddenSet.has(k));
+    if (pending.length === 0) {
+      pendingGimmickKeys = [];
+      launchBattleNow();
+      return;
     }
-    $id('game-root')?.classList.remove('locked');
+
+    const newMilestone = !isEndless && (S.stage === 6 || S.stage === 11 || S.stage === 16 || S.stage === 21);
+    const newKey: GimmickTipKey | null = newMilestone
+      ? S.stage === 6
+        ? 'moving'
+        : S.stage === 11
+          ? 'cursed'
+          : S.stage === 16
+            ? 'goblin'
+            : 'wind'
+      : null;
+    if (newKey) {
+      pending.sort((a, b) => (a === newKey ? -1 : b === newKey ? 1 : 0));
+    }
+    pendingGimmickKeys = pending;
+
+    setText('gmModalTitle', isEndless ? '♾️ 무한 생존 · 전장 기믹 안내' : `STAGE ${S.stage} · 전장 기믹 안내`);
+    $id('gmModalNew')?.classList.toggle('hidden', !newMilestone);
+    const listEl = $id('gmModalList');
+    if (listEl) {
+      listEl.innerHTML = pending
+        .map((k) => {
+          const meta = GIMMICK_TIP_META[k];
+          const cls = k === newKey ? 'gm-tip-card is-new' : 'gm-tip-card';
+          return `<div class="${cls}"><div class="gm-tip-head">${meta.head}</div><div>${meta.body}</div></div>`;
+        })
+        .join('');
+    }
     $id('mainShell')?.classList.add('hidden');
     $id('resultModal')?.classList.add('hidden');
-    $id('pauseModal')?.classList.add('hidden');
     $id('briefModal')?.classList.add('hidden');
+    $id('pauseModal')?.classList.add('hidden');
     $id('cardModal')?.classList.add('hidden');
     $id('shareModal')?.classList.add('hidden');
-    resetHudCards();
-    $id('hudBar')?.classList.remove('hidden');
-    syncSkillDock(
-      S.equippedSkills.map((id) => ({ id, cd: 0, maxCd: SKILL_MAP[id].cd, active: 0 })),
-    );
-    battleScene.startBattle(S.stage);
-    syncUI();
-
-    if (!S.tutDone) {
-      tutActive = true;
-      $id('tutOverlay')?.classList.remove('hidden');
-      tutTimer = window.setTimeout(dismissTutorial, 6000);
-    } else {
-      tutActive = false;
-      $id('tutOverlay')?.classList.add('hidden');
-    }
+    $id('game-root')?.classList.add('locked');
+    $id('gimmickModal')?.classList.remove('hidden');
   },
   retreat: () => {
     clearTimers();
@@ -1071,6 +1197,7 @@ const actions: Record<string, () => void> = {
     $id('game-root')?.classList.add('locked');
     save();
     $id('hudBar')?.classList.add('hidden');
+    $id('gimmickModal')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
     $id('briefModal')?.classList.add('hidden');
     $id('cardModal')?.classList.add('hidden');

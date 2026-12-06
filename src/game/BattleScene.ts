@@ -785,10 +785,10 @@ export class BattleScene extends Phaser.Scene {
     this.movingBannerActive = this.gimmicks.movingBanner;
     this.cursedSlotIdx = 0;
     const purifyScale =
-      Math.pow(1.13, Math.min(Math.max(1, st) - 1, 14)) *
-      (1 + Math.max(0, st - 15) * 0.14) *
-      (sp.hard ? 1.16 : 1.0);
-    this.bannerPurifyMax = Math.round(28 * purifyScale);
+      Math.pow(1.095, Math.min(Math.max(1, st) - 1, 14)) *
+      (1 + Math.max(0, st - 15) * 0.08) *
+      (sp.hard ? 1.1 : 1.0);
+    this.bannerPurifyMax = Math.round(24 * purifyScale);
     this.bannerPurifyHp = this.bannerPurifyMax;
     this.bannerPurifiedTimer = 0;
     this.cursedIdleTimer = 0;
@@ -1866,7 +1866,7 @@ export class BattleScene extends Phaser.Scene {
             this.cursedStayTimer += dt;
             if (
               this.cursedIdleTimer >= 6.5 ||
-              (this.cursedStayTimer >= 12.0 && this.bannerPurifyHp > this.bannerPurifyMax * 0.35)
+              (this.cursedStayTimer >= 14.0 && this.bannerPurifyHp > this.bannerPurifyMax * 0.5)
             ) {
               this.cursedSlotIdx = this.pickRelocateSlot(ti, true);
               this.bannerPurifyHp = this.bannerPurifyMax;
@@ -2598,9 +2598,9 @@ export class BattleScene extends Phaser.Scene {
             this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 16, col: '#f43f5e' });
           }
           if (this.bannerPurifyHp <= 0) {
-            this.bannerPurifiedTimer = 3.8;
+            this.bannerPurifiedTimer = 4.5;
             this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 10, max: 52, col: '#fde047' });
-            this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '✨ 저주 정화! 3.8초간 x2!', '#fde047');
+            this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '✨ 저주 정화! 4.5초간 x2!', '#fde047');
             if (!demo) {
               sfx.ropeBreak();
               this.addShake(3.2);
@@ -3823,7 +3823,7 @@ export class BattleScene extends Phaser.Scene {
     const isRelocatingSoon =
       isCursed &&
       (this.cursedIdleTimer >= 4.5 ||
-        (this.cursedStayTimer >= 10.0 && this.bannerPurifyHp > this.bannerPurifyMax * 0.35));
+        (this.cursedStayTimer >= 12.0 && this.bannerPurifyHp > this.bannerPurifyMax * 0.5));
     const blinkAlpha = isRelocatingSoon ? 0.55 + 0.45 * Math.abs(Math.sin(this.timeSec * 14)) : 1;
 
     const hasSpr = hasCustomAsset('banner-moving') && this.textures.exists('banner-moving');
