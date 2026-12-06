@@ -35,7 +35,15 @@ import {
 } from './game/stages';
 import type { SaveData, UpgradeKey, SkillKey, CannonKey } from './game/stages';
 import { BattleScene } from './game/BattleScene';
-import type { HudSnapshot, HudSkillState, BattleResult, TacticalCardDef, BriefingInfo } from './game/BattleScene';
+import type {
+  HudSnapshot,
+  HudSkillState,
+  BattleResult,
+  CardKey,
+  TacticalCardDef,
+  SynergyDef,
+  BriefingInfo,
+} from './game/BattleScene';
 import { sfx } from './game/audio';
 import {
   getPlayerProfile,
@@ -221,7 +229,12 @@ function syncUI(): void {
   }
   setText('stBadge', th.badge);
   const bossNote = sp.hasOverlord ? ' · 최종 보스 추가' : '';
-  const cardNote = S.stage >= 10 || (isEndless && S.unlocked >= 10) ? ' · 🃏 전술 카드(최대 3회)' : '';
+  const hasSynInfo = (!isEndless && S.stage >= 30) || (isEndless && S.unlocked >= 30);
+  const cardNote = hasSynInfo
+    ? ' · ✨ 카드 시너지(4회)'
+    : S.stage >= 10 || (isEndless && S.unlocked >= 10)
+      ? ' · 🃏 전술 카드(최대 3회)'
+      : '';
   setText(
     'stInfo',
     isEndless
@@ -479,17 +492,34 @@ function resetHudCards(): void {
   }
 }
 
+let pendingSynergyChips: SynergyDef[] = [];
+
 function appendHudCardChip(card: TacticalCardDef): void {
   const el = $id('hudCards');
   if (!el) return;
   const chip = document.createElement('span');
   chip.className = 'hcard-chip';
+  chip.dataset.cardId = card.id;
   chip.textContent = `${card.icon} ${card.name}`;
   el.appendChild(chip);
   el.classList.remove('hidden');
 }
 
-function showCardModal(cards: TacticalCardDef[]): void {
+function promoteHudSynergyChip(syn: SynergyDef): void {
+  const el = $id('hudCards');
+  if (!el) return;
+  for (const cid of syn.pair) {
+    const mat = el.querySelector<HTMLElement>(`.hcard-chip[data-card-id="${cid}"]`);
+    if (mat) mat.remove();
+  }
+  const chip = document.createElement('span');
+  chip.className = 'hcard-chip is-synergy';
+  chip.textContent = `✨ ${syn.icon} ${syn.name}`;
+  el.appendChild(chip);
+  el.classList.remove('hidden');
+}
+
+function showCardModal(cards: TacticalCardDef[], synergyHints?: Partial<Record<CardKey, SynergyDef>>): void {
   for (let i = 0; i < 3; i++) {
     const btn = $id(`tCard${i}`);
     const c = cards[i];
@@ -498,18 +528,23 @@ function showCardModal(cards: TacticalCardDef[]): void {
       btn.classList.add('hidden');
       continue;
     }
-    btn.className = `tcard tc-${c.tone}`;
-    btn.innerHTML = `<span class="tcard-ico">${c.icon}</span><div class="tcard-body"><div class="tcard-head"><span>${c.name}</span><span class="tcard-tag">${c.tag}</span></div><div class="tcard-desc">${c.desc}</div></div>`;
+    const syn = synergyHints?.[c.id];
+    btn.className = syn ? `tcard tc-${c.tone} tcard-syn` : `tcard tc-${c.tone}`;
+    const synBadge = syn ? `<div class="tcard-syn-badge">✨ 시너지 진화 → ${syn.icon} ${syn.name}</div>` : '';
+    btn.innerHTML = `<span class="tcard-ico">${c.icon}</span><div class="tcard-body"><div class="tcard-head"><span>${c.name}</span><span class="tcard-tag">${c.tag}</span></div><div class="tcard-desc">${c.desc}</div>${synBadge}</div>`;
   }
   $id('game-root')?.classList.add('locked');
   $id('cardModal')?.classList.remove('hidden');
 }
 
 function pickCardSlot(slotIdx: number): void {
+  pendingSynergyChips = [];
   const picked = battleScene.applyCard(slotIdx);
   $id('cardModal')?.classList.add('hidden');
   $id('game-root')?.classList.remove('locked');
   if (picked) appendHudCardChip(picked);
+  for (const syn of pendingSynergyChips) promoteHudSynergyChip(syn);
+  pendingSynergyChips = [];
 }
 
 function showBriefModal(info: BriefingInfo): void {
@@ -543,12 +578,12 @@ function showBriefModal(info: BriefingInfo): void {
   if (gm.cursedBanner) {
     gmItems.push({
       key: 'cursed',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">💀 저주 정화 배너</span> — 랜덤 라우트를 막고 아군을 흡수합니다. 정화하면 <b>4.5초간 황금 x2</b>로 반전! 오래 방치하면 <b>다른 라우트로 이동</b>합니다.</div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">💀 저주 정화 배너</span> — 랜덤 공격로를 막고 아군을 흡수합니다. 정화하면 <b>4.5초간 황금 x2</b>로 반전! 오래 방치하면 <b>다른 공격로로 이동</b>합니다.</div>',
     });
   } else if (gm.movingBanner) {
     gmItems.push({
       key: 'moving',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">✨ 이동 x2 배너</span> — 라우트 입구를 천천히 왕복합니다. 배너를 통과하는 아군 병력이 즉시 <b>x2 증폭</b>됩니다.</div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">✨ 이동 x2 배너</span> — 공격로 입구를 천천히 왕복합니다. 배너를 통과하는 아군 병력이 즉시 <b>x2 증폭</b>됩니다.</div>',
     });
   }
   if (gm.goldGoblin) {
@@ -560,7 +595,7 @@ function showBriefModal(info: BriefingInfo): void {
   if (gm.windZone) {
     gmItems.push({
       key: 'wind',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">🌪️ 속성 바람 지대</span> — 라우트에 랜덤 장판이 깔립니다. <b>💨 파랑</b>(게이트+2 · 영구 HP+2 · 이속+25%) / <b>🔥 빨강</b>(게이트÷2 · HP 절반 · 이속-25%)</div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">🌪️ 속성 바람 지대</span> — 공격로에 랜덤 장판이 깔립니다. <b>💨 파랑</b>(게이트+2 · 영구 HP+2 · 이속+25%) / <b>🔥 빨강</b>(게이트÷2 · HP 절반 · 이속-25%)</div>',
     });
   }
   if (newMilestone) {
@@ -583,8 +618,23 @@ function showBriefModal(info: BriefingInfo): void {
       gmNew?.classList.add('hidden');
     }
   }
-  $id('briefCardTip')?.classList.toggle('hidden', !info.hasCards);
-  $id('briefCardBadge')?.classList.toggle('hidden', !(info.hasCards && !info.endless && info.stage === 10));
+  const cardTipEl = $id('briefCardTip');
+  const cardBadgeEl = $id('briefCardBadge');
+  if (cardTipEl) {
+    cardTipEl.classList.toggle('hidden', !info.hasCards);
+    const tipTextDiv = cardTipEl.querySelector<HTMLElement>('div:last-child');
+    if (tipTextDiv) {
+      tipTextDiv.innerHTML = info.hasSynergy
+        ? '✨ <b>전술 카드 시너지 해금!</b> 최대 4장의 카드를 뽑고 짝을 맞추면 초월 시너지로 자동 진화합니다!'
+        : '🃏 <b>전술 카드 해금!</b> 전투 시작 즉시 1장을 고르고, 중·후반까지 최대 3장의 카드로 전장을 지배하세요!';
+    }
+  }
+  if (cardBadgeEl) {
+    const showSt10 = info.hasCards && !info.endless && info.stage === 10;
+    const showSt30 = Boolean(info.hasSynergy) && !info.endless && info.stage === 30;
+    cardBadgeEl.textContent = showSt30 ? '🔥 NEW! 30스테이지 해금 · 시너지 진화' : '🎉 NEW! 10스테이지 해금';
+    cardBadgeEl.classList.toggle('hidden', !(showSt10 || showSt30));
+  }
   setText('btnBriefGo', info.hasCards ? '🃏 전술 카드 선택 후 출격' : '⚔️ 전투 출격');
   $id('game-root')?.classList.add('locked');
   $id('briefModal')?.classList.remove('hidden');
@@ -681,6 +731,9 @@ const battleScene = new BattleScene({
   onFinish: handleFinish,
   onBanner: showBanner,
   onCardOffer: showCardModal,
+  onSynergy: (syn: SynergyDef) => {
+    pendingSynergyChips.push(syn);
+  },
   onBriefing: showBriefModal,
   onPlayerMove: () => {
     if (tutActive) {
@@ -925,11 +978,11 @@ function saveHiddenGimmicks(set: Set<GimmickTipKey>): void {
 const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = {
   moving: {
     head: '✨ 이동 x2 배너',
-    body: '라우트 입구를 천천히 왕복합니다. 배너를 통과하는 아군 병력이 즉시 <b>x2 증폭</b>됩니다.',
+    body: '공격로 입구를 천천히 왕복합니다. 배너를 통과하는 아군 병력이 즉시 <b>x2 증폭</b>됩니다.',
   },
   cursed: {
     head: '💀 저주 정화 배너',
-    body: '시작 2.5초 후 랜덤 라우트를 막고 아군을 흡수합니다. 정화하면 <b>4.5초간 황금 x2</b>로 반전되며, 오래 방치하면 다른 라우트로 이동합니다.',
+    body: '시작 2.5초 후 랜덤 공격로를 막고 아군을 흡수합니다. 정화하면 <b>4.5초간 황금 x2</b>로 반전되며, 오래 방치하면 다른 공격로로 이동합니다.',
   },
   goblin: {
     head: '💰 황금 고블린',
@@ -937,7 +990,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = 
   },
   wind: {
     head: '🌪️ 속성 바람 지대',
-    body: '라우트에 랜덤 장판이 깔립니다.<br><b>💨 파랑</b>: 게이트+2 · 영구 HP+2 · 이속+25%<br><b>🔥 빨강</b>: 게이트÷2 · HP 절반 · 이속-25%',
+    body: '공격로에 랜덤 장판이 깔립니다.<br><b>💨 파랑</b>: 게이트+2 · 영구 HP+2 · 이속+25%<br><b>🔥 빨강</b>: 게이트÷2 · HP 절반 · 이속-25%',
   },
 };
 

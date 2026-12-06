@@ -315,6 +315,18 @@ class SoundFX {
     }
   }
 
+  public synergyEvolve(): void {
+    if (!this.canPlay('synergyEvolve', 300)) return;
+    const notes = [523, 659, 784, 1046];
+    for (let i = 0; i < notes.length; i++) {
+      const f = notes[i];
+      const d = i * 0.068;
+      const dur = i === notes.length - 1 ? 0.34 : 0.14;
+      this.tone(f, f * 1.015, dur, 'triangle', 0.095, d);
+      this.tone(f * 2, f * 2, dur * 0.85, 'sine', 0.05, d + 0.01);
+    }
+  }
+
   public lose(): void {
     if (!this.canPlay('lose', 400)) return;
     this.tone(330, 294, 0.16, 'sawtooth', 0.09, 0);

@@ -115,14 +115,123 @@ export const CARD_MAP: Record<CardKey, TacticalCardDef> = {
   swift_march: TACTICAL_CARDS[9],
 };
 
-export function pickTacticalCards(exclude: CardKey[], count = 3): TacticalCardDef[] {
+export type SynergyKey =
+  | 'firestorm'
+  | 'cavalry'
+  | 'absolute_zero'
+  | 'orbital_strike'
+  | 'golden_crusade';
+
+export interface SynergyDef {
+  id: SynergyKey;
+  pair: [CardKey, CardKey];
+  icon: string;
+  name: string;
+  desc: string;
+}
+
+export const CARD_SYNERGIES: SynergyDef[] = [
+  {
+    id: 'firestorm',
+    pair: ['explosive', 'rapid_fire'],
+    icon: '🌋',
+    name: '연쇄 화염 폭풍',
+    desc: '폭발 확률 50%·반경 38·피해 2 + 폭발 처치 시 1회 연쇄 폭발',
+  },
+  {
+    id: 'cavalry',
+    pair: ['extra_volley', 'swift_march'],
+    icon: '⚔️',
+    name: '왕실 기병 돌격',
+    desc: '병목 통과 시 20% 추가 +1명 증원 + 첫 충돌 피해+1 & 넉백',
+  },
+  {
+    id: 'absolute_zero',
+    pair: ['chill_aura', 'skill_haste'],
+    icon: '🧊',
+    name: '절대영도 결계',
+    desc: '적 상시 둔화 -30% + 6초마다 병목 전방 자동 서리 파동',
+  },
+  {
+    id: 'orbital_strike',
+    pair: ['prop_breaker', 'instant_barrage'],
+    icon: '💣',
+    name: '궤도 포격 지휘',
+    desc: '기물·성채 피해 +35% + 8.5초마다 적 밀집군 자동 유도 폭격',
+  },
+  {
+    id: 'golden_crusade',
+    pair: ['instant_hero', 'gold_rush'],
+    icon: '👑',
+    name: '황금 성전군',
+    desc: '각성 성기사 즉시 출격 + 처치 골드 2배·흡혈 + 20초마다 자동 지원',
+  },
+];
+
+export function findNewSynergies(activeCards: CardKey[], activeSynergies: SynergyKey[]): SynergyDef[] {
+  const out: SynergyDef[] = [];
+  for (let i = 0; i < CARD_SYNERGIES.length; i++) {
+    const syn = CARD_SYNERGIES[i];
+    if (activeSynergies.includes(syn.id)) continue;
+    if (activeCards.includes(syn.pair[0]) && activeCards.includes(syn.pair[1])) {
+      out.push(syn);
+    }
+  }
+  return out;
+}
+
+export function getSynergyMatchFor(
+  cardId: CardKey,
+  activeCards: CardKey[],
+  activeSynergies: SynergyKey[],
+): SynergyDef | null {
+  for (let i = 0; i < CARD_SYNERGIES.length; i++) {
+    const syn = CARD_SYNERGIES[i];
+    if (activeSynergies.includes(syn.id)) continue;
+    if (syn.pair[0] === cardId && activeCards.includes(syn.pair[1])) return syn;
+    if (syn.pair[1] === cardId && activeCards.includes(syn.pair[0])) return syn;
+  }
+  return null;
+}
+
+export function pickTacticalCards(
+  exclude: CardKey[],
+  count = 3,
+  synergyUnlocked = false,
+  activeSynergies: SynergyKey[] = [],
+): TacticalCardDef[] {
   const pool = TACTICAL_CARDS.filter((c) => !exclude.includes(c.id));
   const src = pool.length >= count ? pool.slice() : TACTICAL_CARDS.slice();
+
+  const picked: TacticalCardDef[] = [];
+  if (synergyUnlocked && exclude.length > 0) {
+    const partners = src.filter((c) => getSynergyMatchFor(c.id, exclude, activeSynergies) !== null);
+    if (partners.length > 0 && Math.random() < 0.7) {
+      const chosen = partners[(Math.random() * partners.length) | 0];
+      picked.push(chosen);
+      const idx = src.indexOf(chosen);
+      if (idx >= 0) src.splice(idx, 1);
+    }
+  }
+
   for (let i = src.length - 1; i > 0; i--) {
     const j = (Math.random() * (i + 1)) | 0;
     const tmp = src[i];
     src[i] = src[j];
     src[j] = tmp;
   }
-  return src.slice(0, Math.min(count, src.length));
+
+  while (picked.length < count && src.length > 0) {
+    const next = src.pop();
+    if (next) picked.push(next);
+  }
+
+  // Shuffle final hand so the partner card is not always in slot 0
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = (Math.random() * (i + 1)) | 0;
+    const tmp = picked[i];
+    picked[i] = picked[j];
+    picked[j] = tmp;
+  }
+  return picked;
 }

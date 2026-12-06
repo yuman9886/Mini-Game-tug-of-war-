@@ -38,7 +38,7 @@ import {
 import type { StageSpec, StageGimmicks, SkillKey, FinalBossType } from './stages';
 import { sfx } from './audio';
 import { SpatialGrid } from './SpatialGrid';
-import { pickTacticalCards } from './cards';
+import { pickTacticalCards, findNewSynergies, getSynergyMatchFor } from './cards';
 import { preloadGameAssets, hasCustomAsset, getAssetBaseScale, getCustomImage } from './assets';
 import {
   CELL,
@@ -81,6 +81,8 @@ import type {
   BattleCallbacks,
   CardKey,
   TacticalCardDef,
+  SynergyKey,
+  SynergyDef,
   BriefingInfo,
   GoldGoblinState,
   WindZoneState,
@@ -102,7 +104,17 @@ import {
 } from './renderActors';
 import type { OverlayActor } from './renderActors';
 
-export type { HudSkillState, HudSnapshot, BattleResult, BattleCallbacks, CardKey, TacticalCardDef, BriefingInfo };
+export type {
+  HudSkillState,
+  HudSnapshot,
+  BattleResult,
+  BattleCallbacks,
+  CardKey,
+  TacticalCardDef,
+  SynergyKey,
+  SynergyDef,
+  BriefingInfo,
+};
 
 export class BattleScene extends Phaser.Scene {
   private cb: BattleCallbacks;
@@ -150,6 +162,11 @@ export class BattleScene extends Phaser.Scene {
   private draftTimes: number[] = [];
   private offeredCards: TacticalCardDef[] = [];
   private activeCards: CardKey[] = [];
+  private synergyUnlocked = false;
+  private activeSynergies: SynergyKey[] = [];
+  private synFreezeTimer = 5.0;
+  private synOrbitalTimer = 6.5;
+  private synHeroTimer = 16.0;
   private cardRateMult = 1;
   private cardExtraMulti = 0;
   private cardPropMult = 1;
@@ -499,16 +516,30 @@ export class BattleScene extends Phaser.Scene {
     return this.speedMult;
   }
 
+  private hasSyn(k: SynergyKey): boolean {
+    return this.activeSynergies.includes(k);
+  }
+
   private triggerCardDraft(_sp: StageSpec): void {
-    const cards = pickTacticalCards(this.activeCards, 3);
+    const cards = pickTacticalCards(this.activeCards, 3, this.synergyUnlocked, this.activeSynergies);
     if (cards.length === 0) return;
     this.draftsOffered++;
     this.offeredCards = cards;
     this.draftPaused = true;
     this.dragging = false;
     this.keys = {};
+    let synergyHints: Partial<Record<CardKey, SynergyDef>> | undefined;
+    if (this.synergyUnlocked) {
+      for (let i = 0; i < cards.length; i++) {
+        const match = getSynergyMatchFor(cards[i].id, this.activeCards, this.activeSynergies);
+        if (match) {
+          if (!synergyHints) synergyHints = {};
+          synergyHints[cards[i].id] = match;
+        }
+      }
+    }
     sfx.cardOffer();
-    this.cb.onCardOffer?.(cards);
+    this.cb.onCardOffer?.(cards, synergyHints);
   }
 
   public applyCard(slotIdx: number): TacticalCardDef | null {
@@ -596,8 +627,58 @@ export class BattleScene extends Phaser.Scene {
         }
         break;
     }
-    sfx.cardPick();
-    this.cb.onBanner?.(`${card.icon} ${card.name} 발동!`);
+
+    let evolved = false;
+    if (this.synergyUnlocked) {
+      const newSyns = findNewSynergies(this.activeCards, this.activeSynergies);
+      for (let i = 0; i < newSyns.length; i++) {
+        const syn = newSyns[i];
+        this.activeSynergies.push(syn.id);
+        evolved = true;
+        switch (syn.id) {
+          case 'firestorm':
+            this.cardExplodeChance = Math.max(this.cardExplodeChance, 0.5);
+            break;
+          case 'absolute_zero':
+            this.cardEnemySlow = Math.max(this.cardEnemySlow, 0.3);
+            this.synFreezeTimer = 2.0;
+            break;
+          case 'orbital_strike':
+            this.cardPropMult *= 1.35;
+            this.cardCastleMult *= 1.35;
+            this.synOrbitalTimer = 2.5;
+            break;
+          case 'golden_crusade': {
+            const hx = this.getOpenHeroLaneX(sp.ti);
+            const hHp = Math.round(sp.heroAwkHp * this.cardHeroHpMult);
+            this.heroes.push({
+              x: hx,
+              y: CAN_Y - 16,
+              hp: hHp,
+              max: hHp,
+              awk: true,
+              cd: 0.25,
+              sw: 0,
+              dead: false,
+            });
+            this.synHeroTimer = 20.0;
+            this.addPop(hx, CAN_Y - 38, `👑 각성 성전군 출격 HP ${hHp}!`, '#fde047');
+            sfx.heroSpawn();
+            break;
+          }
+          case 'cavalry':
+            break;
+        }
+        sfx.synergyEvolve();
+        this.cb.onBanner?.(`✨ 시너지 진화! ${syn.icon} ${syn.name} 발동!`);
+        this.cb.onSynergy?.(syn);
+      }
+    }
+
+    if (!evolved) {
+      sfx.cardPick();
+      this.cb.onBanner?.(`${card.icon} ${card.name} 발동!`);
+    }
     return card;
   }
 
@@ -786,6 +867,11 @@ export class BattleScene extends Phaser.Scene {
     this.draftsOffered = 0;
     this.offeredCards = [];
     this.activeCards = [];
+    this.synergyUnlocked = !demo && (sp.endless ? s.unlocked >= 30 : st >= 30);
+    this.activeSynergies = [];
+    this.synFreezeTimer = 5.0;
+    this.synOrbitalTimer = 6.5;
+    this.synHeroTimer = 16.0;
     this.cardRateMult = 1;
     this.cardExtraMulti = 0;
     this.cardPropMult = 1;
@@ -843,9 +929,15 @@ export class BattleScene extends Phaser.Scene {
     this.boostTimer = 7;
     this.boostLaneIdx = 0;
     if (!demo && !sp.endless && s.stage >= 10) {
-      this.draftTimes = sp.isSiege ? [0, 18, 34] : [0, sp.duration * 0.42, sp.duration * 0.72];
+      if (this.synergyUnlocked) {
+        this.draftTimes = sp.isSiege
+          ? [0, 13, 25, 36]
+          : [0, sp.duration * 0.3, sp.duration * 0.56, sp.duration * 0.78];
+      } else {
+        this.draftTimes = sp.isSiege ? [0, 18, 34] : [0, sp.duration * 0.42, sp.duration * 0.72];
+      }
     } else if (!demo && sp.endless && s.unlocked >= 10) {
-      this.draftTimes = [0, 30, 60];
+      this.draftTimes = this.synergyUnlocked ? [0, 22, 46, 72] : [0, 30, 60];
     } else {
       this.draftTimes = [];
     }
@@ -858,6 +950,7 @@ export class BattleScene extends Phaser.Scene {
         duration: sp.duration,
         castleMaxHp: sp.castleMaxHp,
         hasCards: this.draftTimes.length > 0,
+        hasSynergy: this.synergyUnlocked,
       });
     }
     this.spAcc = 0;
@@ -1884,11 +1977,16 @@ export class BattleScene extends Phaser.Scene {
 
     if (!demo && !this.draftPaused && this.draftsOffered < this.draftTimes.length) {
       const timeTrigger = this.timeSec >= this.draftTimes[this.draftsOffered];
+      const hpRatio = this.castleMaxHP > 0 ? this.castleHP / this.castleMaxHP : 1;
       const siegeTrigger =
         sp.isSiege &&
         this.castleMaxHP > 0 &&
-        ((this.draftsOffered === 1 && this.castleHP / this.castleMaxHP <= 0.7) ||
-          (this.draftsOffered === 2 && this.castleHP / this.castleMaxHP <= 0.35));
+        (this.draftTimes.length >= 4
+          ? (this.draftsOffered === 1 && hpRatio <= 0.75) ||
+            (this.draftsOffered === 2 && hpRatio <= 0.5) ||
+            (this.draftsOffered === 3 && hpRatio <= 0.25)
+          : (this.draftsOffered === 1 && hpRatio <= 0.7) ||
+            (this.draftsOffered === 2 && hpRatio <= 0.35));
       if (timeTrigger || siegeTrigger) {
         this.triggerCardDraft(sp);
         return;
@@ -1907,6 +2005,71 @@ export class BattleScene extends Phaser.Scene {
       }
       this.skillCDs.poison = Math.max(0, this.skillCDs.poison - dt);
       this.skillCDs.meteor = Math.max(0, this.skillCDs.meteor - dt);
+
+      // Synergy passives: absolute_zero (6s frost wave), orbital_strike (8.5s bomb), golden_crusade (20s hero)
+      if (this.hasSyn('absolute_zero')) {
+        this.synFreezeTimer -= dt;
+        if (this.synFreezeTimer <= 0) {
+          this.synFreezeTimer = 6.0;
+          let azKills = 0;
+          for (let i = 0; i < this.red.length; i++) {
+            const rr = this.red[i];
+            if (rr.dead || rr.y < 130 || rr.y > NECK_Y + 40) continue;
+            rr.hp -= 2;
+            rr.slowTimer = Math.max(rr.slowTimer ?? 0, 2.5);
+            rr.slowStrength = Math.max(rr.slowStrength ?? 0, 0.55);
+            if (rr.hp <= 0) {
+              rr.dead = true;
+              azKills++;
+              if (rr.isBoss || rr.isElite) this.awardSpecialKill(rr, false, '절대영도 ');
+            }
+          }
+          if (azKills > 0) {
+            this.kills += azKills;
+            this.goldAcc += azKills * sp.goldPerKill * this.cardGoldMult;
+          }
+          if (this.rings.length < 36) {
+            this.rings.push({ x: W * 0.5, y: NECK_Y - 50, r: 12, max: 145, col: '#38bdf8' });
+          }
+          this.addPop(W * 0.5, NECK_Y - 60, '🧊 절대영도 파동!', '#7dd3fc');
+        }
+      }
+
+      if (this.hasSyn('orbital_strike')) {
+        this.synOrbitalTimer -= dt;
+        if (this.synOrbitalTimer <= 0) {
+          this.synOrbitalTimer = 8.5;
+          this.launchBomb(sp.bombDmg + 2, sp.bombRadius + 8, false);
+          if (sp.isSiege) {
+            this.damageCastle(Math.round(sp.catapultCastleDmg * 0.6), W * 0.5, 154, false);
+          }
+          this.addPop(W * 0.5, NECK_Y - 40, '💣 궤도 포격!', '#fb923c');
+          if (this.mode === 'RESULT') return;
+        }
+      }
+
+      if (this.hasSyn('golden_crusade')) {
+        this.synHeroTimer -= dt;
+        if (this.synHeroTimer <= 0) {
+          this.synHeroTimer = 20.0;
+          if (this.heroes.length < 4) {
+            const hx = this.getOpenHeroLaneX(ti);
+            const hHp = Math.round(sp.heroHp * this.cardHeroHpMult);
+            this.heroes.push({
+              x: hx,
+              y: CAN_Y - 16,
+              hp: hHp,
+              max: hHp,
+              awk: false,
+              cd: 0.25,
+              sw: 0,
+              dead: false,
+            });
+            this.addPop(hx, CAN_Y - 36, '👑 성전군 지원 출격!', '#fde047');
+            sfx.heroSpawn();
+          }
+        }
+      }
     }
 
     this.goblinFeverTimer = Math.max(0, this.goblinFeverTimer - dt);
@@ -2866,6 +3029,20 @@ export class BattleScene extends Phaser.Scene {
         b.neckUsed = true;
         b.x = Math.max(nbP[0] + 7, Math.min(nbP[1] - 7, pMid + b.spread * pHalf * 0.85));
         this.multBlue(b, sp.neck, 'x' + sp.neck, '#c084fc');
+        if (!demo && this.hasSyn('cavalry')) {
+          b.cavalryReady = true;
+          if (Math.random() < 0.2) {
+            this.spawnBlue(
+              b.x + (Math.random() - 0.5) * 10,
+              b.y + 4,
+              b.originLane,
+              true,
+              true,
+              Math.max(1, Math.min(b.power, 4)),
+              b.variant,
+            );
+          }
+        }
       }
       const wbb = wallBounds(ti, b.y);
       b.x = Math.max(wbb[0] + 5, Math.min(wbb[1] - 5, b.x));
@@ -3620,11 +3797,14 @@ export class BattleScene extends Phaser.Scene {
           hr.sw = 1;
           if (!demo) {
             sfx.heroSwipe();
-            this.addShake(2.0);
           }
           if (kl > 0) {
             this.kills += kl;
             this.goldAcc += kl * sp.goldPerKill * this.cardGoldMult;
+            if (!demo && this.hasSyn('golden_crusade')) {
+              this.goldAcc += kl * sp.goldPerKill * this.cardGoldMult;
+              hr.hp = Math.min(hr.max, hr.hp + kl);
+            }
           }
           hr.hp -= Math.min(6, Math.max(2, Math.ceil(hits * 0.14)));
           this.rings.push({ x: hr.x, y: hr.y - 10, r: 10, max: 48, col: '#fde047' });
@@ -3806,7 +3986,14 @@ export class BattleScene extends Phaser.Scene {
                 : 0;
             const hitSq = unitPad > 0 ? (COMBAT_HIT_DIST + unitPad) * (COMBAT_HIT_DIST + unitPad) : bD2;
             if (d2 <= hitSq) {
-              const deal = Math.min(bu.power, rr.hp);
+              if (bu.cavalryReady) {
+                bu.cavalryReady = false;
+                rr.hp -= 1;
+                if (!rr.isBoss && rr.hp > 0) {
+                  rr.y = Math.max(122, rr.y - 14);
+                }
+              }
+              const deal = rr.hp > 0 ? Math.min(bu.power, rr.hp) : 0;
               rr.hp -= deal;
               bu.power -= deal;
               let killed = false;
@@ -3825,17 +4012,23 @@ export class BattleScene extends Phaser.Scene {
                 if (siegeProc || cardProc) {
                   const ex = rr.x;
                   const ey = rr.y;
-                  const rad = cardProc
+                  const isFirestorm = !demo && cardProc && this.hasSyn('firestorm');
+                  let rad = cardProc
                     ? Math.max(26, canSt.siegeExplodeRadius)
                     : canSt.siegeExplodeRadius;
-                  const exDmg = siegeProc ? canSt.siegeExplodeDmg : 1;
+                  let exDmg = siegeProc ? canSt.siegeExplodeDmg : 1;
+                  if (isFirestorm) {
+                    rad = Math.max(rad, 38);
+                    exDmg = Math.max(exDmg, 2);
+                  }
                   const rad2 = rad * rad;
                   const ecx = (ex / CELL) | 0;
                   const ecy = (ey / CELL) | 0;
-                  for (let edy = -3; edy <= 3; edy++) {
+                  const chainTargets: Array<[number, number]> = [];
+                  for (let edy = -4; edy <= 4; edy++) {
                     const eny = ecy + edy;
                     if (eny < 0 || eny >= GH) continue;
-                    for (let edx = -3; edx <= 3; edx++) {
+                    for (let edx = -4; edx <= 4; edx++) {
                       const enx = ecx + edx;
                       if (enx < 0 || enx >= GW) continue;
                       for (let ej = this.grid.hA[eny * GW + enx]; ej !== -1; ej = this.grid.nA[ej]) {
@@ -3850,6 +4043,9 @@ export class BattleScene extends Phaser.Scene {
                             this.kills++;
                             this.goldAcc += sp.goldPerKill * this.cardGoldMult;
                             if (er.isBoss || er.isElite) this.awardSpecialKill(er, demo, '폭발 ');
+                            if (isFirestorm && chainTargets.length < 2) {
+                              chainTargets.push([er.x, er.y]);
+                            }
                           }
                         }
                       }
@@ -3863,6 +4059,41 @@ export class BattleScene extends Phaser.Scene {
                       max: rad + 2,
                       col: '#f97316',
                     });
+                  }
+                  // Firestorm 1-time secondary chain explosion (no recursion, max 2 kills)
+                  if (chainTargets.length > 0) {
+                    const cRad2 = 28 * 28;
+                    for (let ct = 0; ct < chainTargets.length; ct++) {
+                      const [cx2, cy2] = chainTargets[ct];
+                      const gcx = (cx2 / CELL) | 0;
+                      const gcy = (cy2 / CELL) | 0;
+                      for (let cdy = -3; cdy <= 3; cdy++) {
+                        const cny = gcy + cdy;
+                        if (cny < 0 || cny >= GH) continue;
+                        for (let cdx = -3; cdx <= 3; cdx++) {
+                          const cnx = gcx + cdx;
+                          if (cnx < 0 || cnx >= GW) continue;
+                          for (let cj = this.grid.hA[cny * GW + cnx]; cj !== -1; cj = this.grid.nA[cj]) {
+                            const cr = this.red[cj];
+                            if (cr.dead) continue;
+                            const ddx = cr.x - cx2;
+                            const ddy = cr.y - cy2;
+                            if (ddx * ddx + ddy * ddy <= cRad2) {
+                              cr.hp -= 1;
+                              if (cr.hp <= 0) {
+                                cr.dead = true;
+                                this.kills++;
+                                this.goldAcc += sp.goldPerKill * this.cardGoldMult;
+                                if (cr.isBoss || cr.isElite) this.awardSpecialKill(cr, demo, '연쇄 폭발 ');
+                              }
+                            }
+                          }
+                        }
+                      }
+                      if (this.rings.length < 36) {
+                        this.rings.push({ x: cx2, y: cy2, r: 4, max: 30, col: '#fde047' });
+                      }
+                    }
                   }
                 }
               }

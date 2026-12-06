@@ -1,6 +1,6 @@
 import type { SaveData, SkillKey } from './stages';
-import type { CardKey, TacticalCardDef } from './cards';
-export type { CardKey, TacticalCardDef };
+import type { CardKey, TacticalCardDef, SynergyKey, SynergyDef } from './cards';
+export type { CardKey, TacticalCardDef, SynergyKey, SynergyDef };
 
 export type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
 export type BossType = 'siege' | 'overlord' | 'behemoth' | 'summoner';
@@ -19,6 +19,7 @@ export interface BlueUnit {
   variant?: 'normal' | 'frost' | 'siege';
   bannerUsed?: boolean;
   windImprint?: 'blue' | 'red';
+  cavalryReady?: boolean;
   prevX?: number;
   dead: boolean;
 }
@@ -187,6 +188,7 @@ export interface BriefingInfo {
   duration: number;
   castleMaxHp: number;
   hasCards: boolean;
+  hasSynergy?: boolean;
 }
 
 export interface BattleCallbacks {
@@ -196,7 +198,8 @@ export interface BattleCallbacks {
   onFinish: (result: BattleResult) => void;
   onBanner?: (text: string) => void;
   onPlayerMove?: () => void;
-  onCardOffer?: (cards: TacticalCardDef[]) => void;
+  onCardOffer?: (cards: TacticalCardDef[], synergyHints?: Partial<Record<CardKey, SynergyDef>>) => void;
+  onSynergy?: (syn: SynergyDef) => void;
   onBriefing?: (info: BriefingInfo) => void;
 }
 
