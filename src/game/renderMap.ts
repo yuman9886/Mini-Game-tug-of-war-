@@ -408,7 +408,7 @@ export function drawBgMap(
     const dw = iw * sc;
     const dh = ih * sc;
     bgCtx.save();
-    bgCtx.filter = 'blur(2.2px) brightness(0.74) saturate(0.86)';
+    bgCtx.filter = 'blur(0.6px) brightness(0.86) saturate(0.95)';
     bgCtx.drawImage(backdropImg, (W - dw) * 0.5, (H - dh) * 0.5, dw, dh);
     bgCtx.filter = 'none';
     bgCtx.restore();
