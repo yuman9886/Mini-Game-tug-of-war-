@@ -339,6 +339,20 @@ class SoundFX {
     this.tone(659, 880, 0.18, 'sine', 0.075, 0.04);
   }
 
+  public gateSwap(): void {
+    if (!this.canPlay('gateSwap', 300)) return;
+    this.tone(520, 780, 0.09, 'sine', 0.065, 0);
+    this.tone(780, 1040, 0.11, 'triangle', 0.065, 0.07);
+  }
+
+  public twinBossWarn(): void {
+    if (!this.canPlay('twinBossWarn', 600)) return;
+    this.tone(110, 82, 0.42, 'sawtooth', 0.12, 0);
+    this.tone(165, 124, 0.42, 'triangle', 0.1, 0);
+    this.tone(98, 73, 0.45, 'sawtooth', 0.13, 0.36);
+    this.tone(147, 110, 0.45, 'triangle', 0.1, 0.36);
+  }
+
   public lose(): void {
     if (!this.canPlay('lose', 400)) return;
     this.tone(330, 294, 0.16, 'sawtooth', 0.09, 0);

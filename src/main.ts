@@ -34,11 +34,14 @@ import {
   getSkillDesc,
   getSpec,
   getStageGimmicks,
+  getStageMutators,
+  MUTATOR_MAP,
+  FINAL_BOSS_NAME,
   getThemeCopy,
   starKey,
   totalStars,
 } from './game/stages';
-import type { SaveData, UpgradeKey, SkillKey, CannonKey, HeroKey } from './game/stages';
+import type { SaveData, UpgradeKey, SkillKey, CannonKey, HeroKey, MutatorKey } from './game/stages';
 import { BattleScene } from './game/BattleScene';
 import type {
   HudSnapshot,
@@ -248,6 +251,30 @@ function syncUI(): void {
         ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}${cardNote}`
         : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}${cardNote}`,
   );
+  const stMutEl = $id('stMutators');
+  if (stMutEl) {
+    const muts = getStageMutators(S.stage, isEndless, S.unlocked);
+    const pills: string[] = [];
+    if (isEndless && muts.length > 0) {
+      pills.push('<span class="mut-pill">🌀 35초마다 돌연변이 로테이션</span>');
+    } else {
+      for (const mk of muts) {
+        const md = MUTATOR_MAP[mk];
+        if (md) pills.push(`<span class="mut-pill">${md.icon} ${md.name}</span>`);
+      }
+    }
+    if (!isEndless && sp.twinBossPair) {
+      const [b1, b2] = sp.twinBossPair;
+      pills.push(`<span class="mut-pill is-twin">⚔️ 쌍보스: ${FINAL_BOSS_NAME[b1]} + ${FINAL_BOSS_NAME[b2]}</span>`);
+    }
+    if (pills.length > 0) {
+      stMutEl.innerHTML = pills.join('');
+      stMutEl.classList.remove('hidden');
+    } else {
+      stMutEl.innerHTML = '';
+      stMutEl.classList.add('hidden');
+    }
+  }
   const totalSt = String(totalStars(S));
   setText('statTotalStars', totalSt);
   setText('portalStars', totalSt);
@@ -557,6 +584,21 @@ function resetHudCards(): void {
   }
 }
 
+function renderHudMutatorChips(muts: MutatorKey[]): void {
+  const el = $id('hudCards');
+  if (!el) return;
+  el.querySelectorAll('.hcard-chip.is-mutator').forEach((n) => n.remove());
+  for (let i = muts.length - 1; i >= 0; i--) {
+    const md = MUTATOR_MAP[muts[i]];
+    if (!md) continue;
+    const chip = document.createElement('span');
+    chip.className = 'hcard-chip is-mutator';
+    chip.textContent = md.short;
+    el.prepend(chip);
+  }
+  el.classList.toggle('hidden', el.children.length === 0);
+}
+
 let pendingSynergyChips: SynergyDef[] = [];
 
 function appendHudCardChip(card: TacticalCardDef): void {
@@ -638,8 +680,15 @@ function showBriefModal(info: BriefingInfo): void {
     tipEl.innerHTML = th.tip;
   }
   const gm = getStageGimmicks(info.stage, info.endless, S.unlocked);
-  const newMilestone = !info.endless && (info.stage === 6 || info.stage === 11 || info.stage === 16 || info.stage === 21);
-  const gmItems: Array<{ key: 'moving' | 'cursed' | 'goblin' | 'wind'; html: string }> = [];
+  const newMilestone =
+    !info.endless &&
+    (info.stage === 6 ||
+      info.stage === 11 ||
+      info.stage === 16 ||
+      info.stage === 21 ||
+      info.stage === 31 ||
+      info.stage === 35);
+  const gmItems: Array<{ key: 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator' | 'twin'; html: string }> = [];
   if (gm.cursedBanner) {
     gmItems.push({
       key: 'cursed',
@@ -654,7 +703,7 @@ function showBriefModal(info: BriefingInfo): void {
   if (gm.goldGoblin) {
     gmItems.push({
       key: 'goblin',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">💰 황금 고블린</span> — 웃음소리와 함께 대포 앞을 질주합니다. 처치 시 <b>성기사 즉시 출격 + 7초 황금 피버(연사+30% · +1명)</b> 발동!</div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">💰 황금 고블린</span> — 웃음소리와 함께 대포 앞을 질주합니다. 처치 시 <b>영웅 즉시 출격 + 7초 황금 피버(연사+30% · +1명)</b> 발동!</div>',
     });
   }
   if (gm.windZone) {
@@ -663,8 +712,35 @@ function showBriefModal(info: BriefingInfo): void {
       html: '<div class="brief-gimmick-item"><span class="gm-title">🌪️ 속성 바람 지대</span> — 공격로에 랜덤 장판이 깔립니다. <b>💨 파랑</b>(게이트+2 · 영구 HP+2 · 이속+25%) / <b>🔥 빨강</b>(게이트÷2 · HP 절반 · 이속-25%)</div>',
     });
   }
+  const activeMuts = info.mutators ?? getStageMutators(info.stage, info.endless, S.unlocked);
+  for (const mk of activeMuts) {
+    const md = MUTATOR_MAP[mk];
+    if (!md) continue;
+    gmItems.push({
+      key: 'mutator',
+      html: `<div class="brief-gimmick-item"><span class="gm-title">🌀 돌연변이 · ${md.icon} ${md.name}</span> — ${md.desc}</div>`,
+    });
+  }
+  if (!info.endless && info.twinBossPair) {
+    const [b1, b2] = info.twinBossPair;
+    gmItems.push({
+      key: 'twin',
+      html: `<div class="brief-gimmick-item"><span class="gm-title">⚔️ 쌍보스 강림 경보</span> — <b>${FINAL_BOSS_NAME[b1]}</b> + <b>${FINAL_BOSS_NAME[b2]}</b> 2종 동시 협공! (각 HP 72% · 2종 처치 시 대량 골드 보너스)</div>`,
+    });
+  }
   if (newMilestone) {
-    const newKey = info.stage === 6 ? 'moving' : info.stage === 11 ? 'cursed' : info.stage === 16 ? 'goblin' : 'wind';
+    const newKey =
+      info.stage === 6
+        ? 'moving'
+        : info.stage === 11
+          ? 'cursed'
+          : info.stage === 16
+            ? 'goblin'
+            : info.stage === 21
+              ? 'wind'
+              : info.stage === 31
+                ? 'mutator'
+                : 'twin';
     gmItems.sort((a, b) => (a.key === newKey ? -1 : b.key === newKey ? 1 : 0));
   }
   const gmBox = $id('briefGimmickBox');
@@ -799,6 +875,7 @@ const battleScene = new BattleScene({
   onSynergy: (syn: SynergyDef) => {
     pendingSynergyChips.push(syn);
   },
+  onMutatorsChange: renderHudMutatorChips,
   onBriefing: showBriefModal,
   onPlayerMove: () => {
     if (tutActive) {
@@ -1035,7 +1112,7 @@ function showUpgrade(): void {
   syncUI();
 }
 
-type GimmickTipKey = 'moving' | 'cursed' | 'goblin' | 'wind';
+type GimmickTipKey = 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator';
 const HIDE_GIMMICK_KEY = 'cannon_rush_hidden_gimmicks_v1';
 let memHiddenGimmicks: GimmickTipKey[] = [];
 let pendingGimmickKeys: GimmickTipKey[] = [];
@@ -1047,7 +1124,8 @@ function loadHiddenGimmicks(): Set<GimmickTipKey> {
       const arr = JSON.parse(raw);
       if (Array.isArray(arr)) {
         const valid = arr.filter(
-          (k): k is GimmickTipKey => k === 'moving' || k === 'cursed' || k === 'goblin' || k === 'wind',
+          (k): k is GimmickTipKey =>
+            k === 'moving' || k === 'cursed' || k === 'goblin' || k === 'wind' || k === 'mutator',
         );
         memHiddenGimmicks = valid;
         return new Set(valid);
@@ -1079,11 +1157,15 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = 
   },
   goblin: {
     head: '💰 황금 고블린',
-    body: '웃음소리와 함께 대포 앞을 질주합니다. 처치 시 <b>성기사 즉시 출격 + 7초 황금 피버(연사+30% · +1명)</b>가 발동합니다!',
+    body: '웃음소리와 함께 대포 앞을 질주합니다. 처치 시 <b>영웅 즉시 출격 + 7초 황금 피버(연사+30% · +1명)</b>가 발동합니다!',
   },
   wind: {
     head: '🌪️ 속성 바람 지대',
     body: '공격로에 랜덤 장판이 깔립니다.<br><b>💨 파랑</b>: 게이트+2 · 영구 HP+2 · 이속+25%<br><b>🔥 빨강</b>: 게이트÷2 · HP 절반 · 이속-25%',
+  },
+  mutator: {
+    head: '🌀 전장 돌연변이 & 쌍보스 (ST 31+)',
+    body: 'ST 31부터 전장 규칙을 바꾸는 <b>돌연변이 6종</b>(ST 45+ 이중 돌연변이)이 적용되며, ST 35부터 5배수마다 <b>최종 보스 2종 쌍보스</b>가 동시 강림합니다!',
   },
 };
 
@@ -1406,6 +1488,7 @@ const actions: Record<string, () => void> = {
     else if (gm.movingBanner) activeKeys.push('moving');
     if (gm.goldGoblin) activeKeys.push('goblin');
     if (gm.windZone) activeKeys.push('wind');
+    if (getStageMutators(S.stage, isEndless, S.unlocked).length > 0) activeKeys.push('mutator');
 
     const hiddenSet = loadHiddenGimmicks();
     const pending = activeKeys.filter((k) => !hiddenSet.has(k));
@@ -1415,7 +1498,14 @@ const actions: Record<string, () => void> = {
       return;
     }
 
-    const newMilestone = !isEndless && (S.stage === 6 || S.stage === 11 || S.stage === 16 || S.stage === 21);
+    const newMilestone =
+      !isEndless &&
+      (S.stage === 6 ||
+        S.stage === 11 ||
+        S.stage === 16 ||
+        S.stage === 21 ||
+        S.stage === 31 ||
+        S.stage === 35);
     const newKey: GimmickTipKey | null = newMilestone
       ? S.stage === 6
         ? 'moving'
@@ -1423,7 +1513,9 @@ const actions: Record<string, () => void> = {
           ? 'cursed'
           : S.stage === 16
             ? 'goblin'
-            : 'wind'
+            : S.stage === 21
+              ? 'wind'
+              : 'mutator'
       : null;
     if (newKey) {
       pending.sort((a, b) => (a === newKey ? -1 : b === newKey ? 1 : 0));

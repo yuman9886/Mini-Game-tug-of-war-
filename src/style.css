@@ -1397,3 +1397,36 @@ button:active {
   box-shadow: 0 0 10px rgba(250, 204, 21, 0.55);
 }
 
+/* ST 31+ Battlefield Mutators & Twin Boss Pills */
+.st-mut-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.mut-pill {
+  background: rgba(88, 28, 135, 0.72);
+  border: 1px solid #c084fc;
+  color: #f3e8ff;
+  border-radius: 99px;
+  padding: 2px 7px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.mut-pill.is-twin {
+  background: linear-gradient(135deg, rgba(153, 27, 27, 0.88), rgba(180, 83, 9, 0.85));
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.hcard-chip.is-mutator {
+  background: linear-gradient(135deg, #4c1d95, #7e22ce);
+  border: 1.5px solid #e879f9;
+  color: #fdf4ff;
+  font-weight: 900;
+}
+

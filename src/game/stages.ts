@@ -492,6 +492,107 @@ export function getGoldMult(lv: number): number {
 
 export type FinalBossType = 'overlord' | 'behemoth' | 'summoner';
 
+export const FINAL_BOSS_NAME: Record<FinalBossType, string> = {
+  overlord: '👑 심연의 패왕',
+  behemoth: '🌋 용암 거수',
+  summoner: '🔮 공허의 소환군주',
+};
+
+export type MutatorKey =
+  | 'overdrive'
+  | 'gate_swap'
+  | 'plague_split'
+  | 'iron_front'
+  | 'twin_wind'
+  | 'gold_frenzy';
+
+export interface MutatorDef {
+  id: MutatorKey;
+  icon: string;
+  name: string;
+  short: string;
+  desc: string;
+}
+
+export const MUTATORS: MutatorDef[] = [
+  {
+    id: 'overdrive',
+    icon: '⚡',
+    name: '과부하 전장',
+    short: '⚡ 과부하',
+    desc: '적 이속 +22%·정예 주기 -20% / 아군 스킬 쿨 -40%·연사 +15%',
+  },
+  {
+    id: 'gate_swap',
+    icon: '🔀',
+    name: '시공 게이트',
+    short: '🔀 시공게이트',
+    desc: '7.5초마다 하단 공격로 배수 게이트 위치가 좌우 순환 스왑 (1.5초 전 예고)',
+  },
+  {
+    id: 'plague_split',
+    icon: '🩸',
+    name: '분열 역병',
+    short: '🩸 분열역병',
+    desc: 'HP 2+ 적 처치 시 22% 확률로 1 HP 적 2기 분열 (폭발·번개·서리 광역 처치 시 억제)',
+  },
+  {
+    id: 'iron_front',
+    icon: '🛡️',
+    name: '강철 전선',
+    short: '🛡️ 강철전선',
+    desc: '적 체력 +25%·이속 -12% / 아군 기물·성채 타격력 +35%',
+  },
+  {
+    id: 'twin_wind',
+    icon: '🌪️',
+    name: '쌍둥이 기류',
+    short: '🌪️ 쌍둥이기류',
+    desc: '서로 다른 2개 공격로에 파랑·빨강 바람 지대 동시 출현 (5.5초 교체)',
+  },
+  {
+    id: 'gold_frenzy',
+    icon: '💰',
+    name: '황금 광란',
+    short: '💰 황금광란',
+    desc: '적 스폰 +18% / 처치 골드 +45% · 황금 고블린 출현 주기 11초로 단축',
+  },
+];
+
+export const MUTATOR_MAP: Record<MutatorKey, MutatorDef> = {
+  overdrive: MUTATORS[0],
+  gate_swap: MUTATORS[1],
+  plague_split: MUTATORS[2],
+  iron_front: MUTATORS[3],
+  twin_wind: MUTATORS[4],
+  gold_frenzy: MUTATORS[5],
+};
+
+export function getStageMutators(st: number, endless: boolean, unlocked = st): MutatorKey[] {
+  const order: MutatorKey[] = ['overdrive', 'gate_swap', 'plague_split', 'iron_front', 'twin_wind', 'gold_frenzy'];
+  if (endless) {
+    return unlocked >= 31 ? [order[0]] : [];
+  }
+  if (st < 31) return [];
+  const i1 = (st - 31) % 6;
+  if (st <= 44) return [order[i1]];
+  let i2 = (i1 + 2 + Math.floor((st - 45) / 6)) % 6;
+  const conflicts = (a: MutatorKey, b: MutatorKey): boolean =>
+    a === b || (a === 'overdrive' && b === 'iron_front') || (a === 'iron_front' && b === 'overdrive');
+  while (conflicts(order[i1], order[i2])) {
+    i2 = (i2 + 1) % 6;
+  }
+  return [order[i1], order[i2]];
+}
+
+export function getTwinBossPair(st: number, endless: boolean): [FinalBossType, FinalBossType] | null {
+  if (endless || st < 35 || st % 5 !== 0) return null;
+  const rot = Math.floor((st - 35) / 5) % 3;
+  if (rot === 0) return ['behemoth', 'summoner'];
+  if (rot === 1) return ['overlord', 'behemoth'];
+  return ['overlord', 'summoner'];
+}
+
 export interface StageSpec {
   ti: number;
   neck: number;
@@ -503,6 +604,8 @@ export interface StageSpec {
   endless: boolean;
   hasOverlord: boolean;
   hasTier4: boolean;
+  mutators: MutatorKey[];
+  twinBossPair: [FinalBossType, FinalBossType] | null;
   isSiege: boolean;
   castleMaxHp: number;
   catapultHp: number;
@@ -957,6 +1060,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     endless,
     hasOverlord: !endless && (hard || safeSt >= 10),
     hasTier4: !endless && safeSt >= 10,
+    mutators: getStageMutators(safeSt, endless),
+    twinBossPair: getTwinBossPair(safeSt, endless),
     isSiege,
     castleMaxHp,
     catapultHp: Math.max(10, Math.round(13 * bombScale * 0.85 * catapultLateScale)),

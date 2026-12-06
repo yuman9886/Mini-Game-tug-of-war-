@@ -22,6 +22,8 @@ import {
   SKILL_MAP,
   CANNON_MAP,
   HERO_MAP,
+  MUTATORS,
+  FINAL_BOSS_NAME,
   getCannonStats,
   getHeroStats,
   getSoldierHp,
@@ -33,11 +35,12 @@ import {
   unitPerspScale,
   getSpec,
   getStageGimmicks,
+  getStageMutators,
   getEnemySpawnRate,
   getEnemyHpForTime,
   wallBounds,
 } from './stages';
-import type { StageSpec, StageGimmicks, SkillKey, FinalBossType, HeroKey } from './stages';
+import type { StageSpec, StageGimmicks, SkillKey, FinalBossType, HeroKey, MutatorKey } from './stages';
 import { sfx } from './audio';
 import { SpatialGrid } from './SpatialGrid';
 import { pickTacticalCards, findNewSynergies, getSynergyMatchFor } from './cards';
@@ -116,6 +119,8 @@ export type {
   TacticalCardDef,
   SynergyKey,
   SynergyDef,
+  MutatorKey,
+  FinalBossType,
   BriefingInfo,
 };
 
@@ -132,6 +137,9 @@ export class BattleScene extends Phaser.Scene {
   private nextBossSec = 99999;
   private overlordSec = 99999;
   private overlordSpawned = false;
+  private twinBossPendingType: FinalBossType | null = null;
+  private twinBoss2Sec = 999999;
+  private twinBossKills = 0;
   private nextEliteSec = 99999;
   private deepestRedY = 122;
 
@@ -168,6 +176,11 @@ export class BattleScene extends Phaser.Scene {
   private activeCards: CardKey[] = [];
   private synergyUnlocked = false;
   private activeSynergies: SynergyKey[] = [];
+  private activeMutators: MutatorKey[] = [];
+  private endlessMutIdx = 0;
+  private nextMutRotateSec = 99999;
+  private gateSwapShift = 0;
+  private gateSwapTimer = 7.5;
   private synFreezeTimer = 5.0;
   private synOrbitalTimer = 6.5;
   private synHeroTimer = 16.0;
@@ -257,6 +270,20 @@ export class BattleScene extends Phaser.Scene {
   private bossFxAirGfx!: Phaser.GameObjects.Graphics;
   private windSpr!: Phaser.GameObjects.Image;
   private windLabel!: Phaser.GameObjects.Text;
+  private wind2: WindZoneState = {
+    active: false,
+    slotIdx: 1,
+    x1: DIV_L + 2,
+    x2: DIV_R - 2,
+    kind: 'headwind',
+    y1: NECK_Y + 6,
+    y2: DIV_BOT,
+    rem: 0,
+    maxDur: 5.5,
+  };
+  private windSpr2!: Phaser.GameObjects.Image;
+  private windLabel2!: Phaser.GameObjects.Text;
+  private gateSwapChips: Phaser.GameObjects.Text[] = [];
   private underlayTex!: Phaser.Textures.CanvasTexture;
   private propLeftImg!: Phaser.GameObjects.Image;
   private propRightImg!: Phaser.GameObjects.Image;
@@ -398,6 +425,47 @@ export class BattleScene extends Phaser.Scene {
       .setOrigin(0.5, 0.5)
       .setDepth(19.2)
       .setVisible(false);
+    this.windSpr2 = this.add
+      .image(-100, -100, wKey)
+      .setOrigin(0.5, 0.5)
+      .setDepth(2.6)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setVisible(false);
+    this.windLabel2 = this.add
+      .text(-100, -100, '', {
+        fontFamily: "'Pretendard Variable',Pretendard,-apple-system,sans-serif",
+        fontSize: '9.5px',
+        fontStyle: 'bold',
+        align: 'center',
+        color: '#fecdd3',
+        stroke: '#090d16',
+        strokeThickness: 3,
+        backgroundColor: 'rgba(9,13,22,0.84)',
+        padding: { x: 5, y: 2 },
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(19.2)
+      .setVisible(false);
+    this.gateSwapChips = [];
+    for (let gi = 0; gi < 3; gi++) {
+      this.gateSwapChips.push(
+        this.add
+          .text(-100, -100, '', {
+            fontFamily: "'Pretendard Variable',Pretendard,-apple-system,sans-serif",
+            fontSize: '12px',
+            fontStyle: 'bold',
+            align: 'center',
+            color: '#fdf4ff',
+            stroke: '#090d16',
+            strokeThickness: 3.5,
+            backgroundColor: 'rgba(88,28,135,0.9)',
+            padding: { x: 6, y: 2 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setDepth(18.6)
+          .setVisible(false),
+      );
+    }
 
     const uTex = this.textures.createCanvas('underlay', W, H);
     const oTex = this.textures.createCanvas('overlay', W, H);
@@ -522,6 +590,18 @@ export class BattleScene extends Phaser.Scene {
 
   private hasSyn(k: SynergyKey): boolean {
     return this.activeSynergies.includes(k);
+  }
+
+  private hasMut(k: MutatorKey): boolean {
+    return this.activeMutators.includes(k);
+  }
+
+  private effCdMult(): number {
+    return this.cardCdMult * (this.hasMut('overdrive') ? 0.6 : 1);
+  }
+
+  private effGoldMult(): number {
+    return this.cardGoldMult * (this.hasMut('gold_frenzy') ? 1.45 : 1);
   }
 
   private triggerCardDraft(_sp: StageSpec): void {
@@ -695,7 +775,7 @@ export class BattleScene extends Phaser.Scene {
     const sk = getSkillStats(id, s.skillLv[id] ?? 1);
     const sp = this.spec;
     if (id !== 'freeze') {
-      this.skillCDs[id] = def.cd * this.cardCdMult;
+      this.skillCDs[id] = def.cd * this.effCdMult();
     }
     this.hudAcc = 1;
 
@@ -716,7 +796,7 @@ export class BattleScene extends Phaser.Scene {
       }
       if (fKills > 0) {
         this.kills += fKills;
-        this.goldAcc += fKills * sp.goldPerKill * this.cardGoldMult;
+        this.goldAcc += fKills * sp.goldPerKill * this.effGoldMult();
       }
       this.rings.push({ x: W * 0.5, y: NECK_Y - 60, r: 12, max: 170, col: '#38bdf8' });
       this.addPop(W * 0.5, NECK_Y - 70, fKills > 0 ? `❄️ 빙결! ${fKills}처치` : '❄️ 전장 동결!', '#7dd3fc');
@@ -844,7 +924,18 @@ export class BattleScene extends Phaser.Scene {
         ? Math.max(sp.duration - 2.5, sp.duration * 0.9)
         : 999999;
     this.overlordSpawned = false;
-    this.nextEliteSec = sp.eliteInterval > 0 ? Math.max(5.5, sp.eliteInterval * 0.9) : 999999;
+    this.twinBossPendingType = null;
+    this.twinBoss2Sec = 999999;
+    this.twinBossKills = 0;
+    this.activeMutators = demo ? [] : getStageMutators(st, sp.endless, s.unlocked);
+    this.endlessMutIdx = 0;
+    this.nextMutRotateSec = !demo && sp.endless && s.unlocked >= 31 ? 35 : 99999;
+    this.gateSwapShift = 0;
+    this.gateSwapTimer = 7.5;
+    this.nextEliteSec =
+      sp.eliteInterval > 0
+        ? Math.max(4.5, sp.eliteInterval * 0.9 * (this.hasMut('overdrive') ? 0.8 : 1))
+        : 999999;
     this.deepestRedY = 122;
     this.shakeAmt = 0;
     this.canX = demo ? 295 : 210;
@@ -911,7 +1002,7 @@ export class BattleScene extends Phaser.Scene {
       this.bannerHalfW = 38;
     }
     this.goblin = { active: false, x: 210, y: GOBLIN_Y, dir: 1, hp: 20, maxHp: 20, anim: 0, flash: 0 };
-    this.nextGoblinSec = 11;
+    this.nextGoblinSec = this.hasMut('gold_frenzy') ? 8 : 11;
     this.goblinSide = -1;
     this.goblinFeverTimer = 0;
     if (this.goblinSpr) this.goblinSpr.setVisible(false);
@@ -926,11 +1017,27 @@ export class BattleScene extends Phaser.Scene {
       rem: 0,
       maxDur: 6.5,
     };
+    this.wind2 = {
+      active: false,
+      slotIdx: 1,
+      x1: DIV_L + 2,
+      x2: DIV_R - 2,
+      kind: 'headwind',
+      y1: NECK_Y + 6,
+      y2: DIV_BOT,
+      rem: 0,
+      maxDur: 5.5,
+    };
     this.nextWindSec = 5.0;
     this.lastWindKind = null;
     this.windSameStreak = 0;
     if (this.windSpr) this.windSpr.setVisible(false);
     if (this.windLabel) this.windLabel.setVisible(false);
+    if (this.windSpr2) this.windSpr2.setVisible(false);
+    if (this.windLabel2) this.windLabel2.setVisible(false);
+    for (let gi = 0; gi < this.gateSwapChips.length; gi++) {
+      this.gateSwapChips[gi].setVisible(false);
+    }
     this.boostTimer = 7;
     this.boostLaneIdx = 0;
     if (!demo && !sp.endless && s.stage >= 10) {
@@ -947,6 +1054,7 @@ export class BattleScene extends Phaser.Scene {
       this.draftTimes = [];
     }
     if (!demo) {
+      this.cb.onMutatorsChange?.(this.activeMutators);
       this.cb.onBriefing?.({
         stage: st,
         hard: sp.hard,
@@ -956,6 +1064,8 @@ export class BattleScene extends Phaser.Scene {
         castleMaxHp: sp.castleMaxHp,
         hasCards: this.draftTimes.length > 0,
         hasSynergy: this.synergyUnlocked,
+        mutators: this.activeMutators,
+        twinBossPair: sp.twinBossPair,
       });
     }
     this.spAcc = 0;
@@ -1006,7 +1116,8 @@ export class BattleScene extends Phaser.Scene {
   private createRedUnit(x: number, y: number, hp: number): RedUnit {
     const seq = this.redSpawnSeq++ % 10;
     const flank = seq < 7 ? (seq % 2 === 0 ? -1 : 1) : 0;
-    const clampedHp = Math.max(1, Math.min(99, Math.round(hp)));
+    const scaledHp = this.hasMut('iron_front') ? hp * 1.25 : hp;
+    const clampedHp = Math.max(1, Math.min(99, Math.round(scaledHp)));
     return {
       x,
       y,
@@ -1020,6 +1131,41 @@ export class BattleScene extends Phaser.Scene {
       animPhase: Math.random() * Math.PI * 2,
       dead: false,
     };
+  }
+
+  private tryPlagueSplit(rr: RedUnit, suppressedByAoe: boolean): void {
+    if (
+      suppressedByAoe ||
+      !this.hasMut('plague_split') ||
+      rr.isBoss ||
+      rr.splitChild ||
+      rr.maxHp < 2 ||
+      this.red.length >= MAX_RED_UNITS - 2 ||
+      Math.random() >= 0.22
+    ) {
+      return;
+    }
+    const wb = wallBounds(this.spec.ti, rr.y);
+    for (const dx of [-9, 9]) {
+      const sx = Math.max(wb[0] + RED_WALL_PAD, Math.min(wb[1] - RED_WALL_PAD, rr.x + dx));
+      this.red.push({
+        x: sx,
+        y: rr.y,
+        prevY: rr.y,
+        slot: Math.random() * 1.4 - 0.7,
+        flank: dx < 0 ? -1 : 1,
+        vx: 0,
+        vy: 25.5,
+        hp: 1,
+        maxHp: 1,
+        splitChild: true,
+        animPhase: Math.random() * Math.PI * 2,
+        dead: false,
+      });
+    }
+    if (this.rings.length < 36) {
+      this.rings.push({ x: rr.x, y: rr.y, r: 4, max: 18, col: '#f43f5e' });
+    }
   }
 
   private addPop(x: number, y: number, txt: string, col: string): void {
@@ -1095,7 +1241,7 @@ export class BattleScene extends Phaser.Scene {
               if (fr.hp <= 0) {
                 fr.dead = true;
                 this.kills++;
-                this.goldAcc += sp.goldPerKill * this.cardGoldMult;
+                this.goldAcc += sp.goldPerKill * this.effGoldMult();
                 if (fr.isBoss || fr.isElite) {
                   this.awardSpecialKill(fr, demo, '서리 ');
                 }
@@ -1111,7 +1257,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private spawnElite(sp: StageSpec): void {
-    const hp = sp.eliteHp;
+    const hp = Math.max(1, Math.round(sp.eliteHp * (this.hasMut('iron_front') ? 1.25 : 1)));
     const isSiegeMap = sp.ti === 4;
     const ey = isSiegeMap ? SIEGE_GATE_Y + 6 : 134;
     const wb = wallBounds(sp.ti, ey);
@@ -1140,6 +1286,18 @@ export class BattleScene extends Phaser.Scene {
     this.addPop(ex, ey + 16, `⚔️ 정예 출현 HP ${hp}!`, '#fda4af');
   }
 
+  private checkTwinBossClearBonus(rr: RedUnit, demo: boolean): void {
+    if (demo || !rr.isTwinBoss) return;
+    this.twinBossKills++;
+    if (this.twinBossKills === 2) {
+      const hMult = this.spec.hard ? 1.5 : 1;
+      const twinBonus = Math.round(60 * hMult);
+      this.goldAcc += twinBonus;
+      this.addPop(rr.x, rr.y - 36, `🏆 쌍보스 토벌 보너스 +${twinBonus}🪙!`, '#fde047');
+      this.cb.onBanner?.(`🏆 쌍보스 완전 토벌! +${twinBonus}🪙 보너스!`);
+    }
+  }
+
   private awardSpecialKill(rr: RedUnit, demo: boolean, prefix: string): void {
     const hMult = this.spec.hard ? 1.5 : 1;
     if (rr.isBoss) {
@@ -1151,6 +1309,7 @@ export class BattleScene extends Phaser.Scene {
           sfx.bossKill();
           this.addShake(6.8);
         }
+        this.checkTwinBossClearBonus(rr, demo);
         return;
       }
       if (rr.bossType === 'summoner') {
@@ -1174,6 +1333,7 @@ export class BattleScene extends Phaser.Scene {
           sfx.bossKill();
           this.addShake(6.2);
         }
+        this.checkTwinBossClearBonus(rr, demo);
         return;
       }
       const isOverlord = rr.bossType === 'overlord';
@@ -1189,6 +1349,7 @@ export class BattleScene extends Phaser.Scene {
         sfx.bossKill();
         this.addShake(isOverlord ? 6.5 : 5.0);
       }
+      this.checkTwinBossClearBonus(rr, demo);
       return;
     }
     if (rr.isElite) {
@@ -1203,17 +1364,39 @@ export class BattleScene extends Phaser.Scene {
     if (!this.spec.isSiege || this.castleHP <= 0) return;
     const sv = this.cb.getSave();
     const canSt = getCannonStats(sv.equippedCannon, sv.cannonLv?.[sv.equippedCannon] ?? 1);
-    const effDmg = dmg * this.cardCastleMult * canSt.castleMult;
+    const effDmg = dmg * this.cardCastleMult * canSt.castleMult * (this.hasMut('iron_front') ? 1.35 : 1);
     this.castleHP = Math.max(0, this.castleHP - effDmg);
     this.castleFlash = Math.min(1, this.castleFlash + 0.45);
     this.castleDirty = true;
-    if (!demo) this.goldAcc += effDmg * 0.08 * (this.spec.hard ? 1.5 : 1) * this.cardGoldMult;
+    if (!demo) this.goldAcc += effDmg * 0.08 * (this.spec.hard ? 1.5 : 1) * this.effGoldMult();
     if (this.rings.length < 36) {
       this.rings.push({ x: hx, y: hy, r: 4, max: 18, col: '#fde047' });
     }
     if (!demo) {
       const ratio = this.castleHP / Math.max(1, this.castleMaxHP);
-      if (this.spec.hasOverlord) {
+      const twinPair = this.spec.twinBossPair;
+      if (twinPair) {
+        if (this.castleBossStage < 1 && ratio <= 0.65) {
+          this.castleBossStage = 1;
+          this.spawnBoss(this.spec);
+        }
+        if (this.castleBossStage < 2 && ratio <= 0.36) {
+          this.castleBossStage = 2;
+          this.spawnOverlordBoss(this.spec, twinPair[0], 0.72, true, false);
+          this.twinBossPendingType = twinPair[1];
+          this.twinBoss2Sec = this.timeSec + 4.5;
+          sfx.twinBossWarn();
+          this.addShake(6.5);
+          this.cb.onBanner?.(`🔥 쌍보스 강림! [${FINAL_BOSS_NAME[twinPair[0]]} & ${FINAL_BOSS_NAME[twinPair[1]]}]`);
+        }
+        if (this.castleBossStage === 2 && ratio <= 0.22 && this.twinBossPendingType) {
+          const t2 = this.twinBossPendingType;
+          this.twinBossPendingType = null;
+          this.twinBoss2Sec = 999999;
+          this.castleBossStage = 3;
+          this.spawnOverlordBoss(this.spec, t2, 0.72, true, true);
+        }
+      } else if (this.spec.hasOverlord) {
         if (this.castleBossStage < 1 && ratio <= 0.65) {
           this.castleBossStage = 1;
           this.spawnBoss(this.spec);
@@ -1273,19 +1456,24 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private spawnOverlordBoss(sp: StageSpec): void {
+  private spawnOverlordBoss(
+    sp: StageSpec,
+    forcedType?: FinalBossType,
+    hpScale = 1,
+    isTwin = false,
+    isSecondTwin = false,
+  ): void {
     this.bossCount++;
     const endlessPool: FinalBossType[] = ['overlord', 'behemoth', 'summoner'];
-    const bossType: FinalBossType = sp.endless
-      ? endlessPool[this.endlessBossIdx++ % endlessPool.length]
-      : sp.finalBossType;
+    const bossType: FinalBossType =
+      forcedType ?? (sp.endless ? endlessPool[this.endlessBossIdx++ % endlessPool.length] : sp.finalBossType);
     const isSiegeMap = sp.ti === 4;
     const by = isSiegeMap ? SIEGE_GATE_Y + 6 : 136;
     const wb = wallBounds(sp.ti, by);
     const bx = isSiegeMap ? W * 0.5 + (Math.random() - 0.5) * 44 : (wb[0] + wb[1]) * 0.5;
 
     if (bossType === 'behemoth') {
-      const hp = Math.round(sp.overlordHp * 1.65);
+      const hp = Math.round(sp.overlordHp * 1.65 * hpScale);
       this.red.push({
         x: bx,
         y: by,
@@ -1297,6 +1485,7 @@ export class BattleScene extends Phaser.Scene {
         hp,
         maxHp: hp,
         isBoss: true,
+        isTwinBoss: isTwin,
         bossType: 'behemoth',
         bossPhase: 'walk',
         bossPhaseT: 0,
@@ -1308,15 +1497,21 @@ export class BattleScene extends Phaser.Scene {
       this.rings.push({ x: bx, y: by, r: 6, max: 48, col: '#fde047' });
       this.addPop(bx, by + 18, `🌋 용암 거수 HP ${hp}!`, '#fdba74');
       if (this.mode === 'PLAYING') {
-        sfx.overlordWarn();
-        this.addShake(5.5);
-        this.cb.onBanner?.('🌋 초거대 보스 [용암 거수] 출현! 대지 강타를 조심하세요!');
+        if (!isTwin) {
+          sfx.overlordWarn();
+          this.addShake(5.5);
+          this.cb.onBanner?.('🌋 초거대 보스 [용암 거수] 출현! 대지 강타를 조심하세요!');
+        } else if (isSecondTwin) {
+          sfx.overlordWarn();
+          this.addShake(5.5);
+          this.cb.onBanner?.(`🔥 2차 쌍보스 합류! ${FINAL_BOSS_NAME[bossType]}`);
+        }
       }
       return;
     }
 
     if (bossType === 'summoner') {
-      const hp = Math.round(sp.overlordHp * 1.1);
+      const hp = Math.round(sp.overlordHp * 1.1 * hpScale);
       this.red.push({
         x: bx,
         y: by,
@@ -1328,6 +1523,7 @@ export class BattleScene extends Phaser.Scene {
         hp,
         maxHp: hp,
         isBoss: true,
+        isTwinBoss: isTwin,
         bossType: 'summoner',
         bossPhase: 'walk',
         bossPhaseT: 0,
@@ -1339,14 +1535,20 @@ export class BattleScene extends Phaser.Scene {
       this.rings.push({ x: bx, y: by, r: 6, max: 44, col: '#f0abfc' });
       this.addPop(bx, by + 18, `🔮 공허의 소환군주 HP ${hp}!`, '#e9d5ff');
       if (this.mode === 'PLAYING') {
-        sfx.overlordWarn();
-        this.addShake(4.2);
-        this.cb.onBanner?.('🔮 어둠의 보스 [공허의 소환군주] 출현! 병목 정예 투척 주의!');
+        if (!isTwin) {
+          sfx.overlordWarn();
+          this.addShake(4.2);
+          this.cb.onBanner?.('🔮 어둠의 보스 [공허의 소환군주] 출현! 병목 정예 투척 주의!');
+        } else if (isSecondTwin) {
+          sfx.overlordWarn();
+          this.addShake(4.2);
+          this.cb.onBanner?.(`🔥 2차 쌍보스 합류! ${FINAL_BOSS_NAME[bossType]}`);
+        }
       }
       return;
     }
 
-    const hp = sp.overlordHp;
+    const hp = Math.round(sp.overlordHp * hpScale);
     this.red.push({
       x: bx,
       y: by,
@@ -1358,6 +1560,7 @@ export class BattleScene extends Phaser.Scene {
       hp,
       maxHp: hp,
       isBoss: true,
+      isTwinBoss: isTwin,
       bossType: 'overlord',
       animPhase: 0,
       dead: false,
@@ -1366,9 +1569,15 @@ export class BattleScene extends Phaser.Scene {
     this.rings.push({ x: bx, y: by, r: 6, max: 46, col: '#f43f5e' });
     this.addPop(bx, by + 18, `👑 심연의 패왕 HP ${hp}!`, '#e9d5ff');
     if (this.mode === 'PLAYING') {
-      sfx.overlordWarn();
-      this.addShake(7.0);
-      this.cb.onBanner?.('🔥 최종 보스 강림! 심연의 패왕 출현!');
+      if (!isTwin) {
+        sfx.overlordWarn();
+        this.addShake(7.0);
+        this.cb.onBanner?.('🔥 최종 보스 강림! 심연의 패왕 출현!');
+      } else if (isSecondTwin) {
+        sfx.overlordWarn();
+        this.addShake(6.0);
+        this.cb.onBanner?.(`🔥 2차 쌍보스 합류! ${FINAL_BOSS_NAME[bossType]}`);
+      }
     }
   }
 
@@ -1911,15 +2120,64 @@ export class BattleScene extends Phaser.Scene {
       this.nextBossSec = sp.endless ? this.nextBossSec + 25 : 999999;
     }
 
+    // Endless mode: rotate battlefield mutator every 35s
+    if (!demo && sp.endless && this.activeMutators.length > 0 && this.timeSec >= this.nextMutRotateSec) {
+      this.endlessMutIdx = (this.endlessMutIdx + 1) % MUTATORS.length;
+      const nextMut = MUTATORS[this.endlessMutIdx];
+      this.activeMutators = [nextMut.id];
+      this.nextMutRotateSec += 35;
+      this.gateSwapShift = 0;
+      this.gateSwapTimer = 7.5;
+      if (!this.hasMut('twin_wind')) {
+        this.wind2.active = false;
+        this.wind2.rem = 0;
+      }
+      this.cb.onMutatorsChange?.([...this.activeMutators]);
+      this.cb.onBanner?.(`🌀 돌연변이 전환! ${nextMut.icon} ${nextMut.name}`);
+    }
+
     // Hardcore / Stage 10+ extra final boss near the end of the stage (or every 55s in Endless mode)
     if (!demo && !this.overlordSpawned && this.timeSec >= this.overlordSec) {
       if (sp.endless) {
-        this.spawnOverlordBoss(sp);
+        const isTwinEndless = this.endlessBossIdx > 0 && this.endlessBossIdx % 3 === 2;
+        if (isTwinEndless) {
+          const pool: FinalBossType[] = ['overlord', 'behemoth', 'summoner'];
+          const t1 = pool[this.endlessBossIdx++ % pool.length];
+          const t2 = pool[this.endlessBossIdx++ % pool.length];
+          this.twinBossKills = 0;
+          this.spawnOverlordBoss(sp, t1, 0.72, true, false);
+          this.twinBossPendingType = t2;
+          this.twinBoss2Sec = this.timeSec + 4.5;
+          sfx.twinBossWarn();
+          this.addShake(6.5);
+          this.cb.onBanner?.(`⚔️ 쌍보스 강림! ${FINAL_BOSS_NAME[t1]} & ${FINAL_BOSS_NAME[t2]}!`);
+        } else {
+          this.spawnOverlordBoss(sp);
+        }
         this.overlordSec += 55;
       } else {
         this.overlordSpawned = true;
-        this.spawnOverlordBoss(sp);
+        if (!sp.isSiege && sp.twinBossPair) {
+          const [t1, t2] = sp.twinBossPair;
+          this.twinBossKills = 0;
+          this.spawnOverlordBoss(sp, t1, 0.72, true, false);
+          this.twinBossPendingType = t2;
+          this.twinBoss2Sec = this.timeSec + 4.5;
+          sfx.twinBossWarn();
+          this.addShake(6.5);
+          this.cb.onBanner?.(`⚔️ 쌍보스 강림! ${FINAL_BOSS_NAME[t1]} & ${FINAL_BOSS_NAME[t2]}!`);
+        } else {
+          this.spawnOverlordBoss(sp);
+        }
       }
+    }
+
+    // Pending 2nd twin boss staggered arrival (4.5s after 1st twin boss)
+    if (!demo && this.twinBossPendingType && this.timeSec >= this.twinBoss2Sec) {
+      const t2 = this.twinBossPendingType;
+      this.twinBossPendingType = null;
+      this.spawnOverlordBoss(sp, t2, 0.72, true, true);
+      if (sp.isSiege && this.castleBossStage < 3) this.castleBossStage = 3;
     }
 
     // Periodic cleave-wielding elite soldiers (non-boss)
@@ -1930,10 +2188,10 @@ export class BattleScene extends Phaser.Scene {
       (sp.endless || sp.isSiege || this.timeSec < sp.duration - 2)
     ) {
       this.spawnElite(sp);
-      this.nextEliteSec += sp.eliteInterval;
+      this.nextEliteSec += sp.eliteInterval * (this.hasMut('overdrive') ? 0.8 : 1);
     }
 
-    const rate = getEnemySpawnRate(sp, this.timeSec);
+    const rate = getEnemySpawnRate(sp, this.timeSec) * (this.hasMut('gold_frenzy') ? 1.18 : 1);
     this.curSpawnRate = rate;
 
     const topMinY = ti === 4 ? SIEGE_GATE_Y : 114;
@@ -1991,7 +2249,7 @@ export class BattleScene extends Phaser.Scene {
       if (this.freezeTimer > 0) {
         this.freezeTimer = Math.max(0, this.freezeTimer - dt);
         if (this.freezeTimer <= 0) {
-          this.skillCDs.freeze = SKILL_MAP.freeze.cd * this.cardCdMult;
+          this.skillCDs.freeze = SKILL_MAP.freeze.cd * this.effCdMult();
           this.hudAcc = 1;
         }
       } else {
@@ -2020,7 +2278,7 @@ export class BattleScene extends Phaser.Scene {
           }
           if (azKills > 0) {
             this.kills += azKills;
-            this.goldAcc += azKills * sp.goldPerKill * this.cardGoldMult;
+            this.goldAcc += azKills * sp.goldPerKill * this.effGoldMult();
           }
           if (this.rings.length < 36) {
             this.rings.push({ x: W * 0.5, y: NECK_Y - 50, r: 12, max: 145, col: '#38bdf8' });
@@ -2058,7 +2316,12 @@ export class BattleScene extends Phaser.Scene {
     this.goblinFeverTimer = Math.max(0, this.goblinFeverTimer - dt);
     const canFire = CANNON_MAP[s.equippedCannon] ?? CANNON_MAP.royal;
     const canSt = getCannonStats(canFire.id, s.cannonLv?.[canFire.id] ?? 1);
-    const fRate = getFireRate(s.upg.rate) * this.cardRateMult * canSt.rateMult * (this.goblinFeverTimer > 0 ? 1.3 : 1.0);
+    const fRate =
+      getFireRate(s.upg.rate) *
+      this.cardRateMult *
+      canSt.rateMult *
+      (this.goblinFeverTimer > 0 ? 1.3 : 1.0) *
+      (this.hasMut('overdrive') ? 1.15 : 1.0);
     this.fireCD -= dt;
     for (let bi = 0; bi < 3; bi++) {
       this.barrels[bi] = Math.max(0, this.barrels[bi] - dt * 5);
@@ -2157,7 +2420,17 @@ export class BattleScene extends Phaser.Scene {
         this.bannerX = (bMin + bMax) * 0.5 + Math.sin(this.timeSec * 0.58) * Math.max(0, (bMax - bMin) * 0.5);
       }
     }
-    if (!demo && this.gimmicks.goldGoblin) {
+    if (!demo && this.hasMut('gate_swap')) {
+      this.gateSwapTimer -= dt;
+      if (this.gateSwapTimer <= 0) {
+        this.gateSwapTimer = 7.5;
+        this.gateSwapShift++;
+        sfx.gateSwap();
+        this.addPop(W * 0.5, GATE_MID_Y - 22, '🔀 게이트 위치 스왑!', '#e879f9');
+      }
+    }
+    const goblinEnabled = this.gimmicks.goldGoblin || this.hasMut('gold_frenzy');
+    if (!demo && goblinEnabled) {
       if (!this.goblin.active && this.timeSec >= this.nextGoblinSec) {
         const wbG = wallBounds(ti, GOBLIN_Y);
         const dir = this.goblinSide;
@@ -2175,54 +2448,95 @@ export class BattleScene extends Phaser.Scene {
         const wbG = wallBounds(ti, GOBLIN_Y);
         if ((this.goblin.dir > 0 && this.goblin.x > wbG[1] + 8) || (this.goblin.dir < 0 && this.goblin.x < wbG[0] - 8)) {
           this.goblin.active = false;
-          this.nextGoblinSec = this.timeSec + 19;
+          this.nextGoblinSec = this.timeSec + (this.hasMut('gold_frenzy') ? 11 : 19);
           const popX = Math.max(wbG[0] + 24, Math.min(wbG[1] - 24, this.goblin.x));
           this.addPop(popX, GOBLIN_Y - 20, '💨 고블린 도주!', '#cbd5e1');
         }
       }
     }
-    if (!demo && this.gimmicks.windZone) {
-      if (this.wind.active) {
-        this.wind.rem -= dt;
-        if (this.wind.rem <= 0) {
-          this.wind.active = false;
-          this.wind.rem = 0;
-          this.nextWindSec = this.timeSec + 5.5;
+    const windEnabled = this.gimmicks.windZone || this.hasMut('twin_wind');
+    if (!demo && windEnabled) {
+      if (this.hasMut('twin_wind')) {
+        if (this.wind.active || this.wind2.active) {
+          if (this.wind.active) {
+            this.wind.rem -= dt;
+            if (this.wind.rem <= 0) {
+              this.wind.active = false;
+              this.wind.rem = 0;
+            }
+          }
+          if (this.wind2.active) {
+            this.wind2.rem -= dt;
+            if (this.wind2.rem <= 0) {
+              this.wind2.active = false;
+              this.wind2.rem = 0;
+            }
+          }
+          if (!this.wind.active && !this.wind2.active) {
+            this.nextWindSec = this.timeSec + 3.0;
+          }
+        } else if (this.timeSec >= this.nextWindSec) {
+          const slots = this.getWindRouteSlots(ti);
+          const s1 = Math.floor(Math.random() * slots.length);
+          let s2 = slots.length > 1 ? Math.floor(Math.random() * (slots.length - 1)) : 0;
+          if (slots.length > 1 && s2 >= s1) s2++;
+          const [ax1, ax2] = slots[s1] ?? slots[0];
+          const [bx1, bx2] = slots[s2] ?? slots[0];
+          const y1 = NECK_Y + 6;
+          const y2 = DIV_BOT;
+          this.wind = { active: true, slotIdx: s1, x1: ax1, x2: ax2, kind: 'tailwind', y1, y2, rem: 5.5, maxDur: 5.5 };
+          this.wind2 = { active: true, slotIdx: s2, x1: bx1, x2: bx2, kind: 'headwind', y1, y2, rem: 5.5, maxDur: 5.5 };
+          const wyMid = (y1 + y2) * 0.5;
+          this.addPop((ax1 + ax2) * 0.5, wyMid, '💨 축복 지대!', '#7dd3fc');
+          this.addPop((bx1 + bx2) * 0.5, wyMid, '🔥 저주 지대!', '#fda4af');
         }
-      } else if (this.timeSec >= this.nextWindSec) {
-        const slots = this.getWindRouteSlots(ti);
-        const slotIdx = Math.floor(Math.random() * slots.length);
-        const [x1, x2] = slots[slotIdx] ?? slots[0];
-        let kind: 'tailwind' | 'headwind' = Math.random() < 0.5 ? 'tailwind' : 'headwind';
-        if (this.lastWindKind && this.windSameStreak >= 2 && kind === this.lastWindKind) {
-          kind = this.lastWindKind === 'tailwind' ? 'headwind' : 'tailwind';
+      } else {
+        if (this.wind2.active) {
+          this.wind2.active = false;
+          this.wind2.rem = 0;
         }
-        if (kind === this.lastWindKind) this.windSameStreak++;
-        else {
-          this.lastWindKind = kind;
-          this.windSameStreak = 1;
+        if (this.wind.active) {
+          this.wind.rem -= dt;
+          if (this.wind.rem <= 0) {
+            this.wind.active = false;
+            this.wind.rem = 0;
+            this.nextWindSec = this.timeSec + 5.5;
+          }
+        } else if (this.timeSec >= this.nextWindSec) {
+          const slots = this.getWindRouteSlots(ti);
+          const slotIdx = Math.floor(Math.random() * slots.length);
+          const [x1, x2] = slots[slotIdx] ?? slots[0];
+          let kind: 'tailwind' | 'headwind' = Math.random() < 0.5 ? 'tailwind' : 'headwind';
+          if (this.lastWindKind && this.windSameStreak >= 2 && kind === this.lastWindKind) {
+            kind = this.lastWindKind === 'tailwind' ? 'headwind' : 'tailwind';
+          }
+          if (kind === this.lastWindKind) this.windSameStreak++;
+          else {
+            this.lastWindKind = kind;
+            this.windSameStreak = 1;
+          }
+          const y1 = NECK_Y + 6;
+          const y2 = DIV_BOT;
+          this.wind = {
+            active: true,
+            slotIdx,
+            x1,
+            x2,
+            kind,
+            y1,
+            y2,
+            rem: 6.5,
+            maxDur: 6.5,
+          };
+          const wxPop = (x1 + x2) * 0.5;
+          const wyMid = (y1 + y2) * 0.5;
+          this.addPop(
+            wxPop,
+            wyMid,
+            kind === 'tailwind' ? '💨 축복 지대! 게이트+2 · HP+2' : '🔥 저주 지대! 게이트÷2 · 약화',
+            kind === 'tailwind' ? '#7dd3fc' : '#fda4af',
+          );
         }
-        const y1 = NECK_Y + 6;
-        const y2 = DIV_BOT;
-        this.wind = {
-          active: true,
-          slotIdx,
-          x1,
-          x2,
-          kind,
-          y1,
-          y2,
-          rem: 6.5,
-          maxDur: 6.5,
-        };
-        const wxPop = (x1 + x2) * 0.5;
-        const wyMid = (y1 + y2) * 0.5;
-        this.addPop(
-          wxPop,
-          wyMid,
-          kind === 'tailwind' ? '💨 축복 지대! 게이트+2 · HP+2' : '🔥 저주 지대! 게이트÷2 · 약화',
-          kind === 'tailwind' ? '#7dd3fc' : '#fda4af',
-        );
       }
     }
     this.boostTimer -= dt;
@@ -2287,7 +2601,7 @@ export class BattleScene extends Phaser.Scene {
           }
           if (bKills > 0) {
             this.kills += bKills;
-            this.goldAcc += bKills * sp.goldPerKill * this.cardGoldMult;
+            this.goldAcc += bKills * sp.goldPerKill * this.effGoldMult();
             this.addPop(bm.tx, bm.ty - 14, `☠️ 독가스 ${bKills}처치!`, '#bef264');
           } else {
             this.addPop(bm.tx, bm.ty - 12, '☠️ 독가스 전개!', '#86efac');
@@ -2304,7 +2618,7 @@ export class BattleScene extends Phaser.Scene {
           if (bm.siegeCastleDmg && bm.siegeCastleDmg > 0 && sp.isSiege) {
             if (bKills > 0) {
               this.kills += bKills;
-              this.goldAcc += bKills * sp.goldPerKill * this.cardGoldMult;
+              this.goldAcc += bKills * sp.goldPerKill * this.effGoldMult();
             }
             this.addPop(bm.tx, SIEGE_GATE_Y + 8, `🪨 성벽 강타 -${bm.siegeCastleDmg}!`, '#fde047');
             if (!demo) {
@@ -2318,7 +2632,7 @@ export class BattleScene extends Phaser.Scene {
           }
           if (bKills > 0) {
             this.kills += bKills;
-            this.goldAcc += bKills * sp.goldPerKill * this.cardGoldMult;
+            this.goldAcc += bKills * sp.goldPerKill * this.effGoldMult();
             this.addPop(bm.tx, bm.ty - 14, `💥 ${bKills}처치!`, '#fde047');
           } else {
             this.addPop(bm.tx, bm.ty - 12, '💥 폭격!', '#fb923c');
@@ -2365,7 +2679,7 @@ export class BattleScene extends Phaser.Scene {
         }
         if (pKills > 0) {
           this.kills += pKills;
-          this.goldAcc += pKills * sp.goldPerKill * this.cardGoldMult;
+          this.goldAcc += pKills * sp.goldPerKill * this.effGoldMult();
         }
         if (this.rings.length < 36) {
           this.rings.push({ x: pc.x, y: pc.y, r: 10, max: pc.radius, col: '#84cc16' });
@@ -2541,7 +2855,7 @@ export class BattleScene extends Phaser.Scene {
         }
         if (blastKills > 0) {
           this.kills += blastKills;
-          this.goldAcc += blastKills * sp.goldPerKill * this.cardGoldMult;
+          this.goldAcc += blastKills * sp.goldPerKill * this.effGoldMult();
           this.addPop(318, NECK_Y - 2, `💥 화포 포격 ${blastKills}처치`, '#fde047');
         }
       }
@@ -2612,7 +2926,12 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
     }
-    const rDmg = getRopeDmg(s.upg.rope) * this.cardPropMult * canSt.propMult * (1 + bannerPropBonus);
+    const rDmg =
+      getRopeDmg(s.upg.rope) *
+      this.cardPropMult *
+      canSt.propMult *
+      (1 + bannerPropBonus) *
+      (this.hasMut('iron_front') ? 1.35 : 1);
     const nbP = wallBounds(ti, NECK_Y);
     const pMid = (nbP[0] + nbP[1]) * 0.5;
     const pHalf = (nbP[1] - nbP[0] - 16) * 0.5;
@@ -2802,8 +3121,9 @@ export class BattleScene extends Phaser.Scene {
       b.x += vx * imprintSpd * dt;
       b.y += vy * imprintSpd * dt;
 
-      if (!b.dead && !b.windImprint && this.isInWindZone(b.x, b.y)) {
-        if (this.wind.kind === 'tailwind') {
+      const wzImp = !b.dead && !b.windImprint ? this.getWindZoneAt(b.x, b.y) : null;
+      if (wzImp) {
+        if (wzImp.kind === 'tailwind') {
           b.windImprint = 'blue';
           b.power = Math.min(48, b.power + 2);
           if (this.rings.length < 36 && Math.random() < 0.25) {
@@ -2841,7 +3161,7 @@ export class BattleScene extends Phaser.Scene {
         }
         if (this.goblin.hp <= 0) {
           this.goblin.active = false;
-          this.nextGoblinSec = this.timeSec + 19;
+          this.nextGoblinSec = this.timeSec + (this.hasMut('gold_frenzy') ? 11 : 19);
           const hx = this.getOpenHeroLaneX(ti);
           this.spawnEquippedHero(sp, hx, CAN_Y - 18, false, '');
           const hDef = HERO_MAP[s.equippedHero ?? 'paladin'] ?? HERO_MAP.paladin;
@@ -2952,20 +3272,27 @@ export class BattleScene extends Phaser.Scene {
       }
 
       const boostLane = this.getBoostedLane(ti);
+      const swapActive = this.hasMut('gate_swap');
       if (ti === 2 && b.originLane === 'LEFT') {
+        const swapStair = swapActive && this.gateSwapShift % 2 === 1;
         for (let si = 0; si < 3; si++) {
           if (!(b.st & (1 << si)) && b.prevY >= STAIR_Y[si] && b.y < STAIR_Y[si]) {
             b.st |= 1 << si;
-            if (this.isInWindZone(b.x, b.y)) {
-              if (this.wind.kind === 'tailwind') {
-                this.multBlue(b, 3, '💨+2', '#7dd3fc', 7);
+            const wzSt = this.getWindZoneAt(b.x, b.y);
+            if (wzSt) {
+              if (wzSt.kind === 'tailwind') {
+                const m = swapStair ? 4 : 3;
+                this.multBlue(b, m, `💨+${m - 1}`, '#7dd3fc', 7);
               } else if (Math.random() < 0.5) {
                 this.multBlue(b, 2, '+1', '#60a5fa', 7);
               } else if (Math.random() < 0.25) {
                 this.addPop(b.x, b.y - 8, '🔥증폭 무효', '#fda4af');
               }
             } else if (boostLane === 'LEFT') {
-              this.multBlue(b, 3, '⚡+2!', '#fde047', 7);
+              const m = swapStair ? 4 : 3;
+              this.multBlue(b, m, `⚡+${m - 1}!`, '#fde047', 7);
+            } else if (swapStair) {
+              this.multBlue(b, 3, '🔀+2', '#e879f9', 7);
             } else {
               this.multBlue(b, 2, '+1', '#60a5fa', 7);
             }
@@ -2978,38 +3305,43 @@ export class BattleScene extends Phaser.Scene {
         if (isFourLane) {
           if (b.originLane === 'B' && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
             b.tier1Used = true;
-            baseM = boostLane === 'B' ? 5 : 3;
-            baseLbl = boostLane === 'B' ? '⚡x5!' : 'x3';
-            baseCol = boostLane === 'B' ? '#fde047' : '#38bdf8';
+            const rawM = swapActive ? this.getSwappedLaneMult(ti, 'B') : 3;
+            baseM = boostLane === 'B' ? rawM + 2 : rawM;
+            baseLbl = boostLane === 'B' ? `⚡x${baseM}!` : 'x' + baseM;
+            baseCol = boostLane === 'B' ? '#fde047' : rawM >= 6 ? '#c084fc' : '#38bdf8';
           } else if (b.originLane === 'C' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
             b.tier1Used = true;
-            baseM = boostLane === 'C' ? 8 : 6;
-            baseLbl = boostLane === 'C' ? '⚡x8!' : 'x6';
-            baseCol = boostLane === 'C' ? '#fde047' : '#c084fc';
+            const rawM = swapActive ? this.getSwappedLaneMult(ti, 'C') : 6;
+            baseM = boostLane === 'C' ? rawM + 2 : rawM;
+            baseLbl = boostLane === 'C' ? `⚡x${baseM}!` : 'x' + baseM;
+            baseCol = boostLane === 'C' ? '#fde047' : rawM >= 6 ? '#c084fc' : '#38bdf8';
           }
         } else if (b.originLane === 'LEFT' && this.lRope <= 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
-          const baseLm = ti === 1 ? 2 : 4;
+          const baseLm = swapActive ? this.getSwappedLaneMult(ti, 'LEFT') : ti === 1 ? 2 : 4;
           baseM = boostLane === 'LEFT' ? baseLm + 2 : baseLm;
           baseLbl = boostLane === 'LEFT' ? `⚡x${baseM}!` : 'x' + baseM;
-          baseCol = boostLane === 'LEFT' ? '#fde047' : ti === 1 ? '#38bdf8' : '#60a5fa';
+          baseCol = boostLane === 'LEFT' ? '#fde047' : baseLm >= 6 ? '#c084fc' : ti === 1 ? '#38bdf8' : '#60a5fa';
         } else if (b.originLane === 'CENTER' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
           b.tier1Used = true;
-          baseM = boostLane === 'CENTER' ? 8 : 6;
-          baseLbl = boostLane === 'CENTER' ? '⚡x8!' : 'x6';
-          baseCol = boostLane === 'CENTER' ? '#fde047' : '#c084fc';
+          const rawM = swapActive ? this.getSwappedLaneMult(ti, 'CENTER') : 6;
+          baseM = boostLane === 'CENTER' ? rawM + 2 : rawM;
+          baseLbl = boostLane === 'CENTER' ? `⚡x${baseM}!` : 'x' + baseM;
+          baseCol = boostLane === 'CENTER' ? '#fde047' : rawM >= 6 ? '#c084fc' : '#38bdf8';
         } else if (b.originLane === 'RIGHT' && ti === 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
-          baseM = boostLane === 'RIGHT' ? 4 : 2;
-          baseLbl = boostLane === 'RIGHT' ? '⚡x4!' : 'x2';
-          baseCol = boostLane === 'RIGHT' ? '#fde047' : '#38bdf8';
+          const rawM = swapActive ? this.getSwappedLaneMult(ti, 'RIGHT') : 2;
+          baseM = boostLane === 'RIGHT' ? rawM + 2 : rawM;
+          baseLbl = boostLane === 'RIGHT' ? `⚡x${baseM}!` : 'x' + baseM;
+          baseCol = boostLane === 'RIGHT' ? '#fde047' : rawM >= 6 ? '#c084fc' : '#38bdf8';
         }
         if (baseM > 0) {
+          const wzG = this.getWindZoneAt(b.x, b.y);
           const finalM = this.applyWindGateMod(b, baseM);
           if (finalM <= 1) {
             if (Math.random() < 0.2) this.addPop(b.x, b.y - 8, '🔥증폭 무효', '#fda4af');
-          } else if (finalM !== baseM) {
-            const isTail = this.wind.kind === 'tailwind';
+          } else if (finalM !== baseM && wzG) {
+            const isTail = wzG.kind === 'tailwind';
             this.multBlue(b, finalM, (isTail ? '💨x' : '🔥x') + finalM, isTail ? '#7dd3fc' : '#fda4af');
           } else {
             this.multBlue(b, finalM, baseLbl, baseCol);
@@ -3310,9 +3642,10 @@ export class BattleScene extends Phaser.Scene {
       r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
       if (r.slowTimer <= 0) r.slowStrength = 0;
       const unitSlow = r.slowTimer > 0 ? 1 - (r.slowStrength ?? 0.4) : 1.0;
+      const mutRedSpd = (this.hasMut('overdrive') ? 1.22 : 1.0) * (this.hasMut('iron_front') ? 0.88 : 1.0);
       r.prevX = r.x;
-      r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
-      r.y += r.vy * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
+      r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * mutRedSpd * dt;
+      r.y += r.vy * bossSpdScale * freezeSlow * cardSlow * unitSlow * mutRedSpd * dt;
       const wb4 = wallBounds(ti, r.y);
       r.x = Math.max(wb4[0] + RED_WALL_PAD, Math.min(wb4[1] - RED_WALL_PAD, r.x));
       this.enforceDividerWalls(r.prevX, r, ti, 9);
@@ -3847,9 +4180,9 @@ export class BattleScene extends Phaser.Scene {
             }
             if (kl > 0) {
               this.kills += kl;
-              this.goldAcc += kl * sp.goldPerKill * this.cardGoldMult;
+              this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
               if (!demo && this.hasSyn('golden_crusade')) {
-                this.goldAcc += kl * sp.goldPerKill * this.cardGoldMult;
+                this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
                 hr.hp = Math.min(hr.max, hr.hp + kl);
               }
             }
@@ -3929,6 +4262,7 @@ export class BattleScene extends Phaser.Scene {
                 r2.dead = true;
                 kl++;
                 this.awardSpecialKill(r2, demo, '');
+                this.tryPlagueSplit(r2, false);
               } else if (!r2.isBoss) {
                 // Slight knockback exclusively from the swiping attack
                 r2.y = Math.max(topMinY, r2.y - 7);
@@ -3946,9 +4280,9 @@ export class BattleScene extends Phaser.Scene {
             }
             if (kl > 0) {
               this.kills += kl;
-              this.goldAcc += kl * sp.goldPerKill * this.cardGoldMult;
+              this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
               if (!demo && this.hasSyn('golden_crusade')) {
-                this.goldAcc += kl * sp.goldPerKill * this.cardGoldMult;
+                this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
                 hr.hp = Math.min(hr.max, hr.hp + kl);
               }
             }
@@ -4021,7 +4355,7 @@ export class BattleScene extends Phaser.Scene {
         ram.cd = 0.35;
         if (ramKills > 0) {
           this.kills += ramKills;
-          this.goldAcc += ramKills * sp.goldPerKill * this.cardGoldMult;
+          this.goldAcc += ramKills * sp.goldPerKill * this.effGoldMult();
         }
       }
       if (ramContacts > 0) {
@@ -4053,7 +4387,7 @@ export class BattleScene extends Phaser.Scene {
         }
         if (gKills > 0) {
           this.kills += gKills;
-          this.goldAcc += gKills * sp.goldPerKill * this.cardGoldMult;
+          this.goldAcc += gKills * sp.goldPerKill * this.effGoldMult();
         }
         this.addPop(ram.x, SIEGE_GATE_Y + 6, `🐏 성문 강타 -${sp.ramCastleDmg}!`, '#fde047');
         if (!demo) {
@@ -4096,7 +4430,7 @@ export class BattleScene extends Phaser.Scene {
               beh.dead = true;
               killed = true;
               this.kills++;
-              this.goldAcc += sp.goldPerKill * this.cardGoldMult;
+              this.goldAcc += sp.goldPerKill * this.effGoldMult();
               this.awardSpecialKill(beh, demo, '');
             }
             if (bu.power <= 0) {
@@ -4155,11 +4489,12 @@ export class BattleScene extends Phaser.Scene {
                 rr.dead = true;
                 killed = true;
                 this.kills++;
-                this.goldAcc += sp.goldPerKill * this.cardGoldMult;
+                this.goldAcc += sp.goldPerKill * this.effGoldMult();
                 if (rr.isBoss || rr.isElite) {
                   this.awardSpecialKill(rr, demo, '');
-                } else if (!demo) {
-                  sfx.hit();
+                } else {
+                  if (!demo) sfx.hit();
+                  this.tryPlagueSplit(rr, false);
                 }
                 const siegeProc = bu.variant === 'siege' && Math.random() < canSt.siegeExplodeChance;
                 const cardProc = !demo && this.cardExplodeChance > 0 && Math.random() < this.cardExplodeChance;
@@ -4195,7 +4530,7 @@ export class BattleScene extends Phaser.Scene {
                           if (er.hp <= 0) {
                             er.dead = true;
                             this.kills++;
-                            this.goldAcc += sp.goldPerKill * this.cardGoldMult;
+                            this.goldAcc += sp.goldPerKill * this.effGoldMult();
                             if (er.isBoss || er.isElite) this.awardSpecialKill(er, demo, '폭발 ');
                             if (isFirestorm && chainTargets.length < 2) {
                               chainTargets.push([er.x, er.y]);
@@ -4237,7 +4572,7 @@ export class BattleScene extends Phaser.Scene {
                               if (cr.hp <= 0) {
                                 cr.dead = true;
                                 this.kills++;
-                                this.goldAcc += sp.goldPerKill * this.cardGoldMult;
+                                this.goldAcc += sp.goldPerKill * this.effGoldMult();
                                 if (cr.isBoss || cr.isElite) this.awardSpecialKill(cr, demo, '연쇄 폭발 ');
                               }
                             }
@@ -4353,7 +4688,7 @@ export class BattleScene extends Phaser.Scene {
           skills: s.equippedSkills.map((id) => ({
             id,
             cd: this.skillCDs[id],
-            maxCd: SKILL_MAP[id].cd * this.cardCdMult,
+            maxCd: SKILL_MAP[id].cd * this.effCdMult(),
             active:
               id === 'freeze'
                 ? this.freezeTimer
@@ -4486,31 +4821,67 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private isInWindZone(x: number, y: number): boolean {
-    return (
+  private getWindZoneAt(x: number, y: number): WindZoneState | null {
+    if (
       this.wind.active &&
       y >= this.wind.y1 &&
       y <= this.wind.y2 &&
       x >= this.wind.x1 &&
       x <= this.wind.x2
-    );
+    ) {
+      return this.wind;
+    }
+    if (
+      this.wind2.active &&
+      y >= this.wind2.y1 &&
+      y <= this.wind2.y2 &&
+      x >= this.wind2.x1 &&
+      x <= this.wind2.x2
+    ) {
+      return this.wind2;
+    }
+    return null;
   }
 
   private applyWindGateMod(b: BlueUnit, baseMult: number): number {
-    if (!this.isInWindZone(b.x, b.y)) return baseMult;
-    if (this.wind.kind === 'tailwind') return baseMult + 2;
+    const wz = this.getWindZoneAt(b.x, b.y);
+    if (!wz) return baseMult;
+    if (wz.kind === 'tailwind') return baseMult + 2;
     return Math.max(1, Math.floor(baseMult * 0.5));
   }
 
-  private updateWindVisual(_ti: number): void {
-    const g = this.windGfx;
-    g.clear();
-    if (!this.wind.active) {
-      if (this.windSpr.visible) this.windSpr.setVisible(false);
-      if (this.windLabel.visible) this.windLabel.setVisible(false);
+  private getSwappedLaneMult(ti: number, lane: Lane): number {
+    if (ti === 0) {
+      const vals = [4, 6, 2];
+      const idx = lane === 'LEFT' ? 0 : lane === 'CENTER' ? 1 : 2;
+      return vals[(idx + this.gateSwapShift) % 3];
+    }
+    if (ti === 1) {
+      const vals = [2, 6];
+      const idx = lane === 'LEFT' ? 0 : 1;
+      return vals[(idx + this.gateSwapShift) % 2];
+    }
+    if (ti === 2) {
+      return this.gateSwapShift % 2 === 1 ? 3 : 6;
+    }
+    // ti === 3 || ti === 4 (4-lane: B=3, C=6)
+    const vals = [3, 6];
+    const idx = lane === 'B' ? 0 : 1;
+    return vals[(idx + this.gateSwapShift) % 2];
+  }
+
+  private drawSingleWindZone(
+    g: Phaser.GameObjects.Graphics,
+    wz: WindZoneState,
+    spr: Phaser.GameObjects.Image,
+    lblObj: Phaser.GameObjects.Text,
+  ): void {
+    if (!wz.active) {
+      if (spr.visible) spr.setVisible(false);
+      if (lblObj.visible) lblObj.setVisible(false);
       return;
     }
-    const { x1, x2, kind, y1, y2 } = this.wind;
+    const { x1, x2, kind, y1, y2 } = wz;
     const isTail = kind === 'tailwind';
     const baseFill = isTail ? 0x041e38 : 0x2b080c;
     const lineCol = isTail ? 0x7dd3fc : 0xfda4af;
@@ -4546,15 +4917,15 @@ export class BattleScene extends Phaser.Scene {
     const texKey = isTail ? 'vfx-wind-tail' : 'vfx-wind-head';
     if (hasCustomAsset(texKey) && this.textures.exists(texKey)) {
       const pulse = 0.8 + Math.sin(this.timeSec * 6.5) * 0.16;
-      if (this.windSpr.texture?.key !== texKey) this.windSpr.setTexture(texKey);
-      this.windSpr
+      if (spr.texture?.key !== texKey) spr.setTexture(texKey);
+      spr
         .setPosition(cx, cy)
         .setDisplaySize(zoneW * 1.06, zoneH * 1.04)
         .setRotation(tilt)
         .setAlpha(pulse);
-      if (!this.windSpr.visible) this.windSpr.setVisible(true);
+      if (!spr.visible) spr.setVisible(true);
     } else {
-      if (this.windSpr.visible) this.windSpr.setVisible(false);
+      if (spr.visible) spr.setVisible(false);
       // Crisp fallback flowing chevron streams when VFX PNG is absent
       const phase = (this.timeSec * 0.95) % 1;
       g.lineStyle(2.0, lineCol, 0.65);
@@ -4578,10 +4949,66 @@ export class BattleScene extends Phaser.Scene {
     const lbl = isTail ? '💨 축복(이속+25%)\n게이트+2 · HP+2' : '🔥 저주(이속-25%)\n게이트÷2 · HP÷2';
     const lblCol = isTail ? '#bae6fd' : '#fecdd3';
     const pLbl = projectPoint((x1 + x2) * 0.5, 540);
-    const lblAlpha = this.wind.rem < 1.2 ? Math.max(0, this.wind.rem / 1.2) : 1;
-    this.windLabel.setPosition(pLbl.x, pLbl.y).setColor(lblCol).setAlpha(lblAlpha);
-    if (this.windLabel.text !== lbl) this.windLabel.setText(lbl);
-    if (!this.windLabel.visible) this.windLabel.setVisible(true);
+    const lblAlpha = wz.rem < 1.2 ? Math.max(0, wz.rem / 1.2) : 1;
+    lblObj.setPosition(pLbl.x, pLbl.y).setColor(lblCol).setAlpha(lblAlpha);
+    if (lblObj.text !== lbl) lblObj.setText(lbl);
+    if (!lblObj.visible) lblObj.setVisible(true);
+  }
+
+  private updateWindVisual(_ti: number): void {
+    const g = this.windGfx;
+    g.clear();
+    this.drawSingleWindZone(g, this.wind, this.windSpr, this.windLabel);
+    this.drawSingleWindZone(g, this.wind2, this.windSpr2, this.windLabel2);
+  }
+
+  private updateGateSwapVisual(ti: number): void {
+    const show = this.hasMut('gate_swap');
+    if (!show) {
+      for (let i = 0; i < this.gateSwapChips.length; i++) {
+        if (this.gateSwapChips[i].visible) this.gateSwapChips[i].setVisible(false);
+      }
+      return;
+    }
+    const entries: Array<{ wx: number; wy: number; lbl: string }> = [];
+    if (ti === 0) {
+      entries.push(
+        { wx: 104, wy: GATE_SIDE_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(0, 'LEFT')}` },
+        { wx: 210, wy: GATE_MID_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(0, 'CENTER')}` },
+        { wx: 316, wy: GATE_SIDE_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(0, 'RIGHT')}` },
+      );
+    } else if (ti === 1) {
+      entries.push(
+        { wx: 104, wy: GATE_SIDE_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(1, 'LEFT')}` },
+        { wx: 210, wy: GATE_MID_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(1, 'CENTER')}` },
+      );
+    } else if (ti === 2) {
+      const sw = this.gateSwapShift % 2 === 1;
+      entries.push(
+        { wx: 104, wy: STAIR_Y[1] - 12, lbl: sw ? '🔀 +2' : '🔀 +1' },
+        { wx: 210, wy: GATE_MID_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(2, 'CENTER')}` },
+      );
+    } else {
+      entries.push(
+        { wx: 171.5, wy: GATE_SIDE_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(ti, 'B')}` },
+        { wx: 248.5, wy: GATE_MID_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(ti, 'C')}` },
+      );
+    }
+    const warnBlink = this.gateSwapTimer <= 1.5;
+    const blinkAlpha = warnBlink ? 0.55 + 0.45 * Math.abs(Math.sin(this.timeSec * 16)) : 1;
+    const bgCol = warnBlink ? 'rgba(234,88,12,0.88)' : 'rgba(88,28,135,0.86)';
+    for (let i = 0; i < this.gateSwapChips.length; i++) {
+      const chip = this.gateSwapChips[i];
+      if (i < entries.length) {
+        const e = entries[i];
+        const pt = projectPoint(e.wx, e.wy);
+        chip.setPosition(pt.x, pt.y).setAlpha(blinkAlpha).setBackgroundColor(bgCol);
+        if (chip.text !== e.lbl) chip.setText(e.lbl);
+        if (!chip.visible) chip.setVisible(true);
+      } else if (chip.visible) {
+        chip.setVisible(false);
+      }
+    }
   }
 
   private updateMovingBannerVisual(): void {
@@ -4814,6 +5241,7 @@ export class BattleScene extends Phaser.Scene {
     const ti = sp.ti;
 
     this.updateWindVisual(ti);
+    this.updateGateSwapVisual(ti);
     this.updateMovingBannerVisual();
     this.updateBossFxVisual();
     if (ti !== 4) {

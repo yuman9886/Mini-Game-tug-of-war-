@@ -1,6 +1,6 @@
-import type { SaveData, SkillKey, HeroKey } from './stages';
+import type { SaveData, SkillKey, HeroKey, MutatorKey, MutatorDef, FinalBossType } from './stages';
 import type { CardKey, TacticalCardDef, SynergyKey, SynergyDef } from './cards';
-export type { CardKey, TacticalCardDef, SynergyKey, SynergyDef, HeroKey };
+export type { CardKey, TacticalCardDef, SynergyKey, SynergyDef, HeroKey, MutatorKey, MutatorDef, FinalBossType };
 
 export type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
 export type BossType = 'siege' | 'overlord' | 'behemoth' | 'summoner';
@@ -43,6 +43,8 @@ export interface RedUnit {
   bossTargetX?: number;
   bossTargetY?: number;
   summonedByBoss?: boolean;
+  isTwinBoss?: boolean;
+  splitChild?: boolean;
   isElite?: boolean;
   cleaveCd?: number;
   cleaveSw?: number;
@@ -198,6 +200,8 @@ export interface BriefingInfo {
   castleMaxHp: number;
   hasCards: boolean;
   hasSynergy?: boolean;
+  mutators?: MutatorKey[];
+  twinBossPair?: [FinalBossType, FinalBossType] | null;
 }
 
 export interface BattleCallbacks {
@@ -209,6 +213,7 @@ export interface BattleCallbacks {
   onPlayerMove?: () => void;
   onCardOffer?: (cards: TacticalCardDef[], synergyHints?: Partial<Record<CardKey, SynergyDef>>) => void;
   onSynergy?: (syn: SynergyDef) => void;
+  onMutatorsChange?: (muts: MutatorKey[]) => void;
   onBriefing?: (info: BriefingInfo) => void;
 }
 
