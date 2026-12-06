@@ -18,6 +18,7 @@ export interface BlueUnit {
   power: number;
   variant?: 'normal' | 'frost' | 'siege';
   bannerUsed?: boolean;
+  bannerBuffed?: boolean;
   windImprint?: 'blue' | 'red';
   cavalryReady?: boolean;
   prevX?: number;

@@ -67,6 +67,8 @@ import {
   GOBLIN_Y,
   swapPop,
 } from './types';
+
+const GLOBAL_SIM_SPEED = 0.9;
 import type {
   Lane,
   BlueUnit,
@@ -1210,6 +1212,7 @@ export class BattleScene extends Phaser.Scene {
     nk: boolean,
     power = 1,
     variant: 'normal' | 'frost' | 'siege' = 'normal',
+    bannerBuffed = false,
   ): void {
     if (this.blue.length >= MAX_BLUE_UNITS) {
       for (let i = this.blue.length - 1; i >= 0 && i >= this.blue.length - 48; i--) {
@@ -1222,6 +1225,7 @@ export class BattleScene extends Phaser.Scene {
           Math.abs(u.y - y) < 36
         ) {
           u.power = Math.min(48, u.power + power);
+          if (bannerBuffed) u.bannerBuffed = true;
           return;
         }
       }
@@ -1238,6 +1242,7 @@ export class BattleScene extends Phaser.Scene {
       animPhase: Math.random() * Math.PI * 2,
       power,
       variant,
+      bannerBuffed,
       dead: false,
     });
   }
@@ -1392,7 +1397,20 @@ export class BattleScene extends Phaser.Scene {
     if (!this.spec.isSiege || this.castleHP <= 0) return;
     const sv = this.cb.getSave();
     const canSt = getCannonStats(sv.equippedCannon, sv.cannonLv?.[sv.equippedCannon] ?? 1);
-    const effDmg = dmg * this.cardCastleMult * canSt.castleMult * (this.hasMut('iron_front') ? 1.35 : 1);
+    let bannerCastleBonus = 0;
+    for (let hi = 0; hi < this.heroes.length; hi++) {
+      const hr = this.heroes[hi];
+      if (!hr.dead && hr.heroType === 'bannerman') {
+        bannerCastleBonus = getHeroStats('bannerman', sv.heroLv?.bannerman ?? 1).propAuraBonus;
+        break;
+      }
+    }
+    const effDmg =
+      dmg *
+      this.cardCastleMult *
+      canSt.castleMult *
+      (1 + bannerCastleBonus) *
+      (this.hasMut('iron_front') ? 1.35 : 1);
     this.castleHP = Math.max(0, this.castleHP - effDmg);
     this.castleFlash = Math.min(1, this.castleFlash + 0.45);
     this.castleDirty = true;
@@ -1983,6 +2001,7 @@ export class BattleScene extends Phaser.Scene {
           tier1Used: b.tier1Used,
           neckUsed: b.neckUsed,
           bannerUsed: b.bannerUsed,
+          bannerBuffed: b.bannerBuffed,
           windImprint: b.windImprint,
           st: cloneSt ?? b.st,
           spread: Math.max(-0.92, Math.min(0.92, sp)),
@@ -2019,6 +2038,7 @@ export class BattleScene extends Phaser.Scene {
         tier1Used: b.tier1Used,
         neckUsed: b.neckUsed,
         bannerUsed: b.bannerUsed,
+        bannerBuffed: b.bannerBuffed,
         windImprint: b.windImprint,
         st: cloneSt ?? b.st,
         spread: Math.max(-0.92, Math.min(0.92, sp)),
@@ -2067,15 +2087,16 @@ export class BattleScene extends Phaser.Scene {
       this.renderFrame();
       return;
     }
+    const simDt = rawDt * GLOBAL_SIM_SPEED;
     const mult = this.mode === 'PLAYING' ? this.speedMult : 1;
     if (mult > 1.05) {
-      const subDt = (rawDt * mult) * 0.5;
+      const subDt = (simDt * mult) * 0.5;
       this.stepSim(subDt, false);
       if (this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused) {
         this.stepSim(subDt, true);
       }
     } else {
-      this.stepSim(rawDt, true);
+      this.stepSim(simDt, true);
     }
     this.shakeAmt = Math.max(0, this.shakeAmt - rawDt * 22);
     this.applyCameraShake();
@@ -2947,13 +2968,15 @@ export class BattleScene extends Phaser.Scene {
     }
 
     let bannerPropBonus = 0;
+    const livingBanners: HeroUnit[] = [];
     for (let hi = 0; hi < this.heroes.length; hi++) {
       const hr = this.heroes[hi];
       if (!hr.dead && hr.heroType === 'bannerman') {
-        bannerPropBonus = getHeroStats('bannerman', s.heroLv?.bannerman ?? 1).propAuraBonus;
-        break;
+        livingBanners.push(hr);
       }
     }
+    const bmSt = livingBanners.length > 0 ? getHeroStats('bannerman', s.heroLv?.bannerman ?? 1) : null;
+    if (bmSt) bannerPropBonus = bmSt.propAuraBonus;
     const rDmg =
       getRopeDmg(s.upg.rope) *
       this.cardPropMult *
@@ -3146,8 +3169,37 @@ export class BattleScene extends Phaser.Scene {
       }
       b.prevX = b.x;
       const imprintSpd = b.windImprint === 'blue' ? 1.25 : b.windImprint === 'red' ? 0.75 : 1.0;
-      b.x += vx * imprintSpd * dt;
-      b.y += vy * imprintSpd * dt;
+      const bannerSpd = b.bannerBuffed ? 1.2 : 1.0;
+      b.x += vx * imprintSpd * bannerSpd * dt;
+      b.y += vy * imprintSpd * bannerSpd * dt;
+
+      if (!b.dead && !b.bannerBuffed && bmSt && livingBanners.length > 0) {
+        for (let bi = 0; bi < livingBanners.length; bi++) {
+          const bm = livingBanners[bi];
+          const bmAuraRad = bmSt.auraRadius + (bm.awk ? 24 : 0);
+          const dxB = b.x - bm.x;
+          const dyB = b.y - bm.y;
+          if (dxB * dxB + dyB * dyB <= bmAuraRad * bmAuraRad) {
+            b.bannerBuffed = true;
+            const hpAdd = bm.awk ? 2 : 1;
+            b.power = Math.min(48, b.power + hpAdd);
+            this.spawnBlue(
+              b.x + (Math.random() - 0.5) * 12,
+              b.y + 4,
+              b.originLane,
+              b.tier1Used,
+              b.neckUsed,
+              b.power,
+              b.variant,
+              true,
+            );
+            if (this.rings.length < 36 && Math.random() < 0.14) {
+              this.rings.push({ x: b.x, y: b.y, r: 3, max: 14, col: '#fde047' });
+            }
+            break;
+          }
+        }
+      }
 
       const wzImp = !b.dead && !b.windImprint ? this.getWindZoneAt(b.x, b.y) : null;
       if (wzImp) {
@@ -4040,7 +4092,7 @@ export class BattleScene extends Phaser.Scene {
         if (d2H < colD2) {
           contactCnt++;
         }
-        if (hType === 'archmage' && r2.y <= hr.y + 18 && d2H < nearestFwdD2) {
+        if ((hType === 'archmage' || hType === 'bannerman') && r2.y <= hr.y + 18 && d2H < nearestFwdD2) {
           nearestFwdD2 = d2H;
         }
       }
@@ -4091,12 +4143,22 @@ export class BattleScene extends Phaser.Scene {
             hr.y = Math.max(heroMinY, hr.y - 42 * dt);
           }
         }
+      } else if (hType === 'bannerman') {
+        if (nearestFwdD2 < 34 * 34) {
+          hr.y = Math.min(CAN_Y - 38, hr.y + 18 * dt);
+        } else if (nearestFwdD2 <= 58 * 58) {
+          // Hold banner aura stance just behind the frontline
+        } else if (frontBlocked === 0) {
+          const needsAlign = hr.y > DIV_BOT && hr.y < DIV_BOT + 18 && Math.abs(hr.x - openHeroLaneX) > 22;
+          if (!needsAlign) {
+            hr.y = Math.max(heroMinY, hr.y - 32 * dt);
+          }
+        }
       } else if (frontBlocked === 0) {
         // Wait at divider entrance briefly if still aligning horizontally to open lane
         const needsAlign = hr.y > DIV_BOT && hr.y < DIV_BOT + 18 && Math.abs(hr.x - openHeroLaneX) > 22;
         if (!needsAlign) {
-          const marchSpd = hType === 'bannerman' ? 30 : 46.2;
-          hr.y = Math.max(heroMinY, hr.y - marchSpd * dt);
+          hr.y = Math.max(heroMinY, hr.y - 46.2 * dt);
         }
       } else {
         // Blocked by enemy collision: hold frontline or yield slightly if heavily swarmed
@@ -4232,49 +4294,64 @@ export class BattleScene extends Phaser.Scene {
             hr.cd = 0.22;
           }
         } else if (hType === 'bannerman') {
-          // Royal Bannerman: mobile golden rally aura cloning nearby allies
-          const auraRad = hSt.auraRadius + (hr.awk ? 20 : 0);
+          // Royal Bannerman: Golden Warcry wave (AoE dmg + knockback + ally power buff + self-heal)
+          const auraRad = hSt.auraRadius + (hr.awk ? 24 : 0);
           const auraR2 = auraRad * auraRad;
-          let cloned = 0;
-          const bSnapLen = this.blue.length;
-          for (let bi = 0; bi < bSnapLen && cloned < hSt.cloneCount; bi++) {
+          const warcryDmg = Math.max(1, Math.round(sp.heroDmg + hSt.dmgAdd));
+          let hits = 0;
+          let kl = 0;
+          for (let j = 0; j < this.red.length; j++) {
+            const r2 = this.red[j];
+            if (r2.dead) continue;
+            const dxR = r2.x - hr.x;
+            const dyR = r2.y - hr.y;
+            if (dxR * dxR + dyR * dyR <= auraR2) {
+              r2.hp -= warcryDmg;
+              hits++;
+              if (r2.hp <= 0) {
+                r2.dead = true;
+                kl++;
+                this.awardSpecialKill(r2, demo, '함성 ');
+              } else if (!r2.isBoss) {
+                r2.y = Math.max(topMinY, r2.y - 22);
+                const wbR = wallBounds(ti, r2.y);
+                r2.x = Math.max(wbR[0] + RED_WALL_PAD, Math.min(wbR[1] - RED_WALL_PAD, r2.x));
+              }
+            }
+          }
+          let buffed = 0;
+          for (let bi = 0; bi < this.blue.length && buffed < hSt.cloneCount; bi++) {
             const bu = this.blue[bi];
             if (bu.dead || bu.power <= 0) continue;
             const dxb = bu.x - hr.x;
             const dyb = bu.y - hr.y;
             if (dxb * dxb + dyb * dyb <= auraR2) {
-              const pwr = hr.awk && Math.random() < 0.35 ? Math.min(48, bu.power * 2) : bu.power;
-              this.spawnBlue(
-                bu.x + (Math.random() - 0.5) * 14,
-                bu.y + (Math.random() - 0.5) * 10,
-                bu.originLane,
-                bu.tier1Used,
-                bu.neckUsed,
-                pwr,
-                bu.variant,
-              );
-              cloned++;
+              bu.power = Math.min(48, bu.power + 1);
+              buffed++;
             }
           }
-          if (cloned > 0) {
+          if (hits > 0 || buffed > 0) {
+            if (kl > 0) {
+              this.kills += kl;
+              this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
+              if (!demo && this.hasSyn('golden_crusade')) {
+                this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
+                hr.hp = Math.min(hr.max, hr.hp + kl);
+              }
+            }
             hr.cd = hSt.cloneInterval;
             hr.sw = 1;
-            hr.hp -= 3;
-            if (!demo && this.hasSyn('golden_crusade')) {
-              hr.hp = Math.min(hr.max, hr.hp + 2);
-            }
+            hr.hp = Math.min(hr.max, hr.hp + 3);
             if (this.rings.length < 36) {
               this.rings.push({ x: hr.x, y: hr.y, r: 10, max: auraRad, col: '#fde047' });
             }
-            this.addPop(hr.x, hr.y - 26, `🚩 군기 집결 +${cloned}!`, '#fde047');
-            if (!demo) sfx.bannerRally();
-            if (hr.hp <= 0) {
-              hr.hp = 0;
-              hr.dead = true;
-              this.addPop(hr.x, hr.y - 20, '🚩 왕실 군기수 전사!', '#fda4af');
+            if (this.rings.length < 36) {
+              this.rings.push({ x: hr.x, y: hr.y, r: 6, max: auraRad * 0.65, col: '#fef08a' });
             }
+            this.addPop(hr.x, hr.y - 26, '🚩 황금 군기 함성!', '#fde047');
+            if (!demo) sfx.bannerRally();
           } else {
-            hr.cd = 0.4;
+            hr.cd = 0.45;
           }
         } else {
           // Royal Paladin: frontline melee cleave (no screen shake)
@@ -5378,10 +5455,12 @@ export class BattleScene extends Phaser.Scene {
             ? 0.76 + Math.min(0.16, extraPwr * 0.035)
             : 0.76;
         const imprintScale = bu.windImprint === 'blue' ? 1.08 : bu.windImprint === 'red' ? 0.92 : 1.0;
+        const bannerScale = bu.bannerBuffed ? 1.07 : 1.0;
         const depth = 10 + ((bu.y * 0.2) | 0) * 0.01 + 0.002;
-        spr.setScale(pwrScale * imprintScale * texScale * us).setPosition(p.x, p.y - bob);
-        if (bu.windImprint === 'blue') spr.setTint(0xbae6fd);
-        else if (bu.windImprint === 'red') spr.setTint(0xfca5a5);
+        spr.setScale(pwrScale * imprintScale * bannerScale * texScale * us).setPosition(p.x, p.y - bob);
+        if (bu.windImprint === 'red') spr.setTint(0xfca5a5);
+        else if (bu.bannerBuffed) spr.setTint(0xfef08a);
+        else if (bu.windImprint === 'blue') spr.setTint(0xbae6fd);
         else spr.clearTint();
         if (spr.depth !== depth) spr.setDepth(depth);
         if (!spr.visible) spr.setVisible(true);

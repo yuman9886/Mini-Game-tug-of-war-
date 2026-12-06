@@ -25,7 +25,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '💥',
     name: '폭발 병사',
     tag: '공격',
-    desc: '적 처치 시 25% 확률로 반경 26px 광역 1피해 폭발',
+    desc: '처치 시 25% 반경 26px 광역 1피해 폭발',
     tone: 'atk',
   },
   {
@@ -33,7 +33,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '⚡',
     name: '연사 폭주',
     tag: '공격',
-    desc: '이번 전투 대포 연사 속도 +30%',
+    desc: '대포 연사 속도 +30%',
     tone: 'atk',
   },
   {
@@ -41,7 +41,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '👥',
     name: '군단 증원',
     tag: '공격',
-    desc: '이번 전투 포격당 병사 +1명 추가 출격',
+    desc: '포격당 병사 +1명 추가 출격',
     tone: 'atk',
   },
   {
@@ -49,7 +49,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '🪓',
     name: '공성 파쇄',
     tag: '공격',
-    desc: '기물 타격력 +60% (공성 성채 피해 +25%)',
+    desc: '기물 피해 +60% · 성채 피해 +25%',
     tone: 'atk',
   },
   {
@@ -57,15 +57,15 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '⏱️',
     name: '전술 가속',
     tag: '전술',
-    desc: '스킬 쿨타임 -30% & 남은 쿨타임 즉시 50% 단축',
+    desc: '스킬 쿨 -30% · 남은 쿨 즉시 50% 단축',
     tone: 'util',
   },
   {
     id: 'instant_hero',
     icon: '🛡️',
-    name: '성기사 긴급 지원',
+    name: '영웅 긴급 지원',
     tag: '즉발',
-    desc: '열린 차선으로 왕실 성기사 1기 즉시 출격',
+    desc: '열린 공격로에 장착 영웅 1기 즉시 출격',
     tone: 'inst',
   },
   {
@@ -73,7 +73,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '☄️',
     name: '긴급 화력 폭격',
     tag: '즉발',
-    desc: '적 밀집군에 폭탄 3연발 즉시 시차 투하',
+    desc: '적 밀집군 폭탄 3연발 시차 투하',
     tone: 'inst',
   },
   {
@@ -81,7 +81,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '❄️',
     name: '한파 방어막',
     tag: '전술',
-    desc: '적군 전체 이동속도 -18% 상시 둔화',
+    desc: '적 전체 이속 -18% 상시 둔화',
     tone: 'util',
   },
   {
@@ -89,7 +89,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '🪙',
     name: '황금 약탈',
     tag: '전술',
-    desc: '이번 전투 처치·성채 골드 획득량 +40%',
+    desc: '처치·성채 골드 획득 +40%',
     tone: 'util',
   },
   {
@@ -97,7 +97,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '🏃',
     name: '기동 강행군',
     tag: '공격',
-    desc: '아군 이동속도 +25% & 성기사·공성추 체력 +30%',
+    desc: '아군 이속 +25% · 영웅·공성추 HP +30%',
     tone: 'atk',
   },
 ];
@@ -136,35 +136,35 @@ export const CARD_SYNERGIES: SynergyDef[] = [
     pair: ['explosive', 'rapid_fire'],
     icon: '🌋',
     name: '연쇄 화염 폭풍',
-    desc: '폭발 확률 50%·반경 38·피해 2 + 폭발 처치 시 1회 연쇄 폭발',
+    desc: '폭발 50%·반경 38·피해 2 + 처치 시 1회 연쇄 폭발',
   },
   {
     id: 'cavalry',
     pair: ['extra_volley', 'swift_march'],
     icon: '⚔️',
     name: '왕실 기병 돌격',
-    desc: '병목 통과 시 20% 추가 +1명 증원 + 첫 충돌 피해+1 & 넉백',
+    desc: '병목 통과 시 20% +1명 + 첫 충돌 피해+1·넉백',
   },
   {
     id: 'absolute_zero',
     pair: ['chill_aura', 'skill_haste'],
     icon: '🧊',
     name: '절대영도 결계',
-    desc: '적 상시 둔화 -30% + 6초마다 병목 전방 자동 서리 파동',
+    desc: '적 둔화 -30% + 6초마다 병목 전방 서리 파동',
   },
   {
     id: 'orbital_strike',
     pair: ['prop_breaker', 'instant_barrage'],
     icon: '💣',
     name: '궤도 포격 지휘',
-    desc: '기물·성채 피해 +35% + 8.5초마다 적 밀집군 자동 유도 폭격',
+    desc: '기물·성채 피해 +35% + 8.5초마다 유도 폭격',
   },
   {
     id: 'golden_crusade',
     pair: ['instant_hero', 'gold_rush'],
     icon: '👑',
     name: '황금 성전군',
-    desc: '각성 성기사 즉시 출격 + 처치 골드 2배·흡혈 + 20초마다 자동 지원',
+    desc: '각성 영웅 출격 + 골드 2배·흡혈 + 20초마다 지원',
   },
 ];
 

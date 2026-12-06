@@ -253,7 +253,7 @@ export const HEROES: HeroDef[] = [
     icon: '🚩',
     name: '왕실 군기수',
     cost: 55000,
-    desc: '이동형 황금 오라 · 주변 아군 실시간 복제 & 기물 강화',
+    desc: '이동형 x2 증폭 오라(HP+1·이속+20%) · 함성 넉백 · 기물/성채 강화',
   },
 ];
 
@@ -297,17 +297,17 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
   }
   if (id === 'bannerman') {
     return {
-      hpMult: 0.92 + b * 0.09,
-      dmgAdd: 0,
+      hpMult: 1.15 + b * 0.1,
+      dmgAdd: 1.0 + b * 0.45,
       radius: 0,
       cd: 0,
       awkCd: 0,
       chainCount: 0,
       bossDmgMult: 1,
-      cloneInterval: Math.max(1.85, 2.6 - b * 0.083),
-      cloneCount: 4 + Math.floor(b / 3),
-      auraRadius: 64 + b * 1.5,
-      propAuraBonus: 0.25 + b * 0.025,
+      cloneInterval: Math.max(1.5, 2.2 - b * 0.075),
+      cloneCount: 6 + Math.floor(b / 2),
+      auraRadius: 76 + b * 2.0,
+      propAuraBonus: 0.35 + b * 0.03,
     };
   }
   return {
@@ -332,7 +332,7 @@ export function getHeroDesc(id: HeroKey, rawLv: number): string {
     return `체력 ${hpPct}% · 연쇄 ${st.chainCount}체(각성+3) · 피해 +${st.dmgAdd.toFixed(1)} · 보스/정예 ×${st.bossDmgMult.toFixed(1)}`;
   }
   if (id === 'bannerman') {
-    return `체력 ${hpPct}% · ${st.cloneInterval.toFixed(2)}초마다 최대 ${st.cloneCount}명 복제 · 기물 피해 +${Math.round(st.propAuraBonus * 100)}%`;
+    return `이동 x2 오라(반경 ${Math.round(st.auraRadius)}px·HP+1/각성+2) · ${st.cloneInterval.toFixed(2)}초 함성 넉백 · 기물/성채 +${Math.round(st.propAuraBonus * 100)}%`;
   }
   return `체력 ${hpPct}% · 휩쓸기 반경 ${Math.round(st.radius)}px · 추가 피해 +${st.dmgAdd.toFixed(1)}`;
 }
@@ -520,42 +520,42 @@ export const MUTATORS: MutatorDef[] = [
     icon: '⚡',
     name: '과부하 전장',
     short: '⚡ 과부하',
-    desc: '적 이속 +22%·정예 주기 -20% / 아군 스킬 쿨 -40%·연사 +15%',
+    desc: '적 이속+22%·정예-20% / 스킬 쿨-40%·연사+15%',
   },
   {
     id: 'gate_swap',
     icon: '🔀',
     name: '시공 게이트',
     short: '🔀 시공게이트',
-    desc: '7.5초마다 하단 공격로 배수 게이트 위치가 좌우 순환 스왑 (1.5초 전 예고)',
+    desc: '7.5초마다 게이트 배수 좌우 스왑 (1.5초 예고)',
   },
   {
     id: 'plague_split',
     icon: '🩸',
     name: '분열 역병',
     short: '🩸 분열역병',
-    desc: 'HP 2+ 적 처치 시 22% 확률로 1 HP 적 2기 분열 (폭발·번개·서리 광역 처치 시 억제)',
+    desc: 'HP 2+ 처치 시 22% 분열(1HP×2) · 광역 처치 시 억제',
   },
   {
     id: 'iron_front',
     icon: '🛡️',
     name: '강철 전선',
     short: '🛡️ 강철전선',
-    desc: '적 체력 +25%·이속 -12% / 아군 기물·성채 타격력 +35%',
+    desc: '적 HP+25%·이속-12% / 기물·성채 피해+35%',
   },
   {
     id: 'twin_wind',
     icon: '🌪️',
     name: '쌍둥이 기류',
     short: '🌪️ 쌍둥이기류',
-    desc: '서로 다른 2개 공격로에 파랑·빨강 바람 지대 동시 출현 (5.5초 교체)',
+    desc: '파랑·빨강 바람 지대 2곳 동시 출현 (5.5초 교체)',
   },
   {
     id: 'gold_frenzy',
     icon: '💰',
     name: '황금 광란',
     short: '💰 황금광란',
-    desc: '적 스폰 +18% / 처치 골드 +45% · 황금 고블린 출현 주기 11초로 단축',
+    desc: '적 스폰+18% / 골드+45% · 고블린 11초 주기',
   },
 ];
 
@@ -644,27 +644,27 @@ export const THEMES: ThemeInfo[] = [
   {
     name: '설원 협곡 요새',
     badge: '병목 x3 · 좌측 x4 · 중앙 x6 · 우측 x2',
-    tip: '우측 <b>x2</b>로 선봉을 저지하며 중앙 밧줄을 끊어 <b>x6 → x3</b> 화력으로 후반 <b>3HP</b> 적군을 돌파하세요!',
+    tip: '<b>중앙 x6</b>·<b>좌측 x4</b> 돌파 → <b>병목 x3</b> 진입',
   },
   {
     name: '황금 다연장포 성채',
     badge: '병목 x3 · 좌측 직통 x2 · 중앙 x6 · 우측 황금 화포(HP 28)',
-    tip: '좌측 <b>x2</b>로 버티며 우측 <b>황금 화포(HP 28)</b>를 점령하면 <b>병력 +6 지원</b>과 <b>광역 포격</b>으로 3HP 적군을 분쇄합니다!',
+    tip: '<b>우측 화포</b> 점령 시 자동 지원 · <b>중앙 x6</b> 돌파',
   },
   {
     name: '심연의 성벽 대교',
     badge: '대교 x3 · 3단 +1 계단 · 중앙 x6 · 성기사 성소 ⚡14',
-    tip: '좌측 <b>+1 계단</b>과 중앙 <b>x6</b>로 버티며 우측 성소(<b>⚡14</b>)로 <b>성기사 영웅</b>을 출격시키세요!',
+    tip: '<b>우측 성소</b> 충전 시 영웅 출격 · <b>좌측 +1×3</b> / <b>중앙 x6</b>',
   },
   {
     name: '화산 요새 폭격로',
     badge: '4루트 · A 단발폭탄 · B x3 · C x6(밧줄) · D 3연발폭탄',
-    tip: '<b>A 단발폭탄</b>·<b>D 3연발 시차폭탄</b>을 무한 재장전해 적 밀집군을 초토화하고, <b>B x3</b>와 <b>C x6</b>로 전선을 밀어붙이세요!',
+    tip: '<b>A 단발·D 3연발</b> 무한 폭격 · <b>B x3 / C x6</b>',
   },
   {
     name: '황제 성채 공성전',
     badge: '4루트 공성 · A 투석기 · B x3 · C x6(밧줄) · D 공성추',
-    tip: '적 수비군을 돌파해 상단 <b>적 성채</b>를 무너뜨리면 승리! <b>A 투석기</b>와 <b>D 공성추</b>를 적극 가동해 성벽을 파괴하세요!',
+    tip: '<b>적 성채</b> 파괴 시 승리 · <b>A 투석기·D 공성추</b>',
   },
 ];
 
@@ -985,34 +985,34 @@ export function getThemeCopy(sp: StageSpec): ThemeInfo {
     return {
       name: THEMES[1].name,
       badge: `병목 x3 · 좌측 직통 x2 · 중앙 x6(HP ${sp.cHP}) · 황금 화포(HP ${sp.turHP})`,
-      tip: `좌측 <b>x2</b>로 버티며 우측 <b>황금 화포(HP ${sp.turHP})</b>를 점령하면 <b>병력 +${sp.turReinforce} 지원</b>과 <b>${sp.turShells}발 광역 포격(피해 ${sp.turShellDmg})</b>으로 적군을 분쇄합니다!`,
+      tip: `<b>우측 화포(${sp.turHP})</b> 점령 시 자동 지원 · <b>중앙 x6(${sp.cHP})</b> 돌파`,
     };
   }
   if (sp.ti === 2) {
     return {
       name: THEMES[2].name,
       badge: `대교 x3 · 3단 +1 계단 · 중앙 x6(HP ${sp.cHP}) · 성기사 성소 ⚡${sp.shrineMax}`,
-      tip: `좌측 <b>+1 계단</b>과 중앙 <b>x6(HP ${sp.cHP})</b>로 버티며 우측 성소(<b>⚡${sp.shrineMax}</b>)로 <b>성기사 영웅(HP ${sp.heroHp}→${sp.heroAwkHp})</b>을 출격시키세요!`,
+      tip: `<b>우측 성소(${sp.shrineMax})</b> 충전 시 영웅 출격 · <b>좌측 +1×3</b> / <b>중앙 x6(${sp.cHP})</b>`,
     };
   }
   if (sp.ti === 3) {
     return {
       name: THEMES[3].name,
       badge: `병목 x3 · A 폭탄(${sp.bombAHp}) · B x3 · C x6(${sp.cHP}) · D 3연폭탄(${sp.bombDHp})`,
-      tip: `<b>A 단발폭탄(HP ${sp.bombAHp})</b>·<b>D 3연속 시차폭탄(HP ${sp.bombDHp})</b>은 무한 재장전되며 광역 <b>${sp.bombDmg}피해</b>로 적 밀집군을 초토화합니다!`,
+      tip: `<b>A 단발(${sp.bombAHp})·D 3연발(${sp.bombDHp})</b> 무한 폭격(${sp.bombDmg}피해) · <b>B x3 / C x6(${sp.cHP})</b>`,
     };
   }
   if (sp.ti === 4) {
     return {
       name: THEMES[4].name,
       badge: `공성전 · 성채 HP ${sp.castleMaxHp} · A 투석기(${sp.catapultHp}) · B x3 · C x6(${sp.cHP}) · D 공성추(${sp.ramChargeMax})`,
-      tip: `상단 <b>적 성채(HP ${sp.castleMaxHp})</b>를 무너뜨리면 승리! <b>A 투석기(-${sp.catapultCastleDmg})</b>와 <b>D 공성추(-${sp.ramCastleDmg})</b>로 성벽을 강타하고 <b>B x3 · C x6</b>로 진격하세요!`,
+      tip: `<b>적 성채(${sp.castleMaxHp})</b> 파괴 시 승리 · <b>A 투석기(-${sp.catapultCastleDmg})·D 공성추(-${sp.ramCastleDmg})</b>`,
     };
   }
   return {
     name: THEMES[0].name,
     badge: `병목 x3 · 좌측 x4(HP ${sp.lHP}) · 중앙 x6(HP ${sp.cHP}) · 우측 x2`,
-    tip: `우측 <b>x2</b>로 선봉을 저지하며 중앙 밧줄(<b>HP ${sp.cHP}</b>)을 끊어 <b>x6 → x3</b> 화력으로 후반 <b>3HP</b> 적군을 돌파하세요!`,
+    tip: `<b>중앙 x6(${sp.cHP})</b>·<b>좌측 x4(${sp.lHP})</b> 돌파 → <b>병목 x${sp.neck}</b> 진입`,
   };
 }
 

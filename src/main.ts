@@ -703,24 +703,24 @@ function showBriefModal(info: BriefingInfo): void {
   if (gm.cursedBanner) {
     gmItems.push({
       key: 'cursed',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">💀 저주 정화 배너</span> — 랜덤 공격로를 막고 아군을 흡수합니다. 정화하면 <b>4.5초간 황금 x2</b>로 반전! 오래 방치하면 <b>다른 공격로로 이동</b>합니다.</div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">💀 저주 배너</span> — 공격로 봉쇄 · 정화 시 <b>4.5초 황금 x2</b> · 방치 시 이동</div>',
     });
   } else if (gm.movingBanner) {
     gmItems.push({
       key: 'moving',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">✨ 이동 x2 배너</span> — 공격로 입구를 천천히 왕복합니다. 배너를 통과하는 아군 병력이 즉시 <b>x2 증폭</b>됩니다.</div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">✨ 이동 배너</span> — 입구 왕복 · 통과 아군 <b>x2 증폭</b></div>',
     });
   }
   if (gm.goldGoblin) {
     gmItems.push({
       key: 'goblin',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">💰 황금 고블린</span> — 웃음소리와 함께 대포 앞을 질주합니다. 처치 시 <b>영웅 즉시 출격 + 7초 황금 피버(연사+30% · +1명)</b> 발동!</div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">💰 황금 고블린</span> — 처치 시 <b>영웅 출격 + 7초 피버(연사+30%·+1명)</b></div>',
     });
   }
   if (gm.windZone) {
     gmItems.push({
       key: 'wind',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">🌪️ 속성 바람 지대</span> — 공격로에 랜덤 장판이 깔립니다. <b>💨 파랑</b>(게이트+2 · 영구 HP+2 · 이속+25%) / <b>🔥 빨강</b>(게이트÷2 · HP 절반 · 이속-25%)</div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">🌪️ 바람 지대</span> — <b>💨파랑</b>(게이트+2·HP+2·이속+25%) / <b>🔥빨강</b>(÷2·약화·-25%)</div>',
     });
   }
   const activeMuts = info.mutators ?? getStageMutators(info.stage, info.endless, S.unlocked);
@@ -729,14 +729,14 @@ function showBriefModal(info: BriefingInfo): void {
     if (!md) continue;
     gmItems.push({
       key: 'mutator',
-      html: `<div class="brief-gimmick-item"><span class="gm-title">🌀 돌연변이 · ${md.icon} ${md.name}</span> — ${md.desc}</div>`,
+      html: `<div class="brief-gimmick-item"><span class="gm-title">${md.icon} ${md.name}</span> — ${md.desc}</div>`,
     });
   }
   if (!info.endless && info.twinBossPair) {
     const [b1, b2] = info.twinBossPair;
     gmItems.push({
       key: 'twin',
-      html: `<div class="brief-gimmick-item"><span class="gm-title">⚔️ 쌍보스 강림 경보</span> — <b>${FINAL_BOSS_NAME[b1]}</b> + <b>${FINAL_BOSS_NAME[b2]}</b> 2종 동시 협공! (각 HP 72% · 2종 처치 시 대량 골드 보너스)</div>`,
+      html: `<div class="brief-gimmick-item"><span class="gm-title">⚔️ 쌍보스</span> — <b>${FINAL_BOSS_NAME[b1]}</b> + <b>${FINAL_BOSS_NAME[b2]}</b> (각 HP 72% · 토벌 보너스)</div>`,
     });
   }
   if (newMilestone) {
@@ -777,8 +777,8 @@ function showBriefModal(info: BriefingInfo): void {
     const tipTextDiv = cardTipEl.querySelector<HTMLElement>('div:last-child');
     if (tipTextDiv) {
       tipTextDiv.innerHTML = info.hasSynergy
-        ? '✨ <b>전술 카드 시너지 해금!</b> 최대 4장의 카드를 뽑고 짝을 맞추면 초월 시너지로 자동 진화합니다!'
-        : '🃏 <b>전술 카드 해금!</b> 전투 시작 즉시 1장을 고르고, 중·후반까지 최대 3장의 카드로 전장을 지배하세요!';
+        ? '✨ <b>시너지 해금!</b> 카드 4장 중 짝 맞추면 초월 진화'
+        : '🃏 <b>전술 카드</b> 최대 3장 선택 (시작 즉시 1장)';
     }
   }
   if (cardBadgeEl) {
@@ -1160,23 +1160,23 @@ function saveHiddenGimmicks(set: Set<GimmickTipKey>): void {
 const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = {
   moving: {
     head: '✨ 이동 x2 배너',
-    body: '공격로 입구를 천천히 왕복합니다. 배너를 통과하는 아군 병력이 즉시 <b>x2 증폭</b>됩니다.',
+    body: '공격로 입구 왕복 · 통과 아군 <b>x2 증폭</b>',
   },
   cursed: {
     head: '💀 저주 정화 배너',
-    body: '시작 2.5초 후 랜덤 공격로를 막고 아군을 흡수합니다. 정화하면 <b>4.5초간 황금 x2</b>로 반전되며, 오래 방치하면 다른 공격로로 이동합니다.',
+    body: '랜덤 공격로 봉쇄(아군 흡수) · 정화 시 <b>4.5초 황금 x2</b> · 방치 시 이동',
   },
   goblin: {
     head: '💰 황금 고블린',
-    body: '웃음소리와 함께 대포 앞을 질주합니다. 처치 시 <b>영웅 즉시 출격 + 7초 황금 피버(연사+30% · +1명)</b>가 발동합니다!',
+    body: '대포 앞 질주 · 처치 시 <b>영웅 출격 + 7초 피버(연사+30%·+1명)</b>',
   },
   wind: {
     head: '🌪️ 속성 바람 지대',
-    body: '공격로에 랜덤 장판이 깔립니다.<br><b>💨 파랑</b>: 게이트+2 · 영구 HP+2 · 이속+25%<br><b>🔥 빨강</b>: 게이트÷2 · HP 절반 · 이속-25%',
+    body: '<b>💨 파랑</b>: 게이트+2 · HP+2 · 이속+25%<br><b>🔥 빨강</b>: 게이트÷2 · HP÷2 · 이속-25%',
   },
   mutator: {
-    head: '🌀 전장 돌연변이 & 쌍보스 (ST 31+)',
-    body: 'ST 31부터 전장 규칙을 바꾸는 <b>돌연변이 6종</b>(ST 45+ 이중 돌연변이)이 적용되며, ST 35부터 5배수마다 <b>최종 보스 2종 쌍보스</b>가 동시 강림합니다!',
+    head: '🌀 돌연변이 & 쌍보스 (31+)',
+    body: 'ST 31+ <b>전장 돌연변이</b>(45+ 2종) · ST 35+ 5배수 <b>쌍보스 동시 강림</b>',
   },
 };
 
@@ -1624,7 +1624,7 @@ const actions: Record<string, () => void> = {
     if (typeof navigator.share === 'function') {
       navigator
         .share({
-          title: '캐논 러시: 크라우드 배틀',
+          title: '캐논 러시',
           text: '왕실 군단 배틀 같이 플레이해봐!',
           url,
         })
@@ -1640,7 +1640,7 @@ const actions: Record<string, () => void> = {
   },
   copyRecord: () => {
     copyStr(
-      `🏰 [캐논 러시: 크라우드 배틀]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)} · 무한 최고 ${S.bestEndless.toFixed(1)}초\n업그레이드: 연사 Lv.${S.upg.rate} / 병력 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
+      `🏰 [캐논 러시]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)} · 무한 최고 ${S.bestEndless.toFixed(1)}초\n업그레이드: 연사 Lv.${S.upg.rate} / 병력 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
     );
     shareToast('🏅 내 부대 전적과 게임 주소가 복사되었습니다!');
   },
