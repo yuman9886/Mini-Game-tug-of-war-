@@ -35,7 +35,7 @@ import type { StageSpec, SkillKey } from './stages';
 import { sfx } from './audio';
 import { SpatialGrid } from './SpatialGrid';
 import { pickTacticalCards } from './cards';
-import { preloadGameAssets, hasCustomAsset, getAssetBaseScale } from './assets';
+import { preloadGameAssets, hasCustomAsset, getAssetBaseScale, getCustomImage } from './assets';
 import {
   CELL,
   GW,
@@ -84,6 +84,7 @@ import {
   drawStageGates,
   drawUnderlayProps,
 } from './renderMap';
+import type { PropImageMap } from './renderMap';
 import {
   drawSiegeCastle,
   drawCannonBody,
@@ -150,6 +151,8 @@ export class BattleScene extends Phaser.Scene {
   private shotSeq = 0;
   private bannerX = W * 0.5;
   private readonly bannerHalfW = 38;
+  private movingBannerActive = false;
+  private propImgs: PropImageMap = {};
   private boostTimer = 7;
   private boostLaneIdx = 0;
 
@@ -256,6 +259,20 @@ export class BattleScene extends Phaser.Scene {
     if (!hasCustomAsset('unit-red-2')) this.createRedSoldierTexture('unit-red-2', 2);
     if (!hasCustomAsset('unit-red-3')) this.createRedSoldierTexture('unit-red-3', 3);
     if (!hasCustomAsset('unit-red-4')) this.createRedSoldierTexture('unit-red-4', 4);
+    this.propImgs = {
+      turret: getCustomImage(this, 'prop-turret'),
+      shrine: getCustomImage(this, 'prop-shrine'),
+      bombSingle: getCustomImage(this, 'prop-bomb-single'),
+      bombTriple: getCustomImage(this, 'prop-bomb-triple'),
+      catapult: getCustomImage(this, 'prop-catapult'),
+      ramWorkshop: getCustomImage(this, 'prop-ram-workshop'),
+      rope: getCustomImage(this, 'prop-rope'),
+      castle: getCustomImage(this, 'prop-castle'),
+      gateArch: getCustomImage(this, 'gate-arch'),
+      bannerMoving: getCustomImage(this, 'banner-moving'),
+      bannerLane: getCustomImage(this, 'banner-lane'),
+      bannerBoost: getCustomImage(this, 'banner-boost'),
+    };
     this.bakeBgTexture(0);
     this.bakeBgTexture(1);
     this.bakeBgTexture(2);
@@ -586,7 +603,7 @@ export class BattleScene extends Phaser.Scene {
   private bakeBgTexture(ti: number): void {
     const tex = this.textures.createCanvas(`bg-${ti}`, W, H);
     if (!tex) return;
-    drawBgMap(tex.getContext(), ti);
+    drawBgMap(tex.getContext(), ti, getCustomImage(this, `tile-${ti}`));
     tex.refresh();
   }
 
@@ -644,6 +661,7 @@ export class BattleScene extends Phaser.Scene {
     this.cardSpeedMult = 1;
     this.cardHeroHpMult = 1;
     this.bannerX = W * 0.5;
+    this.movingBannerActive = sp.endless || st >= 6;
     this.boostTimer = 7;
     this.boostLaneIdx = 0;
     if (!demo && !sp.endless && s.stage >= 10) {
@@ -1506,11 +1524,13 @@ export class BattleScene extends Phaser.Scene {
       if (!demo) sfx.fire();
     }
 
-    // Dynamic multiplier gimmicks: oscillating upper banner & 7s lane gate overcharge
-    const wbB = wallBounds(ti, NECK_Y - 36);
-    const bMin = wbB[0] + this.bannerHalfW + 6;
-    const bMax = wbB[1] - this.bannerHalfW - 6;
-    this.bannerX = (bMin + bMax) * 0.5 + Math.sin(this.timeSec * 1.15) * Math.max(0, (bMax - bMin) * 0.5);
+    // Dynamic multiplier gimmicks: oscillating upper banner (stage 6+ / endless) & 7s lane gate overcharge
+    if (this.movingBannerActive) {
+      const wbB = wallBounds(ti, NECK_Y - 36);
+      const bMin = wbB[0] + this.bannerHalfW + 6;
+      const bMax = wbB[1] - this.bannerHalfW - 6;
+      this.bannerX = (bMin + bMax) * 0.5 + Math.sin(this.timeSec * 1.15) * Math.max(0, (bMax - bMin) * 0.5);
+    }
     this.boostTimer -= dt;
     if (this.boostTimer <= 0) {
       this.boostTimer = 7;
@@ -2181,6 +2201,7 @@ export class BattleScene extends Phaser.Scene {
         this.multBlue(b, sp.neck, 'x' + sp.neck, '#c084fc');
       }
       if (
+        this.movingBannerActive &&
         !b.bannerUsed &&
         b.prevY >= NECK_Y - 36 &&
         b.y < NECK_Y - 36 &&
@@ -3033,7 +3054,7 @@ export class BattleScene extends Phaser.Scene {
     if (!gTex) return key;
     const ctx = gTex.getContext();
     ctx.clearRect(0, 0, W, H);
-    drawStageGates(ctx, ti, neck);
+    drawStageGates(ctx, ti, neck, this.propImgs);
     gTex.refresh();
     return key;
   }
@@ -3113,7 +3134,7 @@ export class BattleScene extends Phaser.Scene {
         ramChargeMax: this.ramChargeMax,
         lRope: this.lRope,
         cRope: this.cRope,
-      });
+      }, this.propImgs);
       this.underlayTex.refresh();
     }
 
@@ -3205,6 +3226,7 @@ export class BattleScene extends Phaser.Scene {
           castleMaxHP: this.castleMaxHP,
           castleFlash: this.castleFlash,
           timeSec: this.timeSec,
+          castleImg: this.propImgs.castle,
         });
         this.castleTex.refresh();
       }
@@ -3297,7 +3319,7 @@ export class BattleScene extends Phaser.Scene {
       if (this.actorPool[i].visible) this.actorPool[i].setVisible(false);
     }
 
-    const movingBanner = { x: this.bannerX, halfW: this.bannerHalfW, y: NECK_Y - 36 };
+    const movingBanner = this.movingBannerActive ? { x: this.bannerX, halfW: this.bannerHalfW, y: NECK_Y - 36 } : null;
     const boostedGate = this.getBoostedGateInfo(ti);
 
     const hasDynamic =
@@ -3346,6 +3368,9 @@ export class BattleScene extends Phaser.Scene {
       movingBanner,
       boostedGate,
       skipActorBody,
+      bannerMovingImg: this.propImgs.bannerMoving,
+      bannerBoostImg: this.propImgs.bannerBoost,
+      gateArchImg: this.propImgs.gateArch,
     });
 
     this.overlayTex.refresh();

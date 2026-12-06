@@ -26,6 +26,25 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'cannon-royal', path: 'assets/props/cannon-royal.png', displayH: 94 },
   { key: 'cannon-frost', path: 'assets/props/cannon-frost.png', displayH: 94 },
   { key: 'cannon-siege', path: 'assets/props/cannon-siege.png', displayH: 94 },
+  // Map props, gates & banners (12)
+  { key: 'prop-turret', path: 'assets/props/prop-turret.png', displayH: 64 },
+  { key: 'prop-shrine', path: 'assets/props/prop-shrine.png', displayH: 68 },
+  { key: 'prop-bomb-single', path: 'assets/props/prop-bomb-single.png', displayH: 60 },
+  { key: 'prop-bomb-triple', path: 'assets/props/prop-bomb-triple.png', displayH: 60 },
+  { key: 'prop-catapult', path: 'assets/props/prop-catapult.png', displayH: 64 },
+  { key: 'prop-ram-workshop', path: 'assets/props/prop-ram-workshop.png', displayH: 64 },
+  { key: 'prop-rope', path: 'assets/props/prop-rope.png', displayH: 32 },
+  { key: 'prop-castle', path: 'assets/props/prop-castle.png', displayH: 112 },
+  { key: 'gate-arch', path: 'assets/props/gate-arch.png', displayH: 60 },
+  { key: 'banner-moving', path: 'assets/props/banner-moving.png', displayH: 34 },
+  { key: 'banner-lane', path: 'assets/props/banner-lane.png', displayH: 30 },
+  { key: 'banner-boost', path: 'assets/props/banner-boost.png', displayH: 34 },
+  // Floor tiles (5)
+  { key: 'tile-0', path: 'assets/maps/tile-0.png', displayH: 108 },
+  { key: 'tile-1', path: 'assets/maps/tile-1.png', displayH: 108 },
+  { key: 'tile-2', path: 'assets/maps/tile-2.png', displayH: 108 },
+  { key: 'tile-3', path: 'assets/maps/tile-3.png', displayH: 108 },
+  { key: 'tile-4', path: 'assets/maps/tile-4.png', displayH: 108 },
 ];
 
 const MANIFEST_MAP: Record<string, SpriteAssetSpec> = Object.fromEntries(
@@ -59,6 +78,12 @@ export function preloadGameAssets(scene: Phaser.Scene): void {
 
 export function hasCustomAsset(key: string): boolean {
   return loadedCustomKeys.has(key);
+}
+
+export function getCustomImage(scene: Phaser.Scene, key: string): HTMLImageElement | null {
+  if (!loadedCustomKeys.has(key) || !scene.textures.exists(key)) return null;
+  const img = scene.textures.get(key)?.getSourceImage();
+  return img instanceof HTMLImageElement ? img : null;
 }
 
 export function getAssetBaseScale(scene: Phaser.Scene, key: string): number {

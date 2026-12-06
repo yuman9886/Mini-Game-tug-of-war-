@@ -159,6 +159,7 @@ function syncSkillDock(skills: HudSkillState[]): void {
       continue;
     }
     const def = SKILL_MAP[st.id];
+    btn.dataset.skill = st.id;
     btn.classList.remove('hidden', 'sk-ice', 'sk-toxic', 'sk-fire', 'ready', 'active', 'cooling');
     btn.classList.add(`sk-${def.theme}`);
     setText(`skillIco${i}`, def.icon);

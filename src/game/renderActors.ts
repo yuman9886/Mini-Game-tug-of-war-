@@ -19,6 +19,7 @@ export interface CastleRenderState {
   castleMaxHP: number;
   castleFlash: number;
   timeSec: number;
+  castleImg?: HTMLImageElement | null;
 }
 
 export interface OverlayActor {
@@ -42,6 +43,9 @@ export interface DynamicOverlayState {
   movingBanner?: { x: number; halfW: number; y: number } | null;
   boostedGate?: { x1: number; x2: number; y: number; lbl: string } | null;
   skipActorBody?: { giant?: boolean; overlord?: boolean; elite?: boolean; paladin?: boolean; ram?: boolean };
+  bannerMovingImg?: HTMLImageElement | null;
+  bannerBoostImg?: HTMLImageElement | null;
+  gateArchImg?: HTMLImageElement | null;
 }
 
 export function drawSiegeBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSec: number, skipBody = false): void {
@@ -615,64 +619,74 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
   const ratio = isSiege ? Math.max(0, Math.min(1, st.castleHP / Math.max(1, st.castleMaxHP))) : 1;
 
   ctx.save();
-  // Main Citadel Wall
-  const wallGrad = ctx.createLinearGradient(0, fortY - fortH, 0, fortY);
-  wallGrad.addColorStop(0, '#64748b');
-  wallGrad.addColorStop(0.5, '#334155');
-  wallGrad.addColorStop(1, '#1e293b');
-  ctx.fillStyle = wallGrad;
-  ctx.fillRect(pFL.x, fortY - fortH, fortW, fortH + 4);
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(pFL.x, fortY - fortH, fortW, fortH + 4);
+  if (st.castleImg) {
+    const img = st.castleImg;
+    const drawW = Math.min(W - 4, fortW + 84);
+    const drawH = Math.min(148, drawW * (img.height / Math.max(1, img.width)));
+    const drawX = W * 0.5 - drawW * 0.5;
+    const drawY = fortY - drawH + 16;
+    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  } else {
+    // Main Citadel Wall
+    const wallGrad = ctx.createLinearGradient(0, fortY - fortH, 0, fortY);
+    wallGrad.addColorStop(0, '#64748b');
+    wallGrad.addColorStop(0.5, '#334155');
+    wallGrad.addColorStop(1, '#1e293b');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(pFL.x, fortY - fortH, fortW, fortH + 4);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(pFL.x, fortY - fortH, fortW, fortH + 4);
 
-  // Golden-bronze Battlement Crenellations
-  ctx.fillStyle = '#94a3b8';
-  for (let bx = pFL.x + 2; bx < pFR.x - 6; bx += 13) {
-    ctx.fillRect(bx, fortY - fortH - 7, 8, 8);
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(bx, fortY - fortH - 7, 8, 2);
+    // Golden-bronze Battlement Crenellations
     ctx.fillStyle = '#94a3b8';
-  }
+    for (let bx = pFL.x + 2; bx < pFR.x - 6; bx += 13) {
+      ctx.fillRect(bx, fortY - fortH - 7, 8, 8);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(bx, fortY - fortH - 7, 8, 2);
+      ctx.fillStyle = '#94a3b8';
+    }
 
-  // Twin Citadel Keep Towers
-  for (const tx of [pFL.x + 4, pFR.x - 4]) {
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(tx - 16, fortY - fortH - 22, 32, fortH + 26);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(tx - 14, fortY - fortH - 20, 22, fortH + 22);
-    ctx.fillStyle = '#b45309';
+    // Twin Citadel Keep Towers
+    for (const tx of [pFL.x + 4, pFR.x - 4]) {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(tx - 16, fortY - fortH - 22, 32, fortH + 26);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(tx - 14, fortY - fortH - 20, 22, fortH + 22);
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.moveTo(tx, fortY - fortH - 42);
+      ctx.lineTo(tx + 19, fortY - fortH - 20);
+      ctx.lineTo(tx - 19, fortY - fortH - 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(tx, fortY - fortH - 42);
+      ctx.lineTo(tx + 4, fortY - fortH - 20);
+      ctx.lineTo(tx - 19, fortY - fortH - 20);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Center Imperial Iron Gate (cracks visually as castleHP drops)
+    const gx = W * 0.5;
+    ctx.fillStyle = '#090d16';
     ctx.beginPath();
-    ctx.moveTo(tx, fortY - fortH - 42);
-    ctx.lineTo(tx + 19, fortY - fortH - 20);
-    ctx.lineTo(tx - 19, fortY - fortH - 20);
+    ctx.arc(gx, fortY - 14, 24, Math.PI, 0);
+    ctx.lineTo(gx + 24, fortY + 4);
+    ctx.lineTo(gx - 24, fortY + 4);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(tx, fortY - fortH - 42);
-    ctx.lineTo(tx + 4, fortY - fortH - 20);
-    ctx.lineTo(tx - 19, fortY - fortH - 20);
-    ctx.closePath();
-    ctx.fill();
+    ctx.arc(gx, fortY - 14, 24, Math.PI, 0);
+    ctx.stroke();
   }
-
-  // Center Imperial Iron Gate (cracks visually as castleHP drops)
-  const gx = W * 0.5;
-  ctx.fillStyle = '#090d16';
-  ctx.beginPath();
-  ctx.arc(gx, fortY - 14, 24, Math.PI, 0);
-  ctx.lineTo(gx + 24, fortY + 4);
-  ctx.lineTo(gx - 24, fortY + 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#fbbf24';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(gx, fortY - 14, 24, Math.PI, 0);
-  ctx.stroke();
 
   // Structural damage cracks & embers based on remaining HP
+  const gx = W * 0.5;
   if (isSiege && ratio < 0.72) {
     ctx.strokeStyle = '#090d16';
     ctx.lineWidth = 2.2;
@@ -1115,6 +1129,8 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
       '✨ x2',
       '#f59e0b',
       '#b45309',
+      st.bannerMovingImg,
+      st.gateArchImg,
     );
   }
   if (st.boostedGate) {
@@ -1126,6 +1142,8 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
       st.boostedGate.lbl,
       '#fde047',
       '#d97706',
+      st.bannerBoostImg,
+      st.gateArchImg,
     );
   }
   const { actors, skipActorBody } = st;
