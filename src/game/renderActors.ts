@@ -12,6 +12,7 @@ import type {
   TracerFx,
   RingFx,
   PopFx,
+  RuneTotemState,
 } from './types';
 
 export interface CastleRenderState {
@@ -43,6 +44,7 @@ export interface DynamicOverlayState {
   timeSec: number;
   movingBanner?: { x: number; halfW: number; y: number } | null;
   boostedGate?: { x1: number; x2: number; y: number; lbl: string } | null;
+  totem?: RuneTotemState | null;
   skipActorBody?: { giant?: boolean; overlord?: boolean; elite?: boolean; paladin?: boolean; ram?: boolean };
   bannerMovingImg?: HTMLImageElement | null;
   bannerBoostImg?: HTMLImageElement | null;
@@ -1154,6 +1156,90 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
       st.bannerBoostImg,
       st.gateArchImg,
     );
+  }
+  if (st.totem && st.totem.active) {
+    const tm = st.totem;
+    const p = projectPoint(tm.x, tm.y);
+    const s = p.s;
+    const pulse = 0.72 + Math.sin(st.timeSec * 6) * 0.25;
+    const hpRatio = Math.max(0, Math.min(1, tm.hp / Math.max(1, tm.maxHp)));
+    const redRatio = Math.max(0, Math.min(1, tm.redProg / Math.max(0.1, tm.redMax)));
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(s, s);
+
+    // Outer arcane ground aura + red capture progress ring
+    ctx.fillStyle = 'rgba(15,23,42,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 23, 10.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(96,165,250,${0.45 * pulse})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 21, 9.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (redRatio > 0.01) {
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 24, 11, 0, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * redRatio);
+      ctx.stroke();
+    }
+
+    // Ancient stone obelisk pedestal & tapered pillar
+    ctx.fillStyle = '#1e293b';
+    rRect(ctx, -14, -6, 28, 10, 3);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.moveTo(-10, -5);
+    ctx.lineTo(-7, -36);
+    ctx.lineTo(0, -45);
+    ctx.lineTo(7, -36);
+    ctx.lineTo(10, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing arcane rune crystal core
+    ctx.fillStyle = `rgba(56,189,248,${pulse})`;
+    ctx.beginPath();
+    ctx.moveTo(0, -34);
+    ctx.lineTo(4.5, -24);
+    ctx.lineTo(0, -14);
+    ctx.lineTo(-4.5, -24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.arc(0, -24, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Blue capture HP bar above obelisk
+    const bw = 38;
+    ctx.fillStyle = '#0f172a';
+    rRect(ctx, -bw * 0.5 - 1, -55, bw + 2, 7, 2.5);
+    ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    rRect(ctx, -bw * 0.5, -54, bw * hpRatio, 5, 2);
+    ctx.fill();
+    ctx.font = '900 10px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.6;
+    const lbl = `🔮 ${Math.ceil(tm.hp)}`;
+    ctx.strokeText(lbl, 0, -58);
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillText(lbl, 0, -58);
+
+    ctx.restore();
   }
   const { actors, skipActorBody } = st;
   actors.sort((a, b) => a.y - b.y);

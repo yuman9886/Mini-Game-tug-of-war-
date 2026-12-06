@@ -274,6 +274,40 @@ export function unitPerspScale(s: number): number {
   return s * boost;
 }
 
+export interface StageGimmicks {
+  movingBanner: boolean;
+  cursedBanner: boolean;
+  runeTotem: boolean;
+  windZone: boolean;
+}
+
+export function getStageGimmicks(st: number, endless: boolean, unlocked = st): StageGimmicks {
+  const lv = endless ? unlocked : st;
+  if (lv <= 5) {
+    return { movingBanner: false, cursedBanner: false, runeTotem: false, windZone: false };
+  }
+  if (lv <= 10) {
+    return { movingBanner: true, cursedBanner: false, runeTotem: false, windZone: false };
+  }
+  if (lv <= 15) {
+    return { movingBanner: true, cursedBanner: true, runeTotem: false, windZone: false };
+  }
+  if (lv <= 20) {
+    return { movingBanner: true, cursedBanner: true, runeTotem: true, windZone: false };
+  }
+  if (endless || st % 5 === 0) {
+    return { movingBanner: true, cursedBanner: true, runeTotem: true, windZone: true };
+  }
+  const rot = (st - 21) % 3;
+  if (rot === 0) {
+    return { movingBanner: true, cursedBanner: true, runeTotem: false, windZone: true };
+  }
+  if (rot === 1) {
+    return { movingBanner: false, cursedBanner: false, runeTotem: true, windZone: true };
+  }
+  return { movingBanner: true, cursedBanner: true, runeTotem: true, windZone: false };
+}
+
 export const UPG_STEP = {
   rate: 0.09,
   multi: 0.35,

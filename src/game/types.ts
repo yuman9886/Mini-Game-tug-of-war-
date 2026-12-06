@@ -203,6 +203,27 @@ export const HERO_BODY_RAD = 17;
 export const HERO_COLLIDE_DIST = HERO_BODY_RAD + RED_HIT_RAD;
 export const HERO_MIN_Y = 210;
 export const SIEGE_GATE_Y = 194;
+export const MOVING_BANNER_Y = 452 - 56;
+
+export interface RuneTotemState {
+  active: boolean;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  redProg: number;
+  redMax: number;
+}
+
+export interface WindZoneState {
+  active: boolean;
+  side: 'L' | 'R';
+  kind: 'tailwind' | 'headwind';
+  y1: number;
+  y2: number;
+  rem: number;
+  maxDur: number;
+}
 
 export const BARREL_19: Array<[number, number]> = [[0, 0]];
 for (let a0 = 0; a0 < 6; a0++) {

@@ -30,11 +30,12 @@ import {
   projectPoint,
   unitPerspScale,
   getSpec,
+  getStageGimmicks,
   getEnemySpawnRate,
   getEnemyHpForTime,
   wallBounds,
 } from './stages';
-import type { StageSpec, SkillKey } from './stages';
+import type { StageSpec, StageGimmicks, SkillKey } from './stages';
 import { sfx } from './audio';
 import { SpatialGrid } from './SpatialGrid';
 import { pickTacticalCards } from './cards';
@@ -57,6 +58,7 @@ import {
   HERO_COLLIDE_DIST,
   HERO_MIN_Y,
   SIEGE_GATE_Y,
+  MOVING_BANNER_Y,
   swapPop,
 } from './types';
 import type {
@@ -79,6 +81,8 @@ import type {
   CardKey,
   TacticalCardDef,
   BriefingInfo,
+  RuneTotemState,
+  WindZoneState,
 } from './types';
 import {
   drawBlueSoldier,
@@ -155,6 +159,18 @@ export class BattleScene extends Phaser.Scene {
   private bannerX = W * 0.5;
   private readonly bannerHalfW = 38;
   private movingBannerActive = false;
+  private gimmicks: StageGimmicks = { movingBanner: false, cursedBanner: false, runeTotem: false, windZone: false };
+  private bannerPurifiedTimer = 0;
+  private bannerPurifyMax = 16;
+  private bannerPurifyHp = 16;
+  private totem: RuneTotemState = { active: false, x: 210, y: 300, hp: 18, maxHp: 18, redProg: 0, redMax: 7 };
+  private nextTotemSec = 9;
+  private totemSide: -1 | 1 = -1;
+  private totemBlueBuff = 0;
+  private totemRedBuff = 0;
+  private wind: WindZoneState = { active: false, side: 'L', kind: 'tailwind', y1: 185, y2: NECK_Y - 22, rem: 0, maxDur: 6.5 };
+  private nextWindSec = 6;
+  private windSeq = 0;
   private propImgs: PropImageMap = {};
   private boostTimer = 7;
   private boostLaneIdx = 0;
@@ -193,9 +209,13 @@ export class BattleScene extends Phaser.Scene {
   private grid = new SpatialGrid();
 
   private bgImg!: Phaser.GameObjects.Image;
+  private windGfx!: Phaser.GameObjects.Graphics;
   private underlayTex!: Phaser.Textures.CanvasTexture;
   private propLeftImg!: Phaser.GameObjects.Image;
   private propRightImg!: Phaser.GameObjects.Image;
+  private movingBannerGfx!: Phaser.GameObjects.Graphics;
+  private movingBannerSpr!: Phaser.GameObjects.Image;
+  private movingBannerTxt!: Phaser.GameObjects.Text;
   private overlayTex!: Phaser.Textures.CanvasTexture;
   private overlayImg!: Phaser.GameObjects.Image;
   private castleTex!: Phaser.Textures.CanvasTexture;
@@ -285,6 +305,7 @@ export class BattleScene extends Phaser.Scene {
     this.bakeBgTexture(4);
 
     this.bgImg = this.add.image(W * 0.5, H * 0.5, `bg-baked-${this.spec.ti}`).setDepth(0);
+    this.windGfx = this.add.graphics().setDepth(2);
 
     const uTex = this.textures.createCanvas('underlay', W, H);
     const oTex = this.textures.createCanvas('overlay', W, H);
@@ -300,6 +321,21 @@ export class BattleScene extends Phaser.Scene {
     this.propLeftImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.propRightImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.castleImg = this.add.image(W * 0.5, 120, 'castle-layer').setDepth(3).setVisible(this.spec.ti === 4);
+    this.movingBannerGfx = this.add.graphics().setDepth(16.9);
+    const mbKey = hasCustomAsset('banner-moving') ? 'banner-moving' : 'unit-blue';
+    this.movingBannerSpr = this.add.image(-100, -100, mbKey).setOrigin(0.5, 0.5).setDepth(17.0).setVisible(false);
+    this.movingBannerTxt = this.add
+      .text(-100, -100, '✨ x2', {
+        fontFamily: "'Pretendard Variable',Pretendard,-apple-system,sans-serif",
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#0f172a',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(17.1)
+      .setVisible(false);
     this.gatesImg = this.add.image(W * 0.5, H * 0.5, this.ensureGatesTexture(this.spec.ti, this.spec.neck)).setDepth(18);
     this.aimGfx = this.add.graphics().setDepth(19);
     this.overlayImg = this.add.image(W * 0.5, H * 0.5, 'overlay').setDepth(20).setVisible(false);
@@ -672,7 +708,27 @@ export class BattleScene extends Phaser.Scene {
     this.cardSpeedMult = 1;
     this.cardHeroHpMult = 1;
     this.bannerX = W * 0.5;
-    this.movingBannerActive = sp.endless || st >= 6;
+    this.gimmicks = getStageGimmicks(st, sp.endless, s.unlocked);
+    this.movingBannerActive = this.gimmicks.movingBanner;
+    this.bannerPurifyMax = Math.round((14 + Math.max(0, st - 11) * 2.0) * (sp.hard ? 1.15 : 1));
+    this.bannerPurifyHp = this.bannerPurifyMax;
+    this.bannerPurifiedTimer = 0;
+    this.totem = { active: false, x: 210, y: 300, hp: 18, maxHp: 18, redProg: 0, redMax: 7 };
+    this.nextTotemSec = 9;
+    this.totemSide = -1;
+    this.totemBlueBuff = 0;
+    this.totemRedBuff = 0;
+    this.wind = {
+      active: false,
+      side: 'L',
+      kind: 'tailwind',
+      y1: sp.ti === 4 ? SIEGE_GATE_Y + 24 : 185,
+      y2: NECK_Y - 22,
+      rem: 0,
+      maxDur: 6.5,
+    };
+    this.nextWindSec = 6;
+    this.windSeq = 0;
     this.boostTimer = 7;
     this.boostLaneIdx = 0;
     if (!demo && !sp.endless && s.stage >= 10) {
@@ -1597,12 +1653,57 @@ export class BattleScene extends Phaser.Scene {
       if (!demo) sfx.fire();
     }
 
-    // Dynamic multiplier gimmicks: oscillating upper banner (stage 6+ / endless) & 7s lane gate overcharge
+    // Dynamic multiplier gimmicks: oscillating upper banner (MOVING_BANNER_Y) & 7s lane gate overcharge
     if (this.movingBannerActive) {
-      const wbB = wallBounds(ti, NECK_Y - 36);
+      const wbB = wallBounds(ti, MOVING_BANNER_Y);
       const bMin = wbB[0] + this.bannerHalfW + 6;
       const bMax = wbB[1] - this.bannerHalfW - 6;
       this.bannerX = (bMin + bMax) * 0.5 + Math.sin(this.timeSec * 1.15) * Math.max(0, (bMax - bMin) * 0.5);
+      if (this.gimmicks.cursedBanner && this.bannerPurifiedTimer > 0) {
+        this.bannerPurifiedTimer = Math.max(0, this.bannerPurifiedTimer - dt);
+        if (this.bannerPurifiedTimer <= 0) {
+          this.bannerPurifyHp = this.bannerPurifyMax;
+        }
+      }
+    }
+    this.totemBlueBuff = Math.max(0, this.totemBlueBuff - dt);
+    this.totemRedBuff = Math.max(0, this.totemRedBuff - dt);
+    if (!demo && this.gimmicks.runeTotem && !this.totem.active && this.timeSec >= this.nextTotemSec) {
+      const ty = ti === 4 ? SIEGE_GATE_Y + 78 : NECK_Y - 125;
+      const wbT = wallBounds(ti, ty);
+      const tx = this.totemSide < 0 ? wbT[0] + 54 : wbT[1] - 54;
+      this.totemSide = this.totemSide < 0 ? 1 : -1;
+      const maxHp = Math.round((18 + Math.max(0, this.activeStage - 16) * 2.5) * (sp.hard ? 1.15 : 1));
+      this.totem = { active: true, x: tx, y: ty, hp: maxHp, maxHp, redProg: 0, redMax: 7.0 };
+      this.rings.push({ x: tx, y: ty, r: 8, max: 42, col: '#38bdf8' });
+      this.addPop(tx, ty - 24, '🔮 룬 토템 출현!', '#bae6fd');
+    }
+    if (!demo && this.gimmicks.windZone) {
+      if (this.wind.active) {
+        this.wind.rem -= dt;
+        if (this.wind.rem <= 0) {
+          this.wind.active = false;
+          this.wind.rem = 0;
+          this.nextWindSec = this.timeSec + 7.5;
+        }
+      } else if (this.timeSec >= this.nextWindSec) {
+        const side: 'L' | 'R' = this.windSeq % 2 === 0 ? 'L' : 'R';
+        const kind: 'tailwind' | 'headwind' = Math.floor(this.windSeq / 2) % 2 === 0 ? 'tailwind' : 'headwind';
+        this.windSeq++;
+        this.wind = {
+          active: true,
+          side,
+          kind,
+          y1: ti === 4 ? SIEGE_GATE_Y + 24 : 185,
+          y2: NECK_Y - 22,
+          rem: 6.5,
+          maxDur: 6.5,
+        };
+        const wyMid = (this.wind.y1 + this.wind.y2) * 0.5;
+        const wbW = wallBounds(ti, wyMid);
+        const wxPop = side === 'L' ? wbW[0] + (wbW[1] - wbW[0]) * 0.25 : wbW[0] + (wbW[1] - wbW[0]) * 0.75;
+        this.addPop(wxPop, wyMid, kind === 'tailwind' ? '🌪️ 순풍 지대!' : '🌪️ 역풍 지대!', kind === 'tailwind' ? '#7dd3fc' : '#fda4af');
+      }
     }
     this.boostTimer -= dt;
     if (this.boostTimer <= 0) {
@@ -2169,8 +2270,9 @@ export class BattleScene extends Phaser.Scene {
         }
       }
       b.prevX = b.x;
-      b.x += vx * dt;
-      b.y += vy * dt;
+      const blueBuffSpd = (this.totemBlueBuff > 0 ? 1.3 : 1.0) * this.getWindMult(b.x, b.y, true);
+      b.x += vx * blueBuffSpd * dt;
+      b.y += vy * blueBuffSpd * dt;
 
       if (sp.isSiege && b.y <= SIEGE_GATE_Y + 8) {
         b.dead = true;
@@ -2280,12 +2382,54 @@ export class BattleScene extends Phaser.Scene {
       if (
         this.movingBannerActive &&
         !b.bannerUsed &&
-        b.prevY >= NECK_Y - 36 &&
-        b.y < NECK_Y - 36 &&
+        b.prevY >= MOVING_BANNER_Y &&
+        b.y < MOVING_BANNER_Y &&
         Math.abs(b.x - this.bannerX) <= this.bannerHalfW
       ) {
         b.bannerUsed = true;
-        this.multBlue(b, 2, '✨x2', '#fde047');
+        if (!this.gimmicks.cursedBanner || this.bannerPurifiedTimer > 0) {
+          this.multBlue(b, 2, '✨x2', '#fde047');
+        } else {
+          b.power -= 1;
+          if (b.power <= 0) b.dead = true;
+          this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - Math.max(1, rDmg * 0.85));
+          if (this.rings.length < 36) {
+            this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 16, col: '#f43f5e' });
+          }
+          if (this.bannerPurifyHp <= 0) {
+            this.bannerPurifiedTimer = 7.0;
+            this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 10, max: 52, col: '#fde047' });
+            this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '✨ 저주 정화! 7초간 x2!', '#fde047');
+            if (!demo) {
+              sfx.ropeBreak();
+              this.addShake(3.2);
+            }
+          }
+        }
+      }
+      if (!b.dead && this.totem.active) {
+        const tdx = b.x - this.totem.x;
+        const tdy = b.y - this.totem.y;
+        if (tdx * tdx + tdy * tdy <= 26 * 26) {
+          this.totem.hp -= Math.max(1, rDmg) * Math.min(2, b.power);
+          b.power -= 1;
+          if (b.power <= 0) b.dead = true;
+          if (this.rings.length < 36 && Math.random() < 0.35) {
+            this.rings.push({ x: this.totem.x, y: this.totem.y, r: 5, max: 20, col: '#38bdf8' });
+          }
+          if (this.totem.hp <= 0) {
+            this.totem.active = false;
+            this.nextTotemSec = this.timeSec + 18;
+            this.totemBlueBuff = 7.0;
+            this.rings.push({ x: this.totem.x, y: this.totem.y, r: 12, max: 68, col: '#38bdf8' });
+            this.addPop(this.totem.x, this.totem.y - 22, '🔮 룬 선점! 7초 광폭화!', '#bae6fd');
+            if (!demo) {
+              this.cb.onBanner?.('🔮 룬 선점! 아군 이속+30% & 폭발!');
+              sfx.heroSpawn();
+              this.addShake(4.2);
+            }
+          }
+        }
       }
       const wbb = wallBounds(ti, b.y);
       b.x = Math.max(wbb[0] + 5, Math.min(wbb[1] - 5, b.x));
@@ -2548,9 +2692,10 @@ export class BattleScene extends Phaser.Scene {
       r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
       if (r.slowTimer <= 0) r.slowStrength = 0;
       const unitSlow = r.slowTimer > 0 ? 1 - (r.slowStrength ?? 0.4) : 1.0;
+      const redBuffSpd = (this.totemRedBuff > 0 ? 1.22 : 1.0) * this.getWindMult(r.x, r.y, false);
       r.prevX = r.x;
-      r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
-      r.y += r.vy * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
+      r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * redBuffSpd * dt;
+      r.y += r.vy * bossSpdScale * freezeSlow * cardSlow * unitSlow * redBuffSpd * dt;
       const wb4 = wallBounds(ti, r.y);
       r.x = Math.max(wb4[0] + RED_WALL_PAD, Math.min(wb4[1] - RED_WALL_PAD, r.x));
       this.enforceDividerWalls(r.prevX, r, ti, 9);
@@ -2637,6 +2782,44 @@ export class BattleScene extends Phaser.Scene {
             this.addPop(r.x, r.y - 22, `⚔️ 휩쓸기!`, '#fda4af');
           } else {
             r.cleaveCd = 0.25;
+          }
+        }
+      }
+    }
+
+    if (this.totem.active) {
+      let touchCnt = 0;
+      const tx = this.totem.x;
+      const ty = this.totem.y;
+      for (let i = 0; i < this.red.length; i++) {
+        const rr = this.red[i];
+        if (rr.dead) continue;
+        const dx = rr.x - tx;
+        const dy = rr.y - ty;
+        if (dx * dx + dy * dy <= 28 * 28) touchCnt++;
+      }
+      if (touchCnt > 0) {
+        this.totem.redProg += Math.min(2.4 * dt, touchCnt * 0.55 * dt);
+        if (this.totem.redProg >= this.totem.redMax) {
+          this.totem.active = false;
+          this.nextTotemSec = this.timeSec + 18;
+          this.totemRedBuff = 5.0;
+          const healR2 = 75 * 75;
+          for (let i = 0; i < this.red.length; i++) {
+            const rr = this.red[i];
+            if (rr.dead) continue;
+            const dx = rr.x - tx;
+            const dy = rr.y - ty;
+            if (dx * dx + dy * dy <= healR2) {
+              rr.hp = Math.min(rr.maxHp + 1, rr.hp + 1);
+            }
+          }
+          this.rings.push({ x: tx, y: ty, r: 12, max: 75, col: '#f43f5e' });
+          this.addPop(tx, ty - 22, '⚠️ 적군 룬 탈취!', '#fda4af');
+          if (!demo) {
+            this.cb.onBanner?.('⚠️ 적군 룬 탈취! 5초간 진격 가속!');
+            sfx.bossWarn();
+            this.addShake(3.8);
           }
         }
       }
@@ -2950,10 +3133,15 @@ export class BattleScene extends Phaser.Scene {
                 }
                 const siegeProc = bu.variant === 'siege' && Math.random() < canSt.siegeExplodeChance;
                 const cardProc = !demo && this.cardExplodeChance > 0 && Math.random() < this.cardExplodeChance;
-                if (siegeProc || cardProc) {
+                const totemProc = !demo && this.totemBlueBuff > 0 && Math.random() < 0.3;
+                if (siegeProc || cardProc || totemProc) {
                   const ex = rr.x;
                   const ey = rr.y;
-                  const rad = cardProc ? Math.max(26, canSt.siegeExplodeRadius) : canSt.siegeExplodeRadius;
+                  const rad = cardProc
+                    ? Math.max(26, canSt.siegeExplodeRadius)
+                    : siegeProc
+                      ? canSt.siegeExplodeRadius
+                      : 24;
                   const exDmg = siegeProc ? canSt.siegeExplodeDmg : 1;
                   const rad2 = rad * rad;
                   const ecx = (ex / CELL) | 0;
@@ -2982,7 +3170,13 @@ export class BattleScene extends Phaser.Scene {
                     }
                   }
                   if (this.rings.length < 36) {
-                    this.rings.push({ x: ex, y: ey, r: 5, max: rad + 2, col: '#f97316' });
+                    this.rings.push({
+                      x: ex,
+                      y: ey,
+                      r: 5,
+                      max: rad + 2,
+                      col: totemProc && !siegeProc && !cardProc ? '#38bdf8' : '#f97316',
+                    });
                   }
                 }
               }
@@ -3221,9 +3415,150 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private getWindMult(x: number, y: number, isBlue: boolean): number {
+    if (!this.wind.active || y < this.wind.y1 || y > this.wind.y2) return 1;
+    const wb = wallBounds(this.spec.ti, y);
+    const mid = (wb[0] + wb[1]) * 0.5;
+    const inSide = this.wind.side === 'L' ? x <= mid : x >= mid;
+    if (!inSide) return 1;
+    if (this.wind.kind === 'tailwind') return isBlue ? 1.35 : 0.82;
+    return isBlue ? 0.78 : 1.2;
+  }
+
+  private updateWindVisual(ti: number): void {
+    const g = this.windGfx;
+    g.clear();
+    if (!this.wind.active) return;
+    const { side, kind, y1, y2 } = this.wind;
+    const isTail = kind === 'tailwind';
+    const fillCol = isTail ? 0x38bdf8 : 0xf43f5e;
+    const lineCol = isTail ? 0xbae6fd : 0xfda4af;
+    const wb1 = wallBounds(ti, y1);
+    const wb2 = wallBounds(ti, y2);
+    const m1 = (wb1[0] + wb1[1]) * 0.5;
+    const m2 = (wb2[0] + wb2[1]) * 0.5;
+    const tl = projectPoint(side === 'L' ? wb1[0] + 4 : m1, y1);
+    const tr = projectPoint(side === 'L' ? m1 : wb1[1] - 4, y1);
+    const bl = projectPoint(side === 'L' ? wb2[0] + 4 : m2, y2);
+    const br = projectPoint(side === 'L' ? m2 : wb2[1] - 4, y2);
+
+    g.fillStyle(fillCol, 0.16);
+    g.beginPath();
+    g.moveTo(tl.x, tl.y);
+    g.lineTo(tr.x, tr.y);
+    g.lineTo(br.x, br.y);
+    g.lineTo(bl.x, bl.y);
+    g.closePath();
+    g.fillPath();
+
+    g.lineStyle(1.4, lineCol, 0.36);
+    g.strokePath();
+
+    // 4 flowing wind chevron streams
+    const phase = (this.timeSec * 0.85) % 1;
+    g.lineStyle(1.8, lineCol, 0.55);
+    for (let k = 0; k < 4; k++) {
+      const tRaw = (phase + k * 0.25) % 1;
+      const t = isTail ? 1 - tRaw : tRaw;
+      const wy = y1 + (y2 - y1) * t;
+      const wb = wallBounds(ti, wy);
+      const mid = (wb[0] + wb[1]) * 0.5;
+      const lx = side === 'L' ? wb[0] + 10 : mid + 8;
+      const rx = side === 'L' ? mid - 8 : wb[1] - 10;
+      const cx = (lx + rx) * 0.5;
+      const pL = projectPoint(cx - 14, wy + (isTail ? 7 : -7));
+      const pC = projectPoint(cx, wy);
+      const pR = projectPoint(cx + 14, wy + (isTail ? 7 : -7));
+      g.beginPath();
+      g.moveTo(pL.x, pL.y);
+      g.lineTo(pC.x, pC.y);
+      g.lineTo(pR.x, pR.y);
+      g.strokePath();
+    }
+  }
+
+  private updateMovingBannerVisual(): void {
+    const g = this.movingBannerGfx;
+    g.clear();
+    if (!this.movingBannerActive) {
+      if (this.movingBannerSpr.visible) this.movingBannerSpr.setVisible(false);
+      if (this.movingBannerTxt.visible) this.movingBannerTxt.setVisible(false);
+      return;
+    }
+    const p1 = projectPoint(this.bannerX - this.bannerHalfW, MOVING_BANNER_Y);
+    const p2 = projectPoint(this.bannerX + this.bannerHalfW, MOVING_BANNER_Y);
+    const s = p1.s;
+    const gx1 = p1.x;
+    const gx2 = p2.x;
+    const gy = p1.y;
+    const pillarH = 24 * s;
+    const pillarW = Math.max(2.2, 3.2 * s);
+    const signH = 18 * s;
+    const signY = gy - pillarH - signH * 0.4;
+    const bw = Math.max(20, gx2 - gx1 - 2);
+    const midX = (gx1 + gx2) * 0.5;
+    const midY = signY + signH * 0.5;
+
+    const isCursed = this.gimmicks.cursedBanner && this.bannerPurifiedTimer <= 0;
+    const curtainCol = isCursed ? 0xf43f5e : 0xf59e0b;
+
+    // Ground threshold shadow + translucent energy curtain
+    g.fillStyle(0x000000, 0.25);
+    g.fillRect(gx1 + 1, gy - 2 * s, gx2 - gx1 - 2, 4 * s);
+    g.fillStyle(curtainCol, 0.22);
+    g.fillRect(gx1 + pillarW * 0.4, signY + signH * 0.85, gx2 - gx1 - pillarW * 0.8, gy - (signY + signH * 0.85));
+
+    // Slim 2.5D dark-steel & bronze posts
+    for (const px of [gx1, gx2]) {
+      g.fillStyle(0x1e293b, 1);
+      g.fillRect(px - pillarW * 0.5, gy - pillarH, pillarW, pillarH + 2 * s);
+      g.lineStyle(1, 0x0f172a, 1);
+      g.strokeRect(px - pillarW * 0.5, gy - pillarH, pillarW, pillarH + 2 * s);
+      g.fillStyle(0xcfa56a, 1);
+      g.fillRect(px - pillarW * 0.72, gy - pillarH - 2.2 * s, pillarW * 1.44, 2.6 * s);
+    }
+
+    const hasSpr = hasCustomAsset('banner-moving') && this.textures.exists('banner-moving');
+    if (hasSpr) {
+      const frame = this.textures.getFrame('banner-moving');
+      const iw = frame?.width ?? 1;
+      const ih = frame?.height ?? 1;
+      const imgW = bw + 4 * s;
+      const imgH = Math.min(signH * 1.18, Math.max(signH, imgW * (ih / Math.max(1, iw))));
+      if (this.movingBannerSpr.texture?.key !== 'banner-moving') {
+        this.movingBannerSpr.setTexture('banner-moving');
+      }
+      this.movingBannerSpr.setPosition(midX, midY).setDisplaySize(imgW, imgH);
+      if (isCursed) this.movingBannerSpr.setTint(0xf43f5e);
+      else this.movingBannerSpr.clearTint();
+      if (!this.movingBannerSpr.visible) this.movingBannerSpr.setVisible(true);
+    } else {
+      if (this.movingBannerSpr.visible) this.movingBannerSpr.setVisible(false);
+      g.fillStyle(0x0f172a, 1);
+      g.fillRoundedRect(gx1 + 1, signY + 2.5 * s, bw, signH, 4 * s);
+      g.fillStyle(isCursed ? 0xe11d48 : 0xf59e0b, 1);
+      g.fillRoundedRect(gx1 + 1, signY, bw, signH, 4 * s);
+      g.lineStyle(1.4, 0xe2e8f0, 1);
+      g.strokeRoundedRect(gx1 + 1, signY, bw, signH, 4 * s);
+    }
+
+    const lbl = isCursed
+      ? `💀 정화 ${Math.ceil(this.bannerPurifyHp)}`
+      : this.gimmicks.cursedBanner && this.bannerPurifiedTimer > 0
+        ? `✨x2 ${Math.ceil(this.bannerPurifiedTimer)}s`
+        : '✨ x2';
+    const fontPx = Math.max(10, Math.round(12.5 * s));
+    this.movingBannerTxt.setPosition(midX, midY).setFontSize(fontPx);
+    if (this.movingBannerTxt.text !== lbl) this.movingBannerTxt.setText(lbl);
+    if (!this.movingBannerTxt.visible) this.movingBannerTxt.setVisible(true);
+  }
+
   private renderFrame(): void {
     const sp = this.spec;
     const ti = sp.ti;
+
+    this.updateWindVisual(ti);
+    this.updateMovingBannerVisual();
 
     // 1. 기물·밧줄 레이어 (변경될 때만 GPU 업로드, 3D 투영 좌표)
     if (this.underlayDirty) {
@@ -3435,12 +3770,12 @@ export class BattleScene extends Phaser.Scene {
       if (this.actorPool[i].visible) this.actorPool[i].setVisible(false);
     }
 
-    const movingBanner = this.movingBannerActive ? { x: this.bannerX, halfW: this.bannerHalfW, y: NECK_Y - 36 } : null;
     const boostedGate = this.getBoostedGateInfo(ti);
+    const activeTotem = this.totem.active ? this.totem : null;
 
     const hasDynamic =
-      Boolean(movingBanner) ||
       Boolean(boostedGate) ||
+      Boolean(activeTotem) ||
       actors.length > 0 ||
       this.poisonClouds.length > 0 ||
       this.castleVolleys.length > 0 ||
@@ -3481,8 +3816,9 @@ export class BattleScene extends Phaser.Scene {
       pops: this.pops,
       freezeTimer: this.freezeTimer,
       timeSec: this.timeSec,
-      movingBanner,
+      movingBanner: null,
       boostedGate,
+      totem: activeTotem,
       skipActorBody,
       bannerMovingImg: this.propImgs.bannerMoving,
       bannerBoostImg: this.propImgs.bannerBoost,

@@ -1211,7 +1211,7 @@ export function drawGate(
   const gx2 = p2.x;
   const gy = p1.y;
   const pillarH = 26 * s;
-  const pillarW = Math.max(4, 6.2 * s);
+  const pillarW = Math.max(2.2, 3.4 * s);
   const signH = 19 * s;
   const signY = gy - pillarH - signH * 0.4;
   const bw = Math.max(16, gx2 - gx1 - 2);
@@ -1230,29 +1230,35 @@ export function drawGate(
   ctx.fillRect(gx1 + pillarW * 0.4, signY + signH * 0.85, gx2 - gx1 - pillarW * 0.8, gy - (signY + signH * 0.85));
   ctx.restore();
 
-  if (gateArchImg) {
-    const archW = gx2 - gx1 + 12 * s;
-    const archH = Math.min(pillarH + signH + 10 * s, archW * (gateArchImg.height / Math.max(1, gateArchImg.width)));
-    ctx.drawImage(gateArchImg, gx1 - 6 * s, gy - archH + 3 * s, archW, archH);
-  } else {
-    // 3D Stone & Iron Gate Pillars
-    const drawPillar = (px: number) => {
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(px - pillarW * 0.5, gy - pillarH, pillarW, pillarH + 2 * s);
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(px - pillarW * 0.5, gy - pillarH, pillarW * 0.45, pillarH);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(px - pillarW * 0.65, gy - pillarH - 2.5 * s, pillarW * 1.3, 3.5 * s);
-    };
-    drawPillar(gx1);
-    drawPillar(gx2);
-  }
+  const drawSlimPillar = (px: number) => {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(px - pillarW * 0.5, gy - pillarH, pillarW, pillarH + 2 * s);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(px - pillarW * 0.5, gy - pillarH, pillarW * 0.45, pillarH);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = Math.max(0.8, 1.1 * s);
+    ctx.strokeRect(px - pillarW * 0.5, gy - pillarH, pillarW, pillarH + 2 * s);
+    // Small antique bronze finial cap
+    ctx.fillStyle = '#cfa56a';
+    ctx.fillRect(px - pillarW * 0.72, gy - pillarH - 2.2 * s, pillarW * 1.44, 2.8 * s);
+    ctx.strokeRect(px - pillarW * 0.72, gy - pillarH - 2.2 * s, pillarW * 1.44, 2.8 * s);
+  };
 
   if (bannerImg) {
-    const imgW = bw + 8 * s;
-    const imgH = Math.max(signH + 4 * s, imgW * (bannerImg.height / Math.max(1, bannerImg.width)));
+    drawSlimPillar(gx1);
+    drawSlimPillar(gx2);
+    const imgW = bw + 4 * s;
+    const imgH = Math.min(signH * 1.18, Math.max(signH, imgW * (bannerImg.height / Math.max(1, bannerImg.width))));
     ctx.drawImage(bannerImg, (gx1 + gx2) * 0.5 - imgW * 0.5, signY + signH * 0.5 - imgH * 0.5, imgW, imgH);
   } else {
+    if (gateArchImg) {
+      const archW = gx2 - gx1 + 12 * s;
+      const archH = Math.min(pillarH + signH + 10 * s, archW * (gateArchImg.height / Math.max(1, gateArchImg.width)));
+      ctx.drawImage(gateArchImg, gx1 - 6 * s, gy - archH + 3 * s, archW, archH);
+    } else {
+      drawSlimPillar(gx1);
+      drawSlimPillar(gx2);
+    }
     // Elevated 3D Beveled Arch Banner
     ctx.fillStyle = '#0f172a';
     rRect(ctx, gx1 + 1, signY + 3 * s, bw, signH, 5 * s);

@@ -28,6 +28,7 @@ import {
   formatGold,
   getSkillDesc,
   getSpec,
+  getStageGimmicks,
   getThemeCopy,
   starKey,
   totalStars,
@@ -528,7 +529,19 @@ function showBriefModal(info: BriefingInfo): void {
         : '표준 클리어 ★ · 하드코어 도전 시 ★★~★★★ 획득',
   );
   const tipEl = $id('briefTip');
-  if (tipEl) tipEl.innerHTML = th.tip;
+  if (tipEl) {
+    const gm = getStageGimmicks(info.stage, info.endless, S.unlocked);
+    const gmTags: string[] = [];
+    if (gm.cursedBanner) gmTags.push('🔴 정화 배너');
+    else if (gm.movingBanner) gmTags.push('✨ 이동 배너');
+    if (gm.runeTotem) gmTags.push('🔮 룬 토템');
+    if (gm.windZone) gmTags.push('🌪️ 바람 지대');
+    const gmHtml =
+      gmTags.length > 0
+        ? `<div style="margin-top:4px;color:#93c5fd">⚡ <b>전장 기믹:</b> ${gmTags.join(' · ')}</div>`
+        : '';
+    tipEl.innerHTML = th.tip + gmHtml;
+  }
   $id('briefCardTip')?.classList.toggle('hidden', !info.hasCards);
   $id('briefCardBadge')?.classList.toggle('hidden', !(info.hasCards && !info.endless && info.stage === 10));
   setText('btnBriefGo', info.hasCards ? '🃏 전술 카드 선택 후 출격' : '⚔️ 전투 출격');
