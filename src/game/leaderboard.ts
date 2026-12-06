@@ -1,5 +1,8 @@
-export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || '';
-export const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '';
+export const SUPABASE_URL =
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://gvmjlkopmrrwxkunoplt.supabase.co';
+export const SUPABASE_ANON_KEY =
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
+  'sb_publishable_8NIfGui3W8evaT1wmX3kcA_5l5Lwqra';
 
 const PROFILE_KEY = 'cannon_rush_player_profile_v1';
 const LOCAL_SCORE_KEY = 'cannon_rush_local_lb_score_v1';
@@ -145,7 +148,6 @@ export function isRemoteLeaderboardEnabled(): boolean {
 function restHeaders(): Record<string, string> {
   return {
     apikey: SUPABASE_ANON_KEY,
-    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
     'Content-Type': 'application/json',
   };
 }
@@ -192,7 +194,7 @@ export async function submitScore(maxStage: number, stars: number, bestEndless: 
 }
 
 export async function fetchLeaderboard(
-  mode: 'stage' | 'endless',
+  mode: 'stage' | 'stars',
   limit = 50,
 ): Promise<{ entries: LeaderboardEntry[]; myRank: number | null; remote: boolean }> {
   const prof = getPlayerProfile();
@@ -207,15 +209,14 @@ export async function fetchLeaderboard(
   };
 
   if (!isRemoteLeaderboardEnabled()) {
-    const entries = mode === 'endless' && localSelf.best_endless <= 0 ? [] : [localSelf];
-    return { entries, myRank: entries.length > 0 ? 1 : null, remote: false };
+    return { entries: [localSelf], myRank: 1, remote: false };
   }
 
   const base = SUPABASE_URL.replace(/\/+$/, '');
   const query =
     mode === 'stage'
       ? `select=player_id,nickname,max_stage,stars,best_endless,updated_at&order=max_stage.desc,stars.desc,updated_at.asc&limit=${limit}`
-      : `select=player_id,nickname,max_stage,stars,best_endless,updated_at&best_endless=gt.0&order=best_endless.desc,max_stage.desc&limit=${limit}`;
+      : `select=player_id,nickname,max_stage,stars,best_endless,updated_at&order=stars.desc,max_stage.desc,updated_at.asc&limit=${limit}`;
 
   try {
     const res = await fetch(`${base}/rest/v1/leaderboard?${query}`, {
@@ -228,7 +229,6 @@ export async function fetchLeaderboard(
     const idx = entries.findIndex((e) => e.player_id === prof.id);
     return { entries, myRank: idx >= 0 ? idx + 1 : null, remote: true };
   } catch {
-    const entries = mode === 'endless' && localSelf.best_endless <= 0 ? [] : [localSelf];
-    return { entries, myRank: entries.length > 0 ? 1 : null, remote: false };
+    return { entries: [localSelf], myRank: 1, remote: false };
   }
 }

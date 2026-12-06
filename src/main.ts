@@ -941,7 +941,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = 
   },
 };
 
-let lbTab: 'stage' | 'endless' = 'stage';
+let lbTab: 'stage' | 'stars' = 'stage';
 let lbReqSeq = 0;
 
 function escapeHtml(s: string): string {
@@ -957,9 +957,9 @@ async function renderLeaderboard(): Promise<void> {
   const reqId = ++lbReqSeq;
   const prof = getPlayerProfile();
   const stageBtn = $id('btnLbTabStage');
-  const endlessBtn = $id('btnLbTabEndless');
+  const starsBtn = $id('btnLbTabStars');
   if (stageBtn) stageBtn.className = lbTab === 'stage' ? 'b-gold' : 'b-off';
-  if (endlessBtn) endlessBtn.className = lbTab === 'endless' ? 'b-gold' : 'b-off';
+  if (starsBtn) starsBtn.className = lbTab === 'stars' ? 'b-gold' : 'b-off';
 
   const nickInput = $id('lbNickInput') as HTMLInputElement | null;
   if (nickInput && document.activeElement !== nickInput) {
@@ -981,10 +981,7 @@ async function renderLeaderboard(): Promise<void> {
   const listEl = $id('lbList');
   if (!listEl) return;
   if (entries.length === 0) {
-    listEl.innerHTML =
-      lbTab === 'endless'
-        ? '<div class="lb-empty">아직 무한 생존 기록이 없습니다.<br>무한 생존 모드에 도전해보세요!</div>'
-        : '<div class="lb-empty">등록된 랭킹 기록이 없습니다.</div>';
+    listEl.innerHTML = '<div class="lb-empty">등록된 랭킹 기록이 없습니다.</div>';
     return;
   }
 
@@ -992,14 +989,24 @@ async function renderLeaderboard(): Promise<void> {
     .map((e, idx) => {
       const rank = idx + 1;
       const isMe = e.player_id === prof.id;
-      const rankBadge = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}`;
-      const rankCls = rank <= 3 ? `lb-rank top-${rank}` : 'lb-rank';
-      const scoreTxt =
+      const rankBadge = rank <= 10 ? `👑 ${rank}` : `${rank}`;
+      const rankCls =
+        rank === 1
+          ? 'lb-rank top-1'
+          : rank === 2
+            ? 'lb-rank top-2'
+            : rank === 3
+              ? 'lb-rank top-3'
+              : rank <= 10
+                ? 'lb-rank top-10'
+                : 'lb-rank';
+      const rowTierCls = rank <= 3 ? ` is-top-${rank}` : rank <= 10 ? ' is-top10' : '';
+      const scoreHtml =
         lbTab === 'stage'
-          ? `ST ${e.max_stage} · ⭐${e.stars}`
-          : `${Number(e.best_endless || 0).toFixed(1)}초 · ST ${e.max_stage}`;
+          ? `<span class="lb-score-main">ST ${e.max_stage}</span><span class="lb-score-sub"> · ⭐${e.stars}</span>`
+          : `<span class="lb-score-main">⭐${e.stars}</span><span class="lb-score-sub"> · ST ${e.max_stage}</span>`;
       const meTag = isMe ? ' <span style="color:#fde047;font-size:10px">(나)</span>' : '';
-      return `<div class="lb-row${isMe ? ' is-me' : ''}"><span class="${rankCls}">${rankBadge}</span><span class="lb-name">${escapeHtml(e.nickname || '익명 지휘관')}${meTag}</span><span class="lb-score">${scoreTxt}</span></div>`;
+      return `<div class="lb-row${rowTierCls}${isMe ? ' is-me' : ''}"><span class="${rankCls}">${rankBadge}</span><span class="lb-name">${escapeHtml(e.nickname || '익명 지휘관')}${meTag}</span><span class="lb-score">${scoreHtml}</span></div>`;
     })
     .join('');
 }
@@ -1069,8 +1076,8 @@ const actions: Record<string, () => void> = {
     lbTab = 'stage';
     void renderLeaderboard();
   },
-  lbTabEndless: () => {
-    lbTab = 'endless';
+  lbTabStars: () => {
+    lbTab = 'stars';
     void renderLeaderboard();
   },
   lbRefresh: () => {
