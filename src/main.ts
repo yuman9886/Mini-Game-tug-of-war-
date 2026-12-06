@@ -529,17 +529,53 @@ function showBriefModal(info: BriefingInfo): void {
   );
   const tipEl = $id('briefTip');
   if (tipEl) {
-    const gm = getStageGimmicks(info.stage, info.endless, S.unlocked);
-    const gmTags: string[] = [];
-    if (gm.cursedBanner) gmTags.push('🔴 저주 봉쇄 배너');
-    else if (gm.movingBanner) gmTags.push('✨ 이동 배너');
-    if (gm.goldGoblin) gmTags.push('💰 황금 고블린');
-    if (gm.windZone) gmTags.push('🌪️ 바람 지대');
-    const gmHtml =
-      gmTags.length > 0
-        ? `<div style="margin-top:4px;color:#93c5fd">⚡ <b>전장 기믹:</b> ${gmTags.join(' · ')}</div>`
-        : '';
-    tipEl.innerHTML = th.tip + gmHtml;
+    tipEl.innerHTML = th.tip;
+  }
+  const gm = getStageGimmicks(info.stage, info.endless, S.unlocked);
+  const newMilestone = !info.endless && (info.stage === 6 || info.stage === 11 || info.stage === 16 || info.stage === 21);
+  const gmItems: Array<{ key: 'moving' | 'cursed' | 'goblin' | 'wind'; html: string }> = [];
+  if (gm.cursedBanner) {
+    gmItems.push({
+      key: 'cursed',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">💀 저주 정화 배너</span> — 랜덤 라우트를 막고 아군을 흡수합니다. 정화하면 <b>3.8초간 황금 x2</b>로 반전! 오래 방치하면 <b>다른 라우트로 이동</b>합니다.</div>',
+    });
+  } else if (gm.movingBanner) {
+    gmItems.push({
+      key: 'moving',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">✨ 이동 x2 배너</span> — 라우트 입구를 천천히 왕복합니다. 배너를 통과하는 아군 병력이 즉시 <b>x2 증폭</b>됩니다.</div>',
+    });
+  }
+  if (gm.goldGoblin) {
+    gmItems.push({
+      key: 'goblin',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">💰 황금 고블린</span> — 웃음소리와 함께 대포 앞을 질주합니다. 처치 시 <b>성기사 즉시 출격 + 7초 황금 피버(연사+30% · +1명)</b> 발동!</div>',
+    });
+  }
+  if (gm.windZone) {
+    gmItems.push({
+      key: 'wind',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">🌪️ 속성 바람 지대</span> — 라우트에 랜덤 장판이 깔립니다. <b>💨 파랑</b>(게이트+2 · 영구 HP+2 · 이속+25%) / <b>🔥 빨강</b>(게이트÷2 · HP 절반 · 이속-25%)</div>',
+    });
+  }
+  if (newMilestone) {
+    const newKey = info.stage === 6 ? 'moving' : info.stage === 11 ? 'cursed' : info.stage === 16 ? 'goblin' : 'wind';
+    gmItems.sort((a, b) => (a.key === newKey ? -1 : b.key === newKey ? 1 : 0));
+  }
+  const gmBox = $id('briefGimmickBox');
+  const gmList = $id('briefGimmickList');
+  const gmNew = $id('briefGimmickNew');
+  if (gmBox && gmList) {
+    if (gmItems.length > 0) {
+      gmList.innerHTML = gmItems.map((x) => x.html).join('');
+      gmBox.classList.remove('hidden');
+      gmBox.classList.toggle('is-new', newMilestone);
+      gmNew?.classList.toggle('hidden', !newMilestone);
+    } else {
+      gmList.innerHTML = '';
+      gmBox.classList.add('hidden');
+      gmBox.classList.remove('is-new');
+      gmNew?.classList.add('hidden');
+    }
   }
   $id('briefCardTip')?.classList.toggle('hidden', !info.hasCards);
   $id('briefCardBadge')?.classList.toggle('hidden', !(info.hasCards && !info.endless && info.stage === 10));

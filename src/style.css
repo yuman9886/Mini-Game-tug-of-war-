@@ -1103,3 +1103,33 @@ button:active {
   border: 1.5px solid #fde047;
   margin-bottom: 4px;
 }
+
+.brief-gimmick-box {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.9));
+  border: 1.5px solid #38bdf8;
+  border-radius: 11px;
+  padding: 8px 10px;
+  margin-bottom: 9px;
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.38;
+  color: #e2e8f0;
+}
+
+.brief-gimmick-box.is-new {
+  border: 2px solid #fbbf24;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.34);
+}
+
+.brief-gimmick-item {
+  margin-top: 4px;
+}
+
+.brief-gimmick-item:first-child {
+  margin-top: 0;
+}
+
+.gm-title {
+  font-weight: 900;
+  color: #fde68a;
+}

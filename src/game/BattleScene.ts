@@ -163,6 +163,8 @@ export class BattleScene extends Phaser.Scene {
   private cursedSlotIdx = 0;
   private cursedBannerSpawned = false;
   private cursedSpawnDelay = 2.5;
+  private cursedIdleTimer = 0;
+  private cursedStayTimer = 0;
   private movingBannerActive = false;
   private gimmicks: StageGimmicks = { movingBanner: false, cursedBanner: false, goldGoblin: false, windZone: false };
   private bannerPurifiedTimer = 0;
@@ -356,14 +358,17 @@ export class BattleScene extends Phaser.Scene {
     this.windLabel = this.add
       .text(-100, -100, '', {
         fontFamily: "'Pretendard Variable',Pretendard,-apple-system,sans-serif",
-        fontSize: '10.5px',
+        fontSize: '9.5px',
         fontStyle: 'bold',
+        align: 'center',
         color: '#e0f2fe',
         stroke: '#090d16',
-        strokeThickness: 3.5,
+        strokeThickness: 3,
+        backgroundColor: 'rgba(9,13,22,0.84)',
+        padding: { x: 5, y: 2 },
       })
       .setOrigin(0.5, 0.5)
-      .setDepth(2.8)
+      .setDepth(19.2)
       .setVisible(false);
 
     const uTex = this.textures.createCanvas('underlay', W, H);
@@ -786,6 +791,8 @@ export class BattleScene extends Phaser.Scene {
     this.bannerPurifyMax = Math.round(28 * purifyScale);
     this.bannerPurifyHp = this.bannerPurifyMax;
     this.bannerPurifiedTimer = 0;
+    this.cursedIdleTimer = 0;
+    this.cursedStayTimer = 0;
     if (this.gimmicks.cursedBanner) {
       this.cursedBannerSpawned = false;
       this.cursedSpawnDelay = 2.5;
@@ -1454,6 +1461,17 @@ export class BattleScene extends Phaser.Scene {
     ];
   }
 
+  private pickRelocateSlot(ti: number, preferCannon: boolean): number {
+    const slots = this.getRouteBannerSlots(ti);
+    const candidates = slots.map((_, idx) => idx).filter((idx) => idx !== this.cursedSlotIdx);
+    if (candidates.length === 0) return 0;
+    if (preferCannon && Math.random() < 0.7) {
+      const canSlot = slots.findIndex(([x1, x2]) => x1 - 4 <= this.canX && this.canX <= x2 + 4);
+      if (canSlot !== -1 && candidates.includes(canSlot)) return canSlot;
+    }
+    return candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+  }
+
   private getWindRouteSlots(ti: number): [number, number][] {
     if (ti === 0) {
       return [
@@ -1823,6 +1841,8 @@ export class BattleScene extends Phaser.Scene {
               this.bannerX = (sMin + sMax) * 0.5;
               this.bannerHalfW = (sMax - sMin) * 0.5;
               this.bannerPurifyHp = this.bannerPurifyMax;
+              this.cursedIdleTimer = 0;
+              this.cursedStayTimer = 0;
               this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 8, max: 44, col: '#f43f5e' });
               this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '💀 저주 배너 출현!', '#fda4af');
             }
@@ -1832,13 +1852,31 @@ export class BattleScene extends Phaser.Scene {
             this.bannerPurifiedTimer = Math.max(0, this.bannerPurifiedTimer - dt);
             if (this.bannerPurifiedTimer <= 0) {
               this.bannerPurifyHp = this.bannerPurifyMax;
-              const candidates = slots.map((_, idx) => idx).filter((idx) => idx !== this.cursedSlotIdx);
-              this.cursedSlotIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+              this.cursedIdleTimer = 0;
+              this.cursedStayTimer = 0;
+              this.cursedSlotIdx = this.pickRelocateSlot(ti, false);
               const [sMin, sMax] = slots[this.cursedSlotIdx] ?? slots[0];
               this.bannerX = (sMin + sMax) * 0.5;
               this.bannerHalfW = (sMax - sMin) * 0.5;
               this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 8, max: 44, col: '#f43f5e' });
               this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '💀 저주 배너 이동!', '#fda4af');
+            }
+          } else if (!demo) {
+            this.cursedIdleTimer += dt;
+            this.cursedStayTimer += dt;
+            if (
+              this.cursedIdleTimer >= 6.5 ||
+              (this.cursedStayTimer >= 12.0 && this.bannerPurifyHp > this.bannerPurifyMax * 0.35)
+            ) {
+              this.cursedSlotIdx = this.pickRelocateSlot(ti, true);
+              this.bannerPurifyHp = this.bannerPurifyMax;
+              this.cursedIdleTimer = 0;
+              this.cursedStayTimer = 0;
+              const [sMin, sMax] = slots[this.cursedSlotIdx] ?? slots[0];
+              this.bannerX = (sMin + sMax) * 0.5;
+              this.bannerHalfW = (sMax - sMin) * 0.5;
+              this.rings.push({ x: this.bannerX, y: MOVING_BANNER_Y, r: 8, max: 44, col: '#f43f5e' });
+              this.addPop(this.bannerX, MOVING_BANNER_Y - 18, '💀 방치 감지! 저주 배너 이동!', '#fda4af');
             }
           }
           const [sMin, sMax] = slots[this.cursedSlotIdx] ?? slots[0];
@@ -2554,6 +2592,7 @@ export class BattleScene extends Phaser.Scene {
           Math.abs(b.x - this.bannerX) <= this.bannerHalfW + 4
         ) {
           b.dead = true;
+          this.cursedIdleTimer = 0;
           this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - rDmg * b.power);
           if (this.rings.length < 36) {
             this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 16, col: '#f43f5e' });
@@ -3731,11 +3770,11 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    const lbl = isTail ? '💨 게이트+2 · HP+2' : '🔥 게이트÷2 · HP÷2';
+    const lbl = isTail ? '💨 축복(이속+25%)\n게이트+2 · HP+2' : '🔥 저주(이속-25%)\n게이트÷2 · HP÷2';
     const lblCol = isTail ? '#bae6fd' : '#fecdd3';
-    const lblX = topMidX + dxMid * 0.16;
-    const lblY = topMidY + zoneH * 0.16;
-    this.windLabel.setPosition(lblX, lblY).setColor(lblCol);
+    const pLbl = projectPoint((x1 + x2) * 0.5, 540);
+    const lblAlpha = this.wind.rem < 1.2 ? Math.max(0, this.wind.rem / 1.2) : 1;
+    this.windLabel.setPosition(pLbl.x, pLbl.y).setColor(lblCol).setAlpha(lblAlpha);
     if (this.windLabel.text !== lbl) this.windLabel.setText(lbl);
     if (!this.windLabel.visible) this.windLabel.setVisible(true);
   }
@@ -3781,6 +3820,12 @@ export class BattleScene extends Phaser.Scene {
       g.fillRect(px - pillarW * 0.72, gy - pillarH - 2.2 * s, pillarW * 1.44, 2.6 * s);
     }
 
+    const isRelocatingSoon =
+      isCursed &&
+      (this.cursedIdleTimer >= 4.5 ||
+        (this.cursedStayTimer >= 10.0 && this.bannerPurifyHp > this.bannerPurifyMax * 0.35));
+    const blinkAlpha = isRelocatingSoon ? 0.55 + 0.45 * Math.abs(Math.sin(this.timeSec * 14)) : 1;
+
     const hasSpr = hasCustomAsset('banner-moving') && this.textures.exists('banner-moving');
     if (hasSpr) {
       const frame = this.textures.getFrame('banner-moving');
@@ -3791,17 +3836,17 @@ export class BattleScene extends Phaser.Scene {
       if (this.movingBannerSpr.texture?.key !== 'banner-moving') {
         this.movingBannerSpr.setTexture('banner-moving');
       }
-      this.movingBannerSpr.setPosition(midX, midY).setDisplaySize(imgW, imgH);
+      this.movingBannerSpr.setPosition(midX, midY).setDisplaySize(imgW, imgH).setAlpha(blinkAlpha);
       if (isCursed) this.movingBannerSpr.setTint(0xf43f5e);
       else this.movingBannerSpr.clearTint();
       if (!this.movingBannerSpr.visible) this.movingBannerSpr.setVisible(true);
     } else {
       if (this.movingBannerSpr.visible) this.movingBannerSpr.setVisible(false);
-      g.fillStyle(0x0f172a, 1);
+      g.fillStyle(0x0f172a, blinkAlpha);
       g.fillRoundedRect(gx1 + 1, signY + 2.5 * s, bw, signH, 4 * s);
-      g.fillStyle(isCursed ? 0xe11d48 : 0xf59e0b, 1);
+      g.fillStyle(isCursed ? 0xe11d48 : 0xf59e0b, blinkAlpha);
       g.fillRoundedRect(gx1 + 1, signY, bw, signH, 4 * s);
-      g.lineStyle(1.4, 0xe2e8f0, 1);
+      g.lineStyle(1.4, 0xe2e8f0, blinkAlpha);
       g.strokeRoundedRect(gx1 + 1, signY, bw, signH, 4 * s);
     }
 
@@ -3811,7 +3856,7 @@ export class BattleScene extends Phaser.Scene {
         ? `✨x2 ${Math.ceil(this.bannerPurifiedTimer)}s`
         : '✨ x2';
     const fontPx = Math.max(10, Math.round(12.5 * s));
-    this.movingBannerTxt.setPosition(midX, midY).setFontSize(fontPx);
+    this.movingBannerTxt.setPosition(midX, midY).setFontSize(fontPx).setAlpha(blinkAlpha);
     if (this.movingBannerTxt.text !== lbl) this.movingBannerTxt.setText(lbl);
     if (!this.movingBannerTxt.visible) this.movingBannerTxt.setVisible(true);
   }
