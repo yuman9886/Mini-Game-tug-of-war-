@@ -46,7 +46,15 @@ export interface DynamicOverlayState {
   boostedGate?: { x1: number; x2: number; y: number; lbl: string } | null;
   goblin?: GoldGoblinState | null;
   skipGoblinBody?: boolean;
-  skipActorBody?: { giant?: boolean; overlord?: boolean; elite?: boolean; paladin?: boolean; ram?: boolean };
+  skipActorBody?: {
+    giant?: boolean;
+    overlord?: boolean;
+    behemoth?: boolean;
+    summoner?: boolean;
+    elite?: boolean;
+    paladin?: boolean;
+    ram?: boolean;
+  };
   bannerMovingImg?: HTMLImageElement | null;
   bannerBoostImg?: HTMLImageElement | null;
   gateArchImg?: HTMLImageElement | null;
@@ -444,30 +452,51 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
   }
 
   // 9. Styled Boss Nameplate & Gradient HP Bar
-  const barW = 54 * s;
+  const isBehemoth = bs.bossType === 'behemoth';
+  const isSummoner = bs.bossType === 'summoner';
+  const barW = (isBehemoth ? 64 : 54) * s;
   const barH = Math.max(6, 7.2 * s);
-  const by = Math.max(106, p.y - 62 * s);
+  const by = Math.max(102, p.y - (isBehemoth ? 98 : isSummoner ? 74 : 62) * s);
+  const title = isBehemoth
+    ? bs.bossPhase === 'recover'
+      ? '🌋 용암 거수 (약점!)'
+      : '🌋 용암 거수'
+    : isSummoner
+      ? '🔮 공허의 소환군주'
+      : '👑 심연의 패왕';
+  const titleCol = isBehemoth ? (bs.bossPhase === 'recover' ? '#fef08a' : '#fdba74') : isSummoner ? '#e9d5ff' : '#f5d0fe';
+
   ctx.font = `900 ${Math.max(9.5, Math.round(11 * s))}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.strokeStyle = '#09090b';
   ctx.lineWidth = 3;
-  ctx.strokeText('👑 심연의 패왕', p.x, by - 4 * s);
-  ctx.fillStyle = '#f5d0fe';
-  ctx.fillText('👑 심연의 패왕', p.x, by - 4 * s);
+  ctx.strokeText(title, p.x, by - 4 * s);
+  ctx.fillStyle = titleCol;
+  ctx.fillText(title, p.x, by - 4 * s);
 
   ctx.fillStyle = '#09090b';
   rRect(ctx, p.x - barW * 0.5 - 1.5, by - 1.5, barW + 3, barH + 3, 3.5);
   ctx.fill();
-  ctx.strokeStyle = '#fbbf24';
+  ctx.strokeStyle = isBehemoth ? '#f97316' : isSummoner ? '#c084fc' : '#fbbf24';
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
   const fillW = barW * Math.max(0, Math.min(1, bs.hp / Math.max(1, bs.maxHp)));
   if (fillW > 0.5) {
     const hpGrad = ctx.createLinearGradient(p.x - barW * 0.5, by, p.x + barW * 0.5, by);
-    hpGrad.addColorStop(0, '#a855f7');
-    hpGrad.addColorStop(0.55, '#e11d48');
-    hpGrad.addColorStop(1, '#fbbf24');
+    if (isBehemoth) {
+      hpGrad.addColorStop(0, '#dc2626');
+      hpGrad.addColorStop(0.55, '#f97316');
+      hpGrad.addColorStop(1, '#fde047');
+    } else if (isSummoner) {
+      hpGrad.addColorStop(0, '#581c87');
+      hpGrad.addColorStop(0.55, '#a855f7');
+      hpGrad.addColorStop(1, '#f0abfc');
+    } else {
+      hpGrad.addColorStop(0, '#a855f7');
+      hpGrad.addColorStop(0.55, '#e11d48');
+      hpGrad.addColorStop(1, '#fbbf24');
+    }
     ctx.fillStyle = hpGrad;
     rRect(ctx, p.x - barW * 0.5, by, fillW, barH, 2);
     ctx.fill();
@@ -1257,7 +1286,9 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i];
     if (a.kind === 'boss' && a.boss) {
-      if (a.boss.bossType === 'overlord') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.overlord);
+      if (a.boss.bossType === 'behemoth') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.behemoth);
+      else if (a.boss.bossType === 'summoner') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.summoner);
+      else if (a.boss.bossType === 'overlord') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.overlord);
       else drawSiegeBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.giant);
     } else if (a.kind === 'elite' && a.boss) {
       drawCleaveElite(ctx, a.boss, st.timeSec, !!skipActorBody?.elite);

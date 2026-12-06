@@ -22,6 +22,12 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'actor-elite', path: 'assets/units/elite.png', displayH: 46 },
   { key: 'actor-giant', path: 'assets/units/boss-giant.png', displayH: 64 },
   { key: 'actor-overlord', path: 'assets/units/boss-overlord.png', displayH: 76 },
+  { key: 'actor-behemoth-walk', path: 'assets/units/boss-behemoth-walk.png', displayH: 102 },
+  { key: 'actor-behemoth-windup-1', path: 'assets/units/boss-behemoth-windup-1.png', displayH: 106 },
+  { key: 'actor-behemoth-windup-2', path: 'assets/units/boss-behemoth-windup-2.png', displayH: 112 },
+  { key: 'actor-behemoth-slam', path: 'assets/units/boss-behemoth-slam.png', displayH: 152 },
+  { key: 'actor-summoner-walk', path: 'assets/units/boss-summoner-walk.png', displayH: 82 },
+  { key: 'actor-summoner-cast', path: 'assets/units/boss-summoner-cast.png', displayH: 84 },
   { key: 'actor-goblin', path: 'assets/units/goblin-gold.png', displayH: 48 },
   // Cannons (3)
   { key: 'cannon-royal', path: 'assets/props/cannon-royal.png', displayH: 94 },

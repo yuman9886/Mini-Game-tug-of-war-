@@ -136,9 +136,26 @@ class SoundFX {
   }
 
   public bossWarn(): void {
-    if (!this.canPlay('bossWarn', 500)) return;
-    this.tone(220, 165, 0.24, 'sawtooth', 0.11, 0);
-    this.tone(220, 145, 0.3, 'sawtooth', 0.12, 0.26);
+    if (!this.canPlay('bossWarn', 400)) return;
+    this.tone(140, 220, 0.26, 'sawtooth', 0.075, 0);
+  }
+
+  public behemothSlam(): void {
+    if (!this.canPlay('behemothSlam', 250)) return;
+    this.tone(110, 32, 0.38, 'triangle', 0.15, 0);
+    this.tone(190, 55, 0.18, 'sawtooth', 0.09, 0.03);
+  }
+
+  public summonerCast(): void {
+    if (!this.canPlay('summonerCast', 350)) return;
+    this.tone(420, 680, 0.16, 'sine', 0.08, 0);
+    this.tone(680, 340, 0.28, 'triangle', 0.08, 0.11);
+  }
+
+  public voidLand(): void {
+    if (!this.canPlay('voidLand', 220)) return;
+    this.tone(320, 95, 0.22, 'sawtooth', 0.1, 0);
+    this.tone(780, 420, 0.16, 'sine', 0.07, 0.02);
   }
 
   public overlordWarn(): void {

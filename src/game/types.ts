@@ -3,7 +3,7 @@ import type { CardKey, TacticalCardDef } from './cards';
 export type { CardKey, TacticalCardDef };
 
 export type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
-export type BossType = 'siege' | 'overlord';
+export type BossType = 'siege' | 'overlord' | 'behemoth' | 'summoner';
 
 export interface BlueUnit {
   x: number;
@@ -36,6 +36,12 @@ export interface RedUnit {
   maxHp: number;
   isBoss?: boolean;
   bossType?: BossType;
+  bossPhase?: 'walk' | 'windup1' | 'windup2' | 'slam' | 'recover' | 'cast';
+  bossPhaseT?: number;
+  bossSkillCD?: number;
+  bossTargetX?: number;
+  bossTargetY?: number;
+  summonedByBoss?: boolean;
   isElite?: boolean;
   cleaveCd?: number;
   cleaveSw?: number;
@@ -43,6 +49,17 @@ export interface RedUnit {
   slowStrength?: number;
   animPhase: number;
   dead: boolean;
+}
+
+export interface VoidOrbFx {
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  t: number;
+  dur: number;
 }
 
 export interface HeroUnit {

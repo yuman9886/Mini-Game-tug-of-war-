@@ -367,6 +367,8 @@ export function getGoldMult(lv: number): number {
   return 1 + getUpgBonus('gold', lv);
 }
 
+export type FinalBossType = 'overlord' | 'behemoth' | 'summoner';
+
 export interface StageSpec {
   ti: number;
   neck: number;
@@ -392,6 +394,7 @@ export interface StageSpec {
   rampShift: number;
   bossHp: number;
   overlordHp: number;
+  finalBossType: FinalBossType;
   cHP: number;
   lHP: number;
   turHP: number;
@@ -816,6 +819,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     rampShift: endless ? 0 : Math.min(0.16, (safeSt - 1) * 0.018),
     bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1) * (1 + post10 * 0.18) * (cardEra ? 1.32 : 1)),
     overlordHp: Math.round((20 + safeSt * 6) * (hard ? 1.35 : 1.05) * (1 + post10 * 0.2) * (cardEra ? 1.32 : 1)),
+    finalBossType: safeSt % 3 === 1 ? 'behemoth' : safeSt % 3 === 2 ? 'summoner' : 'overlord',
     cHP: Math.round(baseCenterHp * topRopeScale * midRopeBoost),
     lHP: ti === 0 ? Math.round(14 * propScale * midRopeBoost) : 0,
     turHP: Math.round(26 * propScale),
