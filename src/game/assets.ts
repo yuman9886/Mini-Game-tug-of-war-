@@ -45,6 +45,12 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'tile-2', path: 'assets/maps/tile-2.png', displayH: 108 },
   { key: 'tile-3', path: 'assets/maps/tile-3.png', displayH: 108 },
   { key: 'tile-4', path: 'assets/maps/tile-4.png', displayH: 108 },
+  // Stage full backdrops (5)
+  { key: 'bg-0', path: 'assets/maps/bg-0.png', displayH: 760 },
+  { key: 'bg-1', path: 'assets/maps/bg-1.png', displayH: 760 },
+  { key: 'bg-2', path: 'assets/maps/bg-2.png', displayH: 760 },
+  { key: 'bg-3', path: 'assets/maps/bg-3.png', displayH: 760 },
+  { key: 'bg-4', path: 'assets/maps/bg-4.png', displayH: 760 },
 ];
 
 const MANIFEST_MAP: Record<string, SpriteAssetSpec> = Object.fromEntries(

@@ -281,7 +281,7 @@ export class BattleScene extends Phaser.Scene {
     this.bakeBgTexture(3);
     this.bakeBgTexture(4);
 
-    this.bgImg = this.add.image(W * 0.5, H * 0.5, `bg-${this.spec.ti}`).setDepth(0);
+    this.bgImg = this.add.image(W * 0.5, H * 0.5, `bg-baked-${this.spec.ti}`).setDepth(0);
 
     const uTex = this.textures.createCanvas('underlay', W, H);
     const oTex = this.textures.createCanvas('overlay', W, H);
@@ -605,9 +605,11 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private bakeBgTexture(ti: number): void {
-    const tex = this.textures.createCanvas(`bg-${ti}`, W, H);
+    const tex = this.textures.createCanvas(`bg-baked-${ti}`, W, H);
     if (!tex) return;
-    drawBgMap(tex.getContext(), ti, getCustomImage(this, `tile-${ti}`));
+    const tileImg = getCustomImage(this, `tile-${ti}`);
+    const backdropImg = getCustomImage(this, `bg-${ti}`);
+    drawBgMap(tex.getContext(), ti, tileImg, backdropImg);
     tex.refresh();
   }
 
@@ -616,7 +618,7 @@ export class BattleScene extends Phaser.Scene {
     const sp = getSpec(st, s.hard, s.upg.gold, !demo && s.mode === 'endless');
     this.spec = sp;
     if (this.ready) {
-      this.bgImg.setTexture(`bg-${sp.ti}`);
+      this.bgImg.setTexture(`bg-baked-${sp.ti}`);
     }
     this.timeSec = 0;
     this.curSpawnRate = sp.baseRate;

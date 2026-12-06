@@ -393,9 +393,27 @@ export function draw3DWallStrip(
 }
 
 
-export function drawBgMap(ctx: CanvasRenderingContext2D, ti: number, floorTileImg?: HTMLImageElement | null): void {
+export function drawBgMap(
+  ctx: CanvasRenderingContext2D,
+  ti: number,
+  floorTileImg?: HTMLImageElement | null,
+  backdropImg?: HTMLImageElement | null,
+): void {
   const bgCtx = ctx;
 
+  if (backdropImg) {
+    const iw = backdropImg.width || W;
+    const ih = backdropImg.height || H;
+    const sc = Math.max(W / iw, H / ih);
+    const dw = iw * sc;
+    const dh = ih * sc;
+    bgCtx.drawImage(backdropImg, (W - dw) * 0.5, (H - dh) * 0.5, dw, dh);
+    const vig = bgCtx.createRadialGradient(W * 0.5, H * 0.52, W * 0.28, W * 0.5, H * 0.52, H * 0.64);
+    vig.addColorStop(0, 'rgba(6,10,18,0)');
+    vig.addColorStop(1, 'rgba(6,10,18,0.13)');
+    bgCtx.fillStyle = vig;
+    bgCtx.fillRect(0, 0, W, H);
+  } else {
   // 1. Atmospheric 3D horizon sky & surrounding valley/chasm backdrop
   const skyGrad = bgCtx.createLinearGradient(0, 0, 0, H);
   if (ti === 0) {
@@ -605,6 +623,7 @@ export function drawBgMap(ctx: CanvasRenderingContext2D, ti: number, floorTileIm
       bgCtx.stroke();
     }
   }
+  }
 
   // 2. Sample projected road edges along Y
   const leftPts: Array<{ x: number; y: number; s: number; wy: number }> = [];
@@ -617,6 +636,7 @@ export function drawBgMap(ctx: CanvasRenderingContext2D, ti: number, floorTileIm
     rightPts.push({ ...pR, wy: y });
   }
 
+  if (!backdropImg) {
   // 3. 3D Extruded Outer Cliff / Bridge Drop Wall underneath road edges
   const dropPx = ti === 2 ? 34 : 20;
   bgCtx.fillStyle = ti === 0 ? '#64748b' : ti === 1 ? '#1e293b' : '#111827';
@@ -711,6 +731,7 @@ export function drawBgMap(ctx: CanvasRenderingContext2D, ti: number, floorTileIm
       }
     }
   }
+  }
 
   // 4. Playable 3D Perspective Road Floor Polygon
   const traceRoad = () => {
@@ -769,6 +790,22 @@ export function drawBgMap(ctx: CanvasRenderingContext2D, ti: number, floorTileIm
   } else {
     bgCtx.fillStyle = floorGrad;
     bgCtx.fill();
+  }
+
+  // Smooth horizon blend along top road spawn boundary when custom backdrop is active
+  if (backdropImg) {
+    bgCtx.save();
+    traceRoad();
+    bgCtx.clip();
+    const topY = leftPts[0].y;
+    const fadeH = 42;
+    const topFade = bgCtx.createLinearGradient(0, topY, 0, topY + fadeH);
+    topFade.addColorStop(0, 'rgba(8,12,24,0.45)');
+    topFade.addColorStop(0.55, 'rgba(8,12,24,0.14)');
+    topFade.addColorStop(1, 'rgba(8,12,24,0)');
+    bgCtx.fillStyle = topFade;
+    bgCtx.fillRect(0, topY, W, fadeH);
+    bgCtx.restore();
   }
 
   // Perspective ground tiling & converging tracks clipped to road
