@@ -322,17 +322,6 @@ button:active {
   animation-duration: 0.12s;
 }
 
-#fuseTrack.endless #fuseRope {
-  background:
-    linear-gradient(180deg, rgba(224, 242, 254, 0.42) 0%, transparent 45%, rgba(12, 34, 68, 0.55) 100%),
-    repeating-linear-gradient(135deg, #38bdf8 0 4px, #1d4ed8 4px 8px);
-}
-
-#fuseTrack.endless #fuseSpark {
-  background: radial-gradient(circle, #ffffff 0%, #bae6fd 40%, #38bdf8 74%, rgba(37, 99, 235, 0) 100%);
-  box-shadow: 0 0 9px #7dd3fc, 0 0 16px #38bdf8;
-}
-
 @keyframes fuseFlicker {
   from {
     transform: translateY(-50%) scale(0.86);

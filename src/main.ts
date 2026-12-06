@@ -233,50 +233,39 @@ function syncSkillDock(skills: HudSkillState[]): void {
 }
 
 function syncUI(): void {
-  const isEndless = S.mode === 'endless';
-  const sp = getSpec(S.stage, S.hard, S.upg.gold, isEndless);
+  const sp = getSpec(S.stage, S.hard, S.upg.gold);
   const th = getThemeCopy(sp);
   setText('lobbyGold', formatGold(S.gold));
   setText('hudGold', formatGold(S.gold));
-  setText('stTitle', isEndless ? `♾️ ${th.name}` : `STAGE ${S.stage} · ${th.name}`);
+  setText('stTitle', `STAGE ${S.stage} · ${th.name}`);
   const stStarEl = $id('stStars');
   if (stStarEl) {
-    if (isEndless) {
-      stStarEl.textContent = '♾️';
-    } else {
-      const earned = S.stars[starKey(S.stage, S.hard)] ?? 0;
-      stStarEl.textContent = renderStarsText(earned);
-    }
+    const earned = S.stars[starKey(S.stage, S.hard)] ?? 0;
+    stStarEl.textContent = renderStarsText(earned);
   }
   setText('stBadge', th.badge);
   const bossNote = sp.hasOverlord ? ' · 최종 보스 추가' : '';
-  const hasSynInfo = (!isEndless && S.stage >= 30) || (isEndless && S.unlocked >= 30);
+  const hasSynInfo = S.stage >= 30;
   const cardNote = hasSynInfo
     ? ' · ✨ 카드 시너지(4회)'
-    : S.stage >= 10 || (isEndless && S.unlocked >= 10)
+    : S.stage >= 10
       ? ' · 🃏 전술 카드(최대 3회)'
       : '';
   setText(
     'stInfo',
-    isEndless
-      ? `무한 웨이브 · 25초마다 공성 거인 · 최고 ${S.bestEndless.toFixed(1)}초${cardNote}`
-      : sp.isSiege
-        ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}${cardNote}`
-        : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}${cardNote}`,
+    sp.isSiege
+      ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}${cardNote}`
+      : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}${cardNote}`,
   );
   const stMutEl = $id('stMutators');
   if (stMutEl) {
-    const muts = getStageMutators(S.stage, isEndless, S.unlocked);
+    const muts = getStageMutators(S.stage);
     const pills: string[] = [];
-    if (isEndless && muts.length > 0) {
-      pills.push('<span class="mut-pill">🌀 35초마다 돌연변이 로테이션</span>');
-    } else {
-      for (const mk of muts) {
-        const md = MUTATOR_MAP[mk];
-        if (md) pills.push(`<span class="mut-pill">${md.icon} ${md.name}</span>`);
-      }
+    for (const mk of muts) {
+      const md = MUTATOR_MAP[mk];
+      if (md) pills.push(`<span class="mut-pill">${md.icon} ${md.name}</span>`);
     }
-    if (!isEndless && sp.twinBossPair) {
+    if (sp.twinBossPair) {
       const [b1, b2] = sp.twinBossPair;
       pills.push(`<span class="mut-pill is-twin">⚔️ 쌍보스: ${FINAL_BOSS_NAME[b1]} + ${FINAL_BOSS_NAME[b2]}</span>`);
     }
@@ -292,16 +281,13 @@ function syncUI(): void {
   setText('statTotalStars', totalSt);
   setText('portalStars', totalSt);
   setText('homeLatestBadge', `STAGE ${S.unlocked}`);
-  setText('statEndlessBest', `${S.bestEndless.toFixed(1)}초`);
   const tip = $id('stTip');
   if (tip) tip.innerHTML = th.tip;
 
   const btnStd = $id('btnDiffStd');
   const btnHard = $id('btnDiffHard');
-  const btnEndless = $id('btnDiffEndless');
   if (btnStd) btnStd.className = S.mode === 'std' ? 'b-blue' : 'b-off';
   if (btnHard) btnHard.className = S.mode === 'hard' ? 'b-red' : 'b-off';
-  if (btnEndless) btnEndless.className = S.mode === 'endless' ? 'b-gold' : 'b-off';
 
   const muteIcon = S.muted ? '🔇' : '🔊';
   setText('btnLobbyMute', muteIcon);
@@ -574,18 +560,14 @@ function syncUI(): void {
 }
 
 function showHud(hud: HudSnapshot): void {
-  setText('hudStage', hud.endless ? '♾️' : `ST ${hud.stage}`);
+  setText('hudStage', `ST ${hud.stage}`);
   setText('hudGold', formatGold(S.gold));
   const fuseTrack = $id('fuseTrack');
   const fuseRope = $id('fuseRope');
   if (fuseTrack && fuseRope) {
     let remPct = 100;
     let isUrgent = false;
-    let isEndless = false;
-    if (hud.endless) {
-      isEndless = true;
-      remPct = ((30 - (hud.timeSec % 30)) / 30) * 100;
-    } else if (hud.castleMaxHp && hud.castleMaxHp > 0) {
+    if (hud.castleMaxHp && hud.castleMaxHp > 0) {
       remPct = Math.max(0, Math.min(100, ((hud.castleHp ?? 0) / hud.castleMaxHp) * 100));
       isUrgent = remPct <= 20;
     } else {
@@ -593,7 +575,6 @@ function showHud(hud: HudSnapshot): void {
       remPct = Math.max(0, Math.min(100, (remSec / Math.max(1, hud.duration)) * 100));
       isUrgent = remSec <= 10;
     }
-    fuseTrack.classList.toggle('endless', isEndless);
     fuseTrack.classList.toggle('urgent', isUrgent);
     fuseRope.style.width = `${remPct.toFixed(1)}%`;
   }
@@ -679,39 +660,34 @@ function pickCardSlot(slotIdx: number): void {
 }
 
 function showBriefModal(info: BriefingInfo): void {
-  const sp = getSpec(info.stage, info.hard, S.upg.gold, info.endless);
+  const sp = getSpec(info.stage, info.hard, S.upg.gold);
   const th = getThemeCopy(sp);
-  const modeTag = info.endless ? '♾️ 무한 생존' : info.hard ? '🔥 하드코어' : '표준';
-  setText('briefTitle', info.endless ? `♾️ 무한 생존 · ${th.name}` : `STAGE ${info.stage} (${modeTag}) · ${th.name}`);
+  const modeTag = info.hard ? '🔥 하드코어' : '표준';
+  setText('briefTitle', `STAGE ${info.stage} (${modeTag}) · ${th.name}`);
   setText(
     'briefGoal',
-    info.endless
-      ? '끝없는 웨이브에서 최대한 오래 생존하세요! (25초마다 공성 거인)'
-      : info.isSiege
-        ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()})를 파괴하면 승리!`
-        : `${info.duration}초 웨이브를 막아내고 남은 적군을 전멸시키세요!`,
+    info.isSiege
+      ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()})를 파괴하면 승리!`
+      : `${info.duration}초 웨이브를 막아내고 남은 적군을 전멸시키세요!`,
   );
   setText(
     'briefStar',
-    info.endless
-      ? '최고 생존 시간 & 처치 기록 갱신'
-      : info.hard
-        ? '클리어 ★★ · 병목 무실점 ★★★ (처치 골드 +50% · 보너스 2배)'
-        : '표준 클리어 ★ · 하드코어 도전 시 ★★~★★★ 획득',
+    info.hard
+      ? '클리어 ★★ · 병목 무실점 ★★★ (처치 골드 +50% · 보너스 2배)'
+      : '표준 클리어 ★ · 하드코어 도전 시 ★★~★★★ 획득',
   );
   const tipEl = $id('briefTip');
   if (tipEl) {
     tipEl.innerHTML = th.tip;
   }
-  const gm = getStageGimmicks(info.stage, info.endless, S.unlocked);
+  const gm = getStageGimmicks(info.stage);
   const newMilestone =
-    !info.endless &&
-    (info.stage === 6 ||
-      info.stage === 11 ||
-      info.stage === 16 ||
-      info.stage === 21 ||
-      info.stage === 31 ||
-      info.stage === 35);
+    info.stage === 6 ||
+    info.stage === 11 ||
+    info.stage === 16 ||
+    info.stage === 21 ||
+    info.stage === 31 ||
+    info.stage === 35;
   const gmItems: Array<{ key: 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator' | 'twin'; html: string }> = [];
   if (gm.cursedBanner) {
     gmItems.push({
@@ -736,7 +712,7 @@ function showBriefModal(info: BriefingInfo): void {
       html: '<div class="brief-gimmick-item"><span class="gm-title">🌪️ 바람 지대</span> — <b>💨파랑</b>(게이트+2·HP+2·이속+25%) / <b>🔥빨강</b>(÷2·약화·-25%)</div>',
     });
   }
-  const activeMuts = info.mutators ?? getStageMutators(info.stage, info.endless, S.unlocked);
+  const activeMuts = info.mutators ?? getStageMutators(info.stage);
   for (const mk of activeMuts) {
     const md = MUTATOR_MAP[mk];
     if (!md) continue;
@@ -745,7 +721,7 @@ function showBriefModal(info: BriefingInfo): void {
       html: `<div class="brief-gimmick-item"><span class="gm-title">${md.icon} ${md.name}</span> — ${md.desc}</div>`,
     });
   }
-  if (!info.endless && info.twinBossPair) {
+  if (info.twinBossPair) {
     const [b1, b2] = info.twinBossPair;
     gmItems.push({
       key: 'twin',
@@ -795,8 +771,8 @@ function showBriefModal(info: BriefingInfo): void {
     }
   }
   if (cardBadgeEl) {
-    const showSt10 = info.hasCards && !info.endless && info.stage === 10;
-    const showSt30 = Boolean(info.hasSynergy) && !info.endless && info.stage === 30;
+    const showSt10 = info.hasCards && info.stage === 10;
+    const showSt30 = Boolean(info.hasSynergy) && info.stage === 30;
     cardBadgeEl.textContent = showSt30 ? '🔥 NEW! 30스테이지 해금 · 시너지 진화' : '🎉 NEW! 10스테이지 해금';
     cardBadgeEl.classList.toggle('hidden', !(showSt10 || showSt30));
   }
@@ -814,22 +790,11 @@ function handleFinish(res: BattleResult): void {
   $id('cardModal')?.classList.add('hidden');
   $id('skillDock')?.classList.add('hidden');
   resetHudCards();
-  lastWin = !res.endless && res.win;
+  lastWin = res.win;
   $id('game-root')?.classList.add('locked');
 
   let cBonus = 0;
-  let isNewEndless = false;
-  if (res.endless) {
-    cBonus = Math.round(res.timeSec * 2.2);
-    const roundedT = Math.round(res.timeSec * 10) / 10;
-    if (roundedT > S.bestEndless) {
-      S.bestEndless = roundedT;
-      isNewEndless = true;
-    }
-    if (res.kills > S.bestEndlessKills) {
-      S.bestEndlessKills = res.kills;
-    }
-  } else if (res.win) {
+  if (res.win) {
     cBonus = Math.round((45 + S.stage * 25) * (S.hard ? 2.0 : 1));
     if (S.stage >= S.unlocked) S.unlocked = S.stage + 1;
     const sk = starKey(S.stage, S.hard);
@@ -838,46 +803,31 @@ function handleFinish(res: BattleResult): void {
 
   S.gold += res.unpaidGold + cBonus;
   save();
-  void submitScore(S.unlocked, totalStars(S), S.bestEndless);
+  void submitScore(S.unlocked, totalStars(S), 0);
   syncUI();
 
   $id('hudBar')?.classList.add('hidden');
   const resStarsEl = $id('resStars');
-  if (res.endless) {
-    setText('resSign', isNewEndless ? '🏆 무한 생존 신기록!' : '♾️ 무한 생존 종료');
-    if (resStarsEl) {
-      resStarsEl.textContent = `${res.timeSec.toFixed(1)}초 생존`;
-      resStarsEl.style.fontSize = '19px';
-    }
-    setText(
-      'resSub',
-      isNewEndless
-        ? `최고 생존 기록 갱신! (기존 기록 돌파)`
-        : `최고 기록: ${S.bestEndless.toFixed(1)}초 · 더 강화해 재도전하세요!`,
-    );
-    setText('btnResMain', '♾️ 다시 도전');
-  } else {
-    setText('resSign', res.win ? (res.isSiege ? '🏰 적 성채 함락!' : '🏆 전투 승리!') : '💀 방어선 돌파됨');
-    if (resStarsEl) {
-      resStarsEl.textContent = res.win ? renderStarsText(res.stars) : '☆☆☆';
-      resStarsEl.style.fontSize = '24px';
-    }
-    const starMsg =
-      res.stars === 3
-        ? '하드코어 병목 무실점 완벽 방어! (★★★)'
-        : res.stars === 2
-          ? '하드코어 전선 돌파! (★★☆)'
-          : '표준 클리어 · 하드코어로 ★★~★★★ 도전! (★☆☆)';
-    setText(
-      'resSub',
-      res.win
-        ? res.isSiege
-          ? `적의 성채를 완벽히 무너뜨렸습니다! · ${starMsg}`
-          : `STAGE ${S.stage} 클리어 · ${starMsg}`
-        : '열린 통로 방어와 배수/기물 공략을 조합해 재도전하세요!',
-    );
-    setText('btnResMain', res.win ? '다음 스테이지 ▶' : '⚔️ 다시 도전');
+  setText('resSign', res.win ? (res.isSiege ? '🏰 적 성채 함락!' : '🏆 전투 승리!') : '💀 방어선 돌파됨');
+  if (resStarsEl) {
+    resStarsEl.textContent = res.win ? renderStarsText(res.stars) : '☆☆☆';
+    resStarsEl.style.fontSize = '24px';
   }
+  const starMsg =
+    res.stars === 3
+      ? '하드코어 병목 무실점 완벽 방어! (★★★)'
+      : res.stars === 2
+        ? '하드코어 전선 돌파! (★★☆)'
+        : '표준 클리어 · 하드코어로 ★★~★★★ 도전! (★☆☆)';
+  setText(
+    'resSub',
+    res.win
+      ? res.isSiege
+        ? `적의 성채를 완벽히 무너뜨렸습니다! · ${starMsg}`
+        : `STAGE ${S.stage} 클리어 · ${starMsg}`
+      : '열린 공격로 방어와 배수/기물 공략을 조합해 재도전하세요!',
+  );
+  setText('btnResMain', res.win ? '다음 스테이지 ▶' : '⚔️ 다시 도전');
 
   setText('rcTime', `${res.timeSec.toFixed(1)}초`);
   setText('rcKills', `${res.kills.toLocaleString()}명`);
@@ -1100,10 +1050,6 @@ function showStageSelect(jumpLatest = false): void {
   setText('btnReset', '초기화');
   if (jumpLatest) {
     S.stage = S.unlocked;
-    if (S.mode === 'endless') {
-      S.mode = 'std';
-      S.hard = false;
-    }
     save();
     battleScene.startDemo(S.stage);
   }
@@ -1191,7 +1137,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = 
   },
   mutator: {
     head: '🌀 돌연변이 & 쌍보스 (31+)',
-    body: 'ST 31+ <b>전장 돌연변이</b>(45+ 2종) · ST 35+ 5배수 <b>쌍보스 동시 강림</b>',
+    body: 'ST 31+ <b>전장 돌연변이</b> · ST 35+ 5배수 <b>쌍보스 동시 강림</b>',
   },
 };
 
@@ -1292,7 +1238,7 @@ function launchBattleNow(): void {
   syncSkillDock(
     S.equippedSkills.map((id) => ({ id, cd: 0, maxCd: SKILL_MAP[id].cd, active: 0 })),
   );
-  void submitScore(S.unlocked, totalStars(S), S.bestEndless);
+  void submitScore(S.unlocked, totalStars(S), 0);
   battleScene.startBattle(S.stage);
   syncUI();
 
@@ -1321,7 +1267,7 @@ const actions: Record<string, () => void> = {
     resetArm = false;
     setText('btnReset', '초기화');
     $id('leaderboardModal')?.classList.remove('hidden');
-    void submitScore(S.unlocked, totalStars(S), S.bestEndless).then(() => renderLeaderboard());
+    void submitScore(S.unlocked, totalStars(S), 0).then(() => renderLeaderboard());
   },
   closeLeaderboard: () => {
     $id('leaderboardModal')?.classList.add('hidden');
@@ -1347,7 +1293,7 @@ const actions: Record<string, () => void> = {
     const updated = setPlayerNickname(raw);
     if (nickInput) nickInput.value = updated.name;
     showToast('✅ 지휘관 이름이 변경되었습니다!');
-    void submitScore(S.unlocked, totalStars(S), S.bestEndless).then(() => renderLeaderboard());
+    void submitScore(S.unlocked, totalStars(S), 0).then(() => renderLeaderboard());
   },
   gimmickClose: () => {
     $id('gimmickModal')?.classList.add('hidden');
@@ -1421,13 +1367,6 @@ const actions: Record<string, () => void> = {
   diffHard: () => {
     S.mode = 'hard';
     S.hard = true;
-    save();
-    battleScene.startDemo(S.stage);
-    syncUI();
-  },
-  diffEndless: () => {
-    S.mode = 'endless';
-    S.hard = false;
     save();
     battleScene.startDemo(S.stage);
     syncUI();
@@ -1507,14 +1446,13 @@ const actions: Record<string, () => void> = {
     syncUI();
   },
   startGame: () => {
-    const isEndless = S.mode === 'endless';
-    const gm = getStageGimmicks(S.stage, isEndless, S.unlocked);
+    const gm = getStageGimmicks(S.stage);
     const activeKeys: GimmickTipKey[] = [];
     if (gm.cursedBanner) activeKeys.push('cursed');
     else if (gm.movingBanner) activeKeys.push('moving');
     if (gm.goldGoblin) activeKeys.push('goblin');
     if (gm.windZone) activeKeys.push('wind');
-    if (getStageMutators(S.stage, isEndless, S.unlocked).length > 0) activeKeys.push('mutator');
+    if (getStageMutators(S.stage).length > 0) activeKeys.push('mutator');
 
     const hiddenSet = loadHiddenGimmicks();
     const pending = activeKeys.filter((k) => !hiddenSet.has(k));
@@ -1525,13 +1463,12 @@ const actions: Record<string, () => void> = {
     }
 
     const newMilestone =
-      !isEndless &&
-      (S.stage === 6 ||
-        S.stage === 11 ||
-        S.stage === 16 ||
-        S.stage === 21 ||
-        S.stage === 31 ||
-        S.stage === 35);
+      S.stage === 6 ||
+      S.stage === 11 ||
+      S.stage === 16 ||
+      S.stage === 21 ||
+      S.stage === 31 ||
+      S.stage === 35;
     const newKey: GimmickTipKey | null = newMilestone
       ? S.stage === 6
         ? 'moving'
@@ -1548,7 +1485,7 @@ const actions: Record<string, () => void> = {
     }
     pendingGimmickKeys = pending;
 
-    setText('gmModalTitle', isEndless ? '♾️ 무한 생존 · 전장 기믹 안내' : `STAGE ${S.stage} · 전장 기믹 안내`);
+    setText('gmModalTitle', `STAGE ${S.stage} · 전장 기믹 안내`);
     $id('gmModalNew')?.classList.toggle('hidden', !newMilestone);
     const listEl = $id('gmModalList');
     if (listEl) {
@@ -1655,7 +1592,7 @@ const actions: Record<string, () => void> = {
   },
   copyRecord: () => {
     copyStr(
-      `🏰 [캐논 러시]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)} · 무한 최고 ${S.bestEndless.toFixed(1)}초\n업그레이드: 행군 Lv.${S.upg.march} / 추가발사 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
+      `🏰 [캐논 러시]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)}\n업그레이드: 행군 Lv.${S.upg.march} / 추가발사 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
     );
     shareToast('🏅 내 부대 전적과 게임 주소가 복사되었습니다!');
   },

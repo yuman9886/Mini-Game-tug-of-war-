@@ -172,7 +172,6 @@ export interface HudSkillState {
 
 export interface HudSnapshot {
   stage: number;
-  endless: boolean;
   timeSec: number;
   duration: number;
   spawnRate: number;
@@ -185,7 +184,6 @@ export interface HudSnapshot {
 
 export interface BattleResult {
   win: boolean;
-  endless: boolean;
   isSiege?: boolean;
   timeSec: number;
   stars: number;
@@ -197,7 +195,6 @@ export interface BattleResult {
 export interface BriefingInfo {
   stage: number;
   hard: boolean;
-  endless: boolean;
   isSiege: boolean;
   duration: number;
   castleMaxHp: number;

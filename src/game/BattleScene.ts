@@ -22,7 +22,6 @@ import {
   SKILL_MAP,
   CANNON_MAP,
   HERO_MAP,
-  MUTATORS,
   FINAL_BOSS_NAME,
   BASE_FIRE_RATE,
   getCannonStats,
@@ -136,7 +135,6 @@ export class BattleScene extends Phaser.Scene {
   private speedMult = 1;
   private shakeAmt = 0;
   private bossCount = 0;
-  private endlessBossIdx = 0;
   private nextBossSec = 99999;
   private overlordSec = 99999;
   private overlordSpawned = false;
@@ -181,8 +179,6 @@ export class BattleScene extends Phaser.Scene {
   private synergyUnlocked = false;
   private activeSynergies: SynergyKey[] = [];
   private activeMutators: MutatorKey[] = [];
-  private endlessMutIdx = 0;
-  private nextMutRotateSec = 99999;
   private gateSwapShift = 0;
   private gateSwapTimer = 7.5;
   private synFreezeTimer = 5.0;
@@ -348,7 +344,7 @@ export class BattleScene extends Phaser.Scene {
     this.cb = cb;
     const s = cb.getSave();
     this.activeStage = s.stage;
-    this.spec = getSpec(s.stage, s.hard, s.upg.gold, s.mode === 'endless');
+    this.spec = getSpec(s.stage, s.hard, s.upg.gold);
   }
 
   public preload(): void {
@@ -690,23 +686,23 @@ export class BattleScene extends Phaser.Scene {
     const sp = this.spec;
     switch (card.id) {
       case 'explosive':
-        this.cardExplodeChance = Math.min(0.75, this.cardExplodeChance + 0.25);
+        this.cardExplodeChance = Math.min(0.6, this.cardExplodeChance + 0.18);
         break;
       case 'rapid_fire':
-        this.cardRateMult *= 1.3;
+        this.cardRateMult *= 1.15;
         break;
       case 'extra_volley':
-        this.cardExtraMulti += 1;
+        this.cardExtraMulti += 0.35;
         break;
       case 'prop_breaker':
-        this.cardPropMult *= 1.6;
-        this.cardCastleMult *= 1.25;
+        this.cardPropMult *= 1.3;
+        this.cardCastleMult *= 1.15;
         break;
       case 'skill_haste':
-        this.cardCdMult *= 0.7;
-        this.skillCDs.freeze *= 0.5;
-        this.skillCDs.poison *= 0.5;
-        this.skillCDs.meteor *= 0.5;
+        this.cardCdMult *= 0.8;
+        this.skillCDs.freeze *= 0.65;
+        this.skillCDs.poison *= 0.65;
+        this.skillCDs.meteor *= 0.65;
         this.hudAcc = 1;
         break;
       case 'instant_hero': {
@@ -731,26 +727,26 @@ export class BattleScene extends Phaser.Scene {
         this.pendingBombs.push({ delay: 0.7, dmg: sp.bombDmg, radius: sp.bombRadius, triple: true, seq: 2 });
         break;
       case 'chill_aura':
-        this.cardEnemySlow = Math.min(0.5, this.cardEnemySlow + 0.18);
+        this.cardEnemySlow = Math.min(0.45, this.cardEnemySlow + 0.12);
         break;
       case 'gold_rush':
-        this.cardGoldMult *= 1.4;
+        this.cardGoldMult *= 1.25;
         break;
       case 'swift_march':
-        this.cardSpeedMult *= 1.25;
-        this.cardHeroHpMult *= 1.3;
+        this.cardSpeedMult *= 1.15;
+        this.cardHeroHpMult *= 1.2;
         for (let i = 0; i < this.heroes.length; i++) {
           const hr = this.heroes[i];
           if (!hr.dead) {
-            hr.hp = Math.round(hr.hp * 1.3);
-            hr.max = Math.round(hr.max * 1.3);
+            hr.hp = Math.round(hr.hp * 1.2);
+            hr.max = Math.round(hr.max * 1.2);
           }
         }
         for (let i = 0; i < this.rams.length; i++) {
           const rm = this.rams[i];
           if (!rm.dead) {
-            rm.hp = Math.round(rm.hp * 1.3);
-            rm.max = Math.round(rm.max * 1.3);
+            rm.hp = Math.round(rm.hp * 1.2);
+            rm.max = Math.round(rm.max * 1.2);
           }
         }
         break;
@@ -765,15 +761,15 @@ export class BattleScene extends Phaser.Scene {
         evolved = true;
         switch (syn.id) {
           case 'firestorm':
-            this.cardExplodeChance = Math.max(this.cardExplodeChance, 0.5);
+            this.cardExplodeChance = Math.max(this.cardExplodeChance, 0.35);
             break;
           case 'absolute_zero':
             this.cardEnemySlow = Math.max(this.cardEnemySlow, 0.3);
             this.synFreezeTimer = 2.0;
             break;
           case 'orbital_strike':
-            this.cardPropMult *= 1.35;
-            this.cardCastleMult *= 1.35;
+            this.cardPropMult *= 1.2;
+            this.cardCastleMult *= 1.2;
             this.synOrbitalTimer = 2.5;
             break;
           case 'golden_crusade': {
@@ -862,7 +858,7 @@ export class BattleScene extends Phaser.Scene {
       return true;
     }
 
-    const cycle = sp.endless ? 0 : Math.floor((s.stage - 1) / 5);
+    const cycle = Math.floor((s.stage - 1) / 5);
     const mDmg = 5 + cycle + sk.meteorBonusDmg;
     const mRad = sk.meteorRadius;
     this.launchBomb(mDmg, mRad, true, true);
@@ -927,7 +923,7 @@ export class BattleScene extends Phaser.Scene {
 
   private setupBattle(st: number, demo: boolean): void {
     const s = this.cb.getSave();
-    const sp = getSpec(st, s.hard, s.upg.gold, !demo && s.mode === 'endless');
+    const sp = getSpec(st, s.hard, s.upg.gold);
     this.spec = sp;
     if (this.ready) {
       this.bgImg.setTexture(`bg-baked-${sp.ti}`);
@@ -945,24 +941,13 @@ export class BattleScene extends Phaser.Scene {
     this.redSpawnSeq = 0;
     this.shotSeq = 0;
     this.bossCount = 0;
-    this.endlessBossIdx = 0;
-    this.nextBossSec = sp.endless
-      ? 25
-      : sp.isSiege
-        ? 999999
-        : Math.round(sp.duration * (sp.hasOverlord ? 0.64 : 0.7));
-    this.overlordSec = sp.endless
-      ? 50
-      : !sp.isSiege && sp.hasOverlord
-        ? Math.max(sp.duration - 2.5, sp.duration * 0.9)
-        : 999999;
+    this.nextBossSec = sp.isSiege ? 999999 : Math.round(sp.duration * (sp.hasOverlord ? 0.64 : 0.7));
+    this.overlordSec = !sp.isSiege && sp.hasOverlord ? Math.max(sp.duration - 2.5, sp.duration * 0.9) : 999999;
     this.overlordSpawned = false;
     this.twinBossPendingType = null;
     this.twinBoss2Sec = 999999;
     this.twinBossKills = 0;
-    this.activeMutators = demo ? [] : getStageMutators(st, sp.endless, s.unlocked);
-    this.endlessMutIdx = 0;
-    this.nextMutRotateSec = !demo && sp.endless && s.unlocked >= 31 ? 35 : 99999;
+    this.activeMutators = demo ? [] : getStageMutators(st);
     this.gateSwapShift = 0;
     this.gateSwapTimer = 7.5;
     this.nextEliteSec =
@@ -997,7 +982,7 @@ export class BattleScene extends Phaser.Scene {
     this.draftsOffered = 0;
     this.offeredCards = [];
     this.activeCards = [];
-    this.synergyUnlocked = !demo && (sp.endless ? s.unlocked >= 30 : st >= 30);
+    this.synergyUnlocked = !demo && st >= 30;
     this.activeSynergies = [];
     this.synFreezeTimer = 5.0;
     this.synOrbitalTimer = 6.5;
@@ -1012,7 +997,7 @@ export class BattleScene extends Phaser.Scene {
     this.cardGoldMult = 1;
     this.cardSpeedMult = 1;
     this.cardHeroHpMult = 1;
-    this.gimmicks = getStageGimmicks(st, sp.endless, s.unlocked);
+    this.gimmicks = getStageGimmicks(st);
     this.movingBannerActive = this.gimmicks.movingBanner;
     this.cursedSlotIdx = 0;
     const purifyScale =
@@ -1074,7 +1059,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.boostTimer = 7;
     this.boostLaneIdx = 0;
-    if (!demo && !sp.endless && s.stage >= 10) {
+    if (!demo && s.stage >= 10) {
       if (this.synergyUnlocked) {
         this.draftTimes = sp.isSiege
           ? [0, 13, 25, 36]
@@ -1082,8 +1067,6 @@ export class BattleScene extends Phaser.Scene {
       } else {
         this.draftTimes = sp.isSiege ? [0, 18, 34] : [0, sp.duration * 0.42, sp.duration * 0.72];
       }
-    } else if (!demo && sp.endless && s.unlocked >= 10) {
-      this.draftTimes = this.synergyUnlocked ? [0, 22, 46, 72] : [0, 30, 60];
     } else {
       this.draftTimes = [];
     }
@@ -1092,7 +1075,6 @@ export class BattleScene extends Phaser.Scene {
       this.cb.onBriefing?.({
         stage: st,
         hard: sp.hard,
-        endless: sp.endless,
         isSiege: sp.isSiege,
         duration: sp.duration,
         castleMaxHp: sp.castleMaxHp,
@@ -1477,7 +1459,7 @@ export class BattleScene extends Phaser.Scene {
 
   private spawnBoss(sp: StageSpec): void {
     this.bossCount++;
-    const hp = sp.endless ? sp.bossHp + (this.bossCount - 1) * 8 : sp.bossHp;
+    const hp = sp.bossHp;
     const isSiegeMap = sp.ti === 4;
     const by = isSiegeMap ? SIEGE_GATE_Y + 6 : 136;
     const wb = wallBounds(sp.ti, by);
@@ -1502,7 +1484,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.mode === 'PLAYING') {
       sfx.bossWarn();
       this.addShake(5.5);
-      this.cb.onBanner?.(sp.endless ? `⚠️ 보스 웨이브 #${this.bossCount}! 공성 거인 출현!` : '⚠️ 경고! 공성 거인 돌격!');
+      this.cb.onBanner?.('⚠️ 경고! 공성 거인 돌격!');
     }
   }
 
@@ -1514,9 +1496,7 @@ export class BattleScene extends Phaser.Scene {
     isSecondTwin = false,
   ): void {
     this.bossCount++;
-    const endlessPool: FinalBossType[] = ['overlord', 'behemoth', 'summoner'];
-    const bossType: FinalBossType =
-      forcedType ?? (sp.endless ? endlessPool[this.endlessBossIdx++ % endlessPool.length] : sp.finalBossType);
+    const bossType: FinalBossType = forcedType ?? sp.finalBossType;
     const isSiegeMap = sp.ti === 4;
     const by = isSiegeMap ? SIEGE_GATE_Y + 6 : 136;
     const wb = wallBounds(sp.ti, by);
@@ -1876,7 +1856,8 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private getBoostedLane(ti: number): Lane {
+  private getBoostedLane(ti: number): Lane | null {
+    if (this.hasMut('gate_swap')) return null;
     if (ti === 3 || ti === 4) {
       return this.boostLaneIdx % 2 === 0 ? 'B' : 'C';
     }
@@ -1887,8 +1868,10 @@ export class BattleScene extends Phaser.Scene {
     return this.boostLaneIdx % 2 === 0 ? 'LEFT' : 'CENTER';
   }
 
-  private getBoostedGateInfo(ti: number): { x1: number; x2: number; y: number; lbl: string } {
+  private getBoostedGateInfo(ti: number): { x1: number; x2: number; y: number; lbl: string } | null {
+    if (this.hasMut('gate_swap')) return null;
     const lane = this.getBoostedLane(ti);
+    if (!lane) return null;
     if (ti === 3 || ti === 4) {
       if (lane === 'B') return { x1: DIV4_1 + 4, x2: DIV4_2 - 4, y: GATE_SIDE_Y, lbl: '⚡x5' };
       return { x1: DIV4_2 + 4, x2: DIV4_3 - 4, y: GATE_MID_Y, lbl: '⚡x8' };
@@ -2072,7 +2055,6 @@ export class BattleScene extends Phaser.Scene {
     }
     this.cb.onFinish({
       win,
-      endless: this.spec.endless,
       isSiege: this.spec.isSiege,
       timeSec: this.timeSec,
       stars,
@@ -2167,61 +2149,26 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Mini-boss wave trigger (64-70% of stage duration, or every 25s in Endless mode)
+    // Mini-boss wave trigger (64-70% of stage duration)
     if (!demo && this.timeSec >= this.nextBossSec) {
       this.spawnBoss(sp);
-      this.nextBossSec = sp.endless ? this.nextBossSec + 25 : 999999;
+      this.nextBossSec = 999999;
     }
 
-    // Endless mode: rotate battlefield mutator every 35s
-    if (!demo && sp.endless && this.activeMutators.length > 0 && this.timeSec >= this.nextMutRotateSec) {
-      this.endlessMutIdx = (this.endlessMutIdx + 1) % MUTATORS.length;
-      const nextMut = MUTATORS[this.endlessMutIdx];
-      this.activeMutators = [nextMut.id];
-      this.nextMutRotateSec += 35;
-      this.gateSwapShift = 0;
-      this.gateSwapTimer = 7.5;
-      if (!this.hasMut('twin_wind')) {
-        this.wind2.active = false;
-        this.wind2.rem = 0;
-      }
-      this.cb.onMutatorsChange?.([...this.activeMutators]);
-      this.cb.onBanner?.(`🌀 돌연변이 전환! ${nextMut.icon} ${nextMut.name}`);
-    }
-
-    // Hardcore / Stage 10+ extra final boss near the end of the stage (or every 55s in Endless mode)
+    // Hardcore / Stage 10+ extra final boss near the end of the stage
     if (!demo && !this.overlordSpawned && this.timeSec >= this.overlordSec) {
-      if (sp.endless) {
-        const isTwinEndless = this.endlessBossIdx > 0 && this.endlessBossIdx % 3 === 2;
-        if (isTwinEndless) {
-          const pool: FinalBossType[] = ['overlord', 'behemoth', 'summoner'];
-          const t1 = pool[this.endlessBossIdx++ % pool.length];
-          const t2 = pool[this.endlessBossIdx++ % pool.length];
-          this.twinBossKills = 0;
-          this.spawnOverlordBoss(sp, t1, 0.72, true, false);
-          this.twinBossPendingType = t2;
-          this.twinBoss2Sec = this.timeSec + 4.5;
-          sfx.twinBossWarn();
-          this.addShake(6.5);
-          this.cb.onBanner?.(`⚔️ 쌍보스 강림! ${FINAL_BOSS_NAME[t1]} & ${FINAL_BOSS_NAME[t2]}!`);
-        } else {
-          this.spawnOverlordBoss(sp);
-        }
-        this.overlordSec += 55;
+      this.overlordSpawned = true;
+      if (!sp.isSiege && sp.twinBossPair) {
+        const [t1, t2] = sp.twinBossPair;
+        this.twinBossKills = 0;
+        this.spawnOverlordBoss(sp, t1, 0.72, true, false);
+        this.twinBossPendingType = t2;
+        this.twinBoss2Sec = this.timeSec + 4.5;
+        sfx.twinBossWarn();
+        this.addShake(6.5);
+        this.cb.onBanner?.(`⚔️ 쌍보스 강림! ${FINAL_BOSS_NAME[t1]} & ${FINAL_BOSS_NAME[t2]}!`);
       } else {
-        this.overlordSpawned = true;
-        if (!sp.isSiege && sp.twinBossPair) {
-          const [t1, t2] = sp.twinBossPair;
-          this.twinBossKills = 0;
-          this.spawnOverlordBoss(sp, t1, 0.72, true, false);
-          this.twinBossPendingType = t2;
-          this.twinBoss2Sec = this.timeSec + 4.5;
-          sfx.twinBossWarn();
-          this.addShake(6.5);
-          this.cb.onBanner?.(`⚔️ 쌍보스 강림! ${FINAL_BOSS_NAME[t1]} & ${FINAL_BOSS_NAME[t2]}!`);
-        } else {
-          this.spawnOverlordBoss(sp);
-        }
+        this.spawnOverlordBoss(sp);
       }
     }
 
@@ -2238,7 +2185,7 @@ export class BattleScene extends Phaser.Scene {
       !demo &&
       sp.eliteInterval > 0 &&
       this.timeSec >= this.nextEliteSec &&
-      (sp.endless || sp.isSiege || this.timeSec < sp.duration - 2)
+      (sp.isSiege || this.timeSec < sp.duration - 2)
     ) {
       this.spawnElite(sp);
       this.nextEliteSec += sp.eliteInterval * (this.hasMut('overdrive') ? 0.8 : 1);
@@ -2521,7 +2468,7 @@ export class BattleScene extends Phaser.Scene {
         }
       }
     }
-    const windEnabled = this.gimmicks.windZone || this.hasMut('twin_wind');
+    const windEnabled = !this.hasMut('gate_swap') && (this.gimmicks.windZone || this.hasMut('twin_wind'));
     if (!demo && windEnabled) {
       if (this.hasMut('twin_wind')) {
         if (this.wind.active || this.wind2.active) {
@@ -2866,7 +2813,7 @@ export class BattleScene extends Phaser.Scene {
         }
       }
       if ((this.turShellCD -= dt) <= 0 && this.red.length > 0) {
-        this.turShellCD = sp.endless ? 2.7 : Math.max(2.0, 2.7 - Math.floor((s.stage - 1) / 5) * 0.15);
+        this.turShellCD = Math.max(2.0, 2.7 - Math.floor((s.stage - 1) / 5) * 0.15);
         // Fire strategic anti-armor AoE shells at highest-priority threats (lowest Y / high HP)
         const picks: RedUnit[] = [];
         for (let sIdx = 0; sIdx < sp.turShells; sIdx++) {
@@ -4818,7 +4765,6 @@ export class BattleScene extends Phaser.Scene {
         this.hudAcc = 0;
         this.cb.onHud({
           stage: s.stage,
-          endless: sp.endless,
           timeSec: this.timeSec,
           duration: sp.duration,
           spawnRate: this.curSpawnRate,
@@ -4839,7 +4785,7 @@ export class BattleScene extends Phaser.Scene {
           })),
         });
       }
-      if (!sp.endless && !sp.isSiege && this.timeSec >= sp.duration && totR === 0) {
+      if (!sp.isSiege && this.timeSec >= sp.duration && totR === 0) {
         this.finishBattle(true);
       }
     }

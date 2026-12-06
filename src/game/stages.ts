@@ -24,7 +24,7 @@ export const BASE_FIRE_RATE = 3.0;
 export const SKILL_MAX_LV = 10;
 
 export type UpgradeKey = 'march' | 'multi' | 'rope' | 'gold';
-export type PlayMode = 'std' | 'hard' | 'endless';
+export type PlayMode = 'std' | 'hard';
 export type SkillKey = 'freeze' | 'poison' | 'meteor';
 
 export interface SkillDef {
@@ -358,8 +358,6 @@ export interface SaveData {
   muted: boolean;
   tutDone: boolean;
   stars: Record<string, number>;
-  bestEndless: number;
-  bestEndlessKills: number;
   upg: Record<UpgradeKey, number>;
   skills: SkillKey[];
   equippedSkills: SkillKey[];
@@ -419,31 +417,32 @@ export interface StageGimmicks {
   windZone: boolean;
 }
 
-export function getStageGimmicks(st: number, endless: boolean, unlocked = st): StageGimmicks {
-  const lv = endless ? unlocked : st;
-  if (lv <= 5) {
-    return { movingBanner: false, cursedBanner: false, goldGoblin: false, windZone: false };
-  }
-  if (lv <= 10) {
-    return { movingBanner: true, cursedBanner: false, goldGoblin: false, windZone: false };
-  }
-  if (lv <= 15) {
-    return { movingBanner: true, cursedBanner: true, goldGoblin: false, windZone: false };
-  }
-  if (lv <= 20) {
-    return { movingBanner: true, cursedBanner: true, goldGoblin: true, windZone: false };
-  }
-  if (endless || st % 5 === 0) {
-    return { movingBanner: true, cursedBanner: true, goldGoblin: true, windZone: true };
-  }
-  const rot = (st - 21) % 3;
-  if (rot === 0) {
+export function getStageGimmicks(st: number): StageGimmicks {
+  const safeSt = Math.max(1, Math.floor(st));
+  const none: StageGimmicks = { movingBanner: false, cursedBanner: false, goldGoblin: false, windZone: false };
+  if (safeSt <= 5) return none;
+  if (safeSt <= 10) return { movingBanner: true, cursedBanner: false, goldGoblin: false, windZone: false };
+  if (safeSt <= 15) return { movingBanner: true, cursedBanner: true, goldGoblin: false, windZone: false };
+  if (safeSt <= 20) return { movingBanner: false, cursedBanner: false, goldGoblin: true, windZone: false };
+  if (safeSt <= 25) return { movingBanner: false, cursedBanner: false, goldGoblin: false, windZone: true };
+  if (safeSt <= 30) {
+    const rot = (safeSt - 26) % 3;
+    if (rot === 0) return { movingBanner: true, cursedBanner: true, goldGoblin: true, windZone: false };
+    if (rot === 1) return { movingBanner: false, cursedBanner: false, goldGoblin: true, windZone: true };
     return { movingBanner: true, cursedBanner: true, goldGoblin: false, windZone: true };
   }
-  if (rot === 1) {
-    return { movingBanner: false, cursedBanner: false, goldGoblin: true, windZone: true };
-  }
-  return { movingBanner: true, cursedBanner: true, goldGoblin: true, windZone: false };
+  // ST 35+ 5-multiple Twin Boss: clean battlefield (0 base gimmicks + 1 mutator)
+  if (safeSt >= 35 && safeSt % 5 === 0) return none;
+  const mut = getStageMutators(safeSt)[0];
+  if (mut === 'twin_wind') return none;
+  let pool: Array<'moving' | 'cursed' | 'goblin' | 'wind'> = ['moving', 'cursed', 'goblin', 'wind'];
+  if (mut === 'gate_swap') pool = ['moving', 'cursed', 'goblin'];
+  else if (mut === 'gold_frenzy') pool = ['moving', 'cursed', 'wind'];
+  const pick = pool[(safeSt - 31 + Math.floor((safeSt - 31) / 6)) % pool.length];
+  if (pick === 'moving') return { movingBanner: true, cursedBanner: false, goldGoblin: false, windZone: false };
+  if (pick === 'cursed') return { movingBanner: true, cursedBanner: true, goldGoblin: false, windZone: false };
+  if (pick === 'goblin') return { movingBanner: false, cursedBanner: false, goldGoblin: true, windZone: false };
+  return { movingBanner: false, cursedBanner: false, goldGoblin: false, windZone: true };
 }
 
 export const UPG_STEP = {
@@ -586,26 +585,17 @@ export const MUTATOR_MAP: Record<MutatorKey, MutatorDef> = {
   gold_frenzy: MUTATORS[5],
 };
 
-export function getStageMutators(st: number, endless: boolean, unlocked = st): MutatorKey[] {
+export function getStageMutators(st: number): MutatorKey[] {
   const order: MutatorKey[] = ['overdrive', 'gate_swap', 'plague_split', 'iron_front', 'twin_wind', 'gold_frenzy'];
-  if (endless) {
-    return unlocked >= 31 ? [order[0]] : [];
-  }
-  if (st < 31) return [];
-  const i1 = (st - 31) % 6;
-  if (st <= 44) return [order[i1]];
-  let i2 = (i1 + 2 + Math.floor((st - 45) / 6)) % 6;
-  const conflicts = (a: MutatorKey, b: MutatorKey): boolean =>
-    a === b || (a === 'overdrive' && b === 'iron_front') || (a === 'iron_front' && b === 'overdrive');
-  while (conflicts(order[i1], order[i2])) {
-    i2 = (i2 + 1) % 6;
-  }
-  return [order[i1], order[i2]];
+  const safeSt = Math.max(1, Math.floor(st));
+  if (safeSt < 31) return [];
+  return [order[(safeSt - 31) % 6]];
 }
 
-export function getTwinBossPair(st: number, endless: boolean): [FinalBossType, FinalBossType] | null {
-  if (endless || st < 35 || st % 5 !== 0) return null;
-  const rot = Math.floor((st - 35) / 5) % 3;
+export function getTwinBossPair(st: number): [FinalBossType, FinalBossType] | null {
+  const safeSt = Math.max(1, Math.floor(st));
+  if (safeSt < 35 || safeSt % 5 !== 0) return null;
+  const rot = Math.floor((safeSt - 35) / 5) % 3;
   if (rot === 0) return ['behemoth', 'summoner'];
   if (rot === 1) return ['overlord', 'behemoth'];
   return ['overlord', 'summoner'];
@@ -619,7 +609,6 @@ export interface StageSpec {
   peakRate: number;
   duration: number;
   hard: boolean;
-  endless: boolean;
   hasOverlord: boolean;
   hasTier4: boolean;
   mutators: MutatorKey[];
@@ -701,8 +690,6 @@ export function defaultSave(): SaveData {
     muted: false,
     tutDone: false,
     stars: {},
-    bestEndless: 0,
-    bestEndlessKills: 0,
     upg: { march: 1, multi: 1, rope: 1, gold: 1 },
     skills: [],
     equippedSkills: [],
@@ -759,19 +746,10 @@ export function loadSave(): SaveData {
       }
       const stNum = Number(raw.stage);
       s.stage = Number.isFinite(stNum) ? Math.max(1, Math.min(s.unlocked, Math.floor(stNum))) : 1;
-      s.hard = !!raw.hard;
-      if (raw.mode === 'std' || raw.mode === 'hard' || raw.mode === 'endless') {
-        s.mode = raw.mode;
-      } else {
-        s.mode = s.hard ? 'hard' : 'std';
-      }
+      s.mode = raw.mode === 'hard' || (!raw.mode && raw.hard) ? 'hard' : 'std';
       s.hard = s.mode === 'hard';
       s.muted = !!raw.muted;
       s.tutDone = !!raw.tutDone;
-      const bestE = Number(raw.bestEndless);
-      s.bestEndless = Number.isFinite(bestE) && bestE >= 0 ? Math.round(bestE * 10) / 10 : 0;
-      const bestEK = Number(raw.bestEndlessKills);
-      s.bestEndlessKills = Number.isFinite(bestEK) && bestEK >= 0 ? Math.floor(bestEK) : 0;
       if (raw.upg && typeof raw.upg === 'object') {
         (['march', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
           const lv = Number(raw.upg[k]);
@@ -1043,52 +1021,47 @@ export function getThemeCopy(sp: StageSpec): ThemeInfo {
   };
 }
 
-export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = false): StageSpec {
+export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec {
   const safeSt = Number.isFinite(st) ? Math.max(1, Math.floor(st)) : 1;
   const safeGoldLv = Number.isFinite(goldUpgLv) ? Math.max(1, Math.floor(goldUpgLv)) : 1;
   const ti = (safeSt - 1) % 5;
-  const cycle = endless ? 0 : Math.floor((safeSt - 1) / 5);
+  const cycle = Math.floor((safeSt - 1) / 5);
   const post10 = Math.max(0, safeSt - 10);
   const effVolSt = Math.min(safeSt, 10);
-  const cardEra = !endless && safeSt >= 10;
-  const volScale = endless ? 1.0 : (1 + (effVolSt - 1) * 0.14 + post10 * 0.07) * (hard ? 1.12 : 1) * (cardEra ? 1.2 : 1);
-  const propScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.24 + post10 * 0.14) * (hard ? 1.15 : 1);
-  const topRopeScale = endless
-    ? 1.0
-    : Math.pow(1.13, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.14) * (hard ? 1.14 : 1.0);
-  const shrineScale = endless
-    ? 1.0
-    : Math.pow(1.16, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.22) * (hard ? 1.18 : 1.0);
-  const bombScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
-  const ramPowerScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
-  const heroHpScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
+  const cardEra = safeSt >= 10;
+  const volScale = (1 + (effVolSt - 1) * 0.14 + post10 * 0.07) * (hard ? 1.12 : 1) * (cardEra ? 1.2 : 1);
+  const propScale = (1 + Math.min(safeSt - 1, 9) * 0.24 + post10 * 0.14) * (hard ? 1.15 : 1);
+  const topRopeScale =
+    Math.pow(1.13, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.14) * (hard ? 1.14 : 1.0);
+  const shrineScale =
+    Math.pow(1.16, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.22) * (hard ? 1.18 : 1.0);
+  const bombScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
+  const ramPowerScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
+  const heroHpScale = (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
   const isStage1Theme = ti === 0;
-  const isSiege = !endless && ti === 4;
-  const midRopeBoost = !endless && safeSt >= 6 ? 1.1 : 1.0;
-  const catapultLateScale = endless || safeSt <= 5 ? 1.0 : Math.pow(1.028, safeSt - 5);
+  const isSiege = ti === 4;
+  const midRopeBoost = safeSt >= 6 ? 1.1 : 1.0;
+  const catapultLateScale = safeSt <= 5 ? 1.0 : Math.pow(1.028, safeSt - 5);
   const bombLateScale =
-    endless || safeSt <= 4
+    safeSt <= 4
       ? 1.0
       : Math.pow(1.045, Math.min(safeSt - 4, 26)) * (1 + Math.max(0, safeSt - 30) * 0.04);
   const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 ? 30 : 32;
   const heroHp = Math.round(65 * 0.8 * heroHpScale);
   const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1));
-  const earlyBossBoost = endless
-    ? 1.45
-    : 1 + 1.8 * Math.pow(Math.max(0, 1 - (safeSt - 1) / 29), 1.6);
+  const earlyBossBoost = 1 + 1.8 * Math.pow(Math.max(0, 1 - (safeSt - 1) / 29), 1.6);
   return {
     ti,
     neck: 3,
     van: Math.round((ti === 4 ? 22 : 28) * volScale),
-    baseRate: Math.round((endless ? 9 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : ti === 3 ? 11.0 : 10.0) * volScale),
-    peakRate: Math.round((endless ? 40 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : ti === 3 ? 34 : 30) * volScale),
-    duration: endless ? 99999 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
-    hard: !endless && hard,
-    endless,
-    hasOverlord: !endless && (hard || safeSt >= 10),
-    hasTier4: !endless && safeSt >= 10,
-    mutators: getStageMutators(safeSt, endless),
-    twinBossPair: getTwinBossPair(safeSt, endless),
+    baseRate: Math.round((isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : ti === 3 ? 11.0 : 10.0) * volScale),
+    peakRate: Math.round((isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : ti === 3 ? 34 : 30) * volScale),
+    duration: isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
+    hard,
+    hasOverlord: hard || safeSt >= 10,
+    hasTier4: safeSt >= 10,
+    mutators: getStageMutators(safeSt),
+    twinBossPair: getTwinBossPair(safeSt),
     isSiege,
     castleMaxHp,
     catapultHp: Math.max(10, Math.round(13 * bombScale * 0.85 * catapultLateScale)),
@@ -1096,19 +1069,18 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     ramChargeMax: Math.round(16 * shrineScale),
     ramHp: Math.round(52 * ramPowerScale),
     ramCastleDmg: Math.max(60, Math.round(castleMaxHp * 0.16)),
-    eliteInterval: endless
-      ? 9.0
-      : safeSt < 4
+    eliteInterval:
+      safeSt < 4
         ? 0
         : safeSt < 10
           ? Math.max(8.0, 12.5 - (safeSt - 4) * 0.75)
           : Math.max(3.5, 5.6 - post10 * 0.25),
     eliteHp: Math.round((8 + safeSt * 1.6) * (hard ? 1.25 : 1) * (1 + post10 * 0.22) * (cardEra ? 1.32 : 1)),
     eliteCleaveMax: Math.min(10, 4 + Math.floor(safeSt / 4)),
-    enemyHpMult: endless ? 1.0 : (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0),
-    rampShift: endless ? 0 : Math.min(0.16, (safeSt - 1) * 0.018),
+    enemyHpMult: (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0),
+    rampShift: Math.min(0.16, (safeSt - 1) * 0.018),
     bossHp: Math.round(
-      (14 + (endless ? 4 : safeSt * 4)) *
+      (14 + safeSt * 4) *
         (hard ? 1.25 : 1) *
         (1 + post10 * 0.18) *
         (cardEra ? 1.32 : 1) *
@@ -1125,11 +1097,11 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     cHP: Math.round(baseCenterHp * topRopeScale * midRopeBoost),
     lHP: ti === 0 ? Math.round(14 * propScale * midRopeBoost) : 0,
     turHP: Math.round(26 * propScale),
-    turReinforce: 6 + cycle * 2 + (hard && !endless ? 1 : 0),
+    turReinforce: 6 + cycle * 2 + (hard ? 1 : 0),
     turInterval: Math.max(1.2, 1.7 - cycle * 0.14),
     turShells: 2 + cycle,
     turShellDmg: 2 + Math.floor(cycle / 2),
-    shrineMax: endless ? 24 : Math.round(18 * shrineScale),
+    shrineMax: Math.round(18 * shrineScale),
     heroHp,
     heroAwkHp: Math.round(heroHp * 1.45),
     heroCleave: 16 + cycle * 4,
@@ -1138,16 +1110,12 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
     bombDHp: Math.round(22 * bombScale * bombLateScale),
     bombDmg: 3 + cycle,
     bombRadius: Math.min(68, 50 + cycle * 5),
-    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + post10 * 0.18) * getGoldMult(safeGoldLv) * (!endless && hard ? 1.5 : 1),
+    goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + post10 * 0.18) * getGoldMult(safeGoldLv) * (hard ? 1.5 : 1),
   };
 }
 
 export function getEnemySpawnRate(sp: StageSpec, timeSec: number): number {
   if (!Number.isFinite(timeSec) || timeSec < 0) return 0;
-  if (sp.endless) {
-    const base = Math.max(1, sp.baseRate);
-    return Math.min(68, base * Math.pow(1.045, timeSec));
-  }
   if (!sp.isSiege && timeSec >= sp.duration) return 0;
   const progress = Math.min(1, timeSec / Math.max(1, sp.duration));
   const base = Math.max(1, sp.baseRate);
@@ -1157,21 +1125,7 @@ export function getEnemySpawnRate(sp: StageSpec, timeSec: number): number {
 
 export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.random()): number {
   if (!Number.isFinite(timeSec) || timeSec <= 0) return 1;
-  const rampDur = sp.endless ? 45 : Math.max(1, sp.duration);
-  if (sp.endless) {
-    const p = Math.min(1, timeSec / rampDur);
-    let baseHp = 1;
-    if (p < 0.3) baseHp = 1;
-    else if (p < 0.65) {
-      const t = (p - 0.3) / 0.35;
-      baseHp = rng < t ? 2 : 1;
-    } else {
-      const t = (p - 0.65) / 0.35;
-      baseHp = rng < t ? 3 : 2;
-    }
-    const endlessMult = 1 + Math.max(0, timeSec - 45) * 0.035;
-    return Math.max(1, Math.round(baseHp * endlessMult));
-  }
+  const rampDur = Math.max(1, sp.duration);
   const p = Math.min(1, timeSec / rampDur + sp.rampShift * 0.5);
   if (sp.hasTier4) {
     let baseHp = 1;

@@ -25,7 +25,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '💥',
     name: '폭발 병사',
     tag: '공격',
-    desc: '처치 시 25% 반경 26px 광역 1피해 폭발',
+    desc: '처치 시 18% 반경 26px 광역 1피해 폭발',
     tone: 'atk',
   },
   {
@@ -33,7 +33,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '⚡',
     name: '연사 폭주',
     tag: '공격',
-    desc: '대포 연사 속도 +30%',
+    desc: '대포 연사 속도 +15%',
     tone: 'atk',
   },
   {
@@ -41,7 +41,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '👥',
     name: '군단 증원',
     tag: '공격',
-    desc: '포격당 병사 +1명 추가 출격',
+    desc: '추가 발사 확률 +35%',
     tone: 'atk',
   },
   {
@@ -49,7 +49,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '🪓',
     name: '공성 파쇄',
     tag: '공격',
-    desc: '기물 피해 +60% · 성채 피해 +25%',
+    desc: '기물 피해 +30% · 성채 피해 +15%',
     tone: 'atk',
   },
   {
@@ -57,7 +57,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '⏱️',
     name: '전술 가속',
     tag: '전술',
-    desc: '스킬 쿨 -30% · 남은 쿨 즉시 50% 단축',
+    desc: '스킬 쿨 -20% · 남은 쿨 즉시 35% 단축',
     tone: 'util',
   },
   {
@@ -81,7 +81,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '❄️',
     name: '한파 방어막',
     tag: '전술',
-    desc: '적 전체 이속 -18% 상시 둔화',
+    desc: '적 전체 이속 -12% 상시 둔화',
     tone: 'util',
   },
   {
@@ -89,7 +89,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '🪙',
     name: '황금 약탈',
     tag: '전술',
-    desc: '처치·성채 골드 획득 +40%',
+    desc: '처치·성채 골드 획득 +25%',
     tone: 'util',
   },
   {
@@ -97,7 +97,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '🏃',
     name: '기동 강행군',
     tag: '공격',
-    desc: '아군 이속 +25% · 영웅·공성추 HP +30%',
+    desc: '아군 이속 +15% · 영웅·공성추 HP +20%',
     tone: 'atk',
   },
 ];
@@ -136,7 +136,7 @@ export const CARD_SYNERGIES: SynergyDef[] = [
     pair: ['explosive', 'rapid_fire'],
     icon: '🌋',
     name: '연쇄 화염 폭풍',
-    desc: '폭발 50%·반경 38·피해 2 + 처치 시 1회 연쇄 폭발',
+    desc: '폭발 35%·반경 38·피해 2 + 처치 시 1회 연쇄 폭발',
   },
   {
     id: 'cavalry',
@@ -157,7 +157,7 @@ export const CARD_SYNERGIES: SynergyDef[] = [
     pair: ['prop_breaker', 'instant_barrage'],
     icon: '💣',
     name: '궤도 포격 지휘',
-    desc: '기물·성채 피해 +35% + 8.5초마다 유도 폭격',
+    desc: '기물·성채 피해 +20% + 8.5초마다 유도 폭격',
   },
   {
     id: 'golden_crusade',
