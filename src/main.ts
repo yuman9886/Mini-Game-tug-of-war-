@@ -27,7 +27,7 @@ import {
 } from './game/stages';
 import type { SaveData, UpgradeKey, SkillKey, CannonKey } from './game/stages';
 import { BattleScene } from './game/BattleScene';
-import type { HudSnapshot, HudSkillState, BattleResult, TacticalCardDef } from './game/BattleScene';
+import type { HudSnapshot, HudSkillState, BattleResult, TacticalCardDef, BriefingInfo } from './game/BattleScene';
 import { sfx } from './game/audio';
 
 window.onerror = (msg, _src, ln) => {
@@ -439,10 +439,41 @@ function pickCardSlot(slotIdx: number): void {
   if (picked) appendHudCardChip(picked);
 }
 
+function showBriefModal(info: BriefingInfo): void {
+  const sp = getSpec(info.stage, info.hard, S.upg.gold, info.endless);
+  const th = getThemeCopy(sp);
+  const modeTag = info.endless ? '♾️ 무한 생존' : info.hard ? '🔥 하드코어' : '표준';
+  setText('briefTitle', info.endless ? `♾️ 무한 생존 · ${th.name}` : `STAGE ${info.stage} (${modeTag}) · ${th.name}`);
+  setText(
+    'briefGoal',
+    info.endless
+      ? '끝없는 웨이브에서 최대한 오래 생존하세요! (25초마다 공성 거인)'
+      : info.isSiege
+        ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()})를 파괴하면 승리!`
+        : `${info.duration}초 웨이브를 막아내고 남은 적군을 전멸시키세요!`,
+  );
+  setText(
+    'briefStar',
+    info.endless
+      ? '최고 생존 시간 & 처치 기록 갱신'
+      : info.hard
+        ? '클리어 ★★ · 병목 무실점 ★★★ (처치 골드 +50% · 보너스 2배)'
+        : '표준 클리어 ★ · 하드코어 도전 시 ★★~★★★ 획득',
+  );
+  const tipEl = $id('briefTip');
+  if (tipEl) tipEl.innerHTML = th.tip;
+  $id('briefCardTip')?.classList.toggle('hidden', !info.hasCards);
+  $id('briefCardBadge')?.classList.toggle('hidden', !(info.hasCards && !info.endless && info.stage === 10));
+  setText('btnBriefGo', info.hasCards ? '🃏 전술 카드 선택 후 출격' : '⚔️ 전투 출격');
+  $id('game-root')?.classList.add('locked');
+  $id('briefModal')?.classList.remove('hidden');
+}
+
 function handleFinish(res: BattleResult): void {
   hideBanner();
   dismissTutorial();
   $id('pauseModal')?.classList.add('hidden');
+  $id('briefModal')?.classList.add('hidden');
   $id('cardModal')?.classList.add('hidden');
   $id('skillDock')?.classList.add('hidden');
   resetHudCards();
@@ -527,6 +558,7 @@ const battleScene = new BattleScene({
   onFinish: handleFinish,
   onBanner: showBanner,
   onCardOffer: showCardModal,
+  onBriefing: showBriefModal,
   onPlayerMove: () => {
     if (tutActive) {
       if (tutTimer !== null) window.clearTimeout(tutTimer);
@@ -676,6 +708,13 @@ const actions: Record<string, () => void> = {
   pickCard0: () => pickCardSlot(0),
   pickCard1: () => pickCardSlot(1),
   pickCard2: () => pickCardSlot(2),
+  confirmBriefing: () => {
+    $id('briefModal')?.classList.add('hidden');
+    battleScene.confirmBriefing();
+    if ($id('cardModal')?.classList.contains('hidden')) {
+      $id('game-root')?.classList.remove('locked');
+    }
+  },
   diffStd: () => {
     S.mode = 'std';
     S.hard = false;
@@ -782,6 +821,7 @@ const actions: Record<string, () => void> = {
     $id('mainShell')?.classList.add('hidden');
     $id('resultModal')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
+    $id('briefModal')?.classList.add('hidden');
     $id('cardModal')?.classList.add('hidden');
     $id('shareModal')?.classList.add('hidden');
     resetHudCards();
@@ -815,6 +855,7 @@ const actions: Record<string, () => void> = {
     save();
     $id('hudBar')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
+    $id('briefModal')?.classList.add('hidden');
     $id('cardModal')?.classList.add('hidden');
     $id('resultModal')?.classList.add('hidden');
     $id('shareModal')?.classList.add('hidden');

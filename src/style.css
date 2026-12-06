@@ -74,4 +74,10 @@ button:active{transform:translateY(2.5px)!important}
 .tcard-head{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:900;color:#fff}
 .tcard-tag{font-size:9.5px;font-weight:900;padding:1px 6px;border-radius:99px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.32);color:#fef08a}
 .tcard-desc{font-size:11px;font-weight:700;color:#fef3c7;margin-top:2px;line-height:1.3}
+/* Stage Briefing Modal */
+.brief-row{display:flex;align-items:flex-start;gap:6px;font-size:11px;font-weight:700;color:#fff7ed;margin-bottom:4px;line-height:1.35}
+.brief-k{color:#fbbf24;font-weight:900;flex-shrink:0}
+.brief-card-box{background:linear-gradient(135deg,rgba(146,64,14,.85),rgba(180,83,9,.85));border:2px solid #fde047;border-radius:12px;padding:8px 10px;margin-bottom:10px;font-size:11px;font-weight:700;color:#fef9c3;text-align:left;line-height:1.38;box-shadow:0 0 14px rgba(250,204,21,.28)}
+.brief-new-badge{display:inline-block;background:#dc2626;color:#fff;font-size:10px;font-weight:900;padding:2px 7px;border-radius:99px;border:1.5px solid #fde047;margin-bottom:4px}
+
 

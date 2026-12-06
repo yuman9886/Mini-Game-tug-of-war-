@@ -1,5 +1,6 @@
 import { W, H, MAP_TOP, FONT, projectPoint, wallBounds, rRect } from './stages';
 import type { StageSpec } from './stages';
+import { drawGate } from './renderMap';
 import type {
   RedUnit,
   HeroUnit,
@@ -38,6 +39,8 @@ export interface DynamicOverlayState {
   pops: PopFx[];
   freezeTimer: number;
   timeSec: number;
+  movingBanner?: { x: number; halfW: number; y: number } | null;
+  boostedGate?: { x1: number; x2: number; y: number; lbl: string } | null;
 }
 
 export function drawSiegeBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, timeSec: number): void {
@@ -1092,6 +1095,28 @@ export function drawCannonBody(
 
 
 export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOverlayState): void {
+  if (st.movingBanner) {
+    drawGate(
+      ctx,
+      st.movingBanner.x - st.movingBanner.halfW,
+      st.movingBanner.x + st.movingBanner.halfW,
+      st.movingBanner.y,
+      '✨ x2',
+      '#f59e0b',
+      '#b45309',
+    );
+  }
+  if (st.boostedGate) {
+    drawGate(
+      ctx,
+      st.boostedGate.x1,
+      st.boostedGate.x2,
+      st.boostedGate.y,
+      st.boostedGate.lbl,
+      '#fde047',
+      '#d97706',
+    );
+  }
   const { actors } = st;
   actors.sort((a, b) => a.y - b.y);
   for (let i = 0; i < actors.length; i++) {

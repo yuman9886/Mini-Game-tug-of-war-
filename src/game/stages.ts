@@ -598,8 +598,12 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
   const cycle = endless ? 0 : Math.floor((safeSt - 1) / 5);
   const post10 = Math.max(0, safeSt - 10);
   const effVolSt = Math.min(safeSt, 10);
-  const volScale = endless ? 1.0 : (1 + (effVolSt - 1) * 0.14) * (hard ? 1.12 : 1);
+  const cardEra = !endless && safeSt >= 10;
+  const volScale = endless ? 1.0 : (1 + (effVolSt - 1) * 0.14 + post10 * 0.07) * (hard ? 1.12 : 1) * (cardEra ? 1.2 : 1);
   const propScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.24 + post10 * 0.14) * (hard ? 1.15 : 1);
+  const topRopeScale = endless
+    ? 1.0
+    : Math.pow(1.22, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.28) * (hard ? 1.18 : 1.0);
   const shrineScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const bombScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const ramPowerScale = endless ? 1.0 : (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
@@ -608,7 +612,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
   const isSiege = !endless && ti === 4;
   const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 ? 30 : 32;
   const heroHp = Math.round(65 * heroHpScale);
-  const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12));
+  const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1));
   return {
     ti,
     neck: 3,
@@ -633,14 +637,14 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number, endless = 
         ? 0
         : safeSt < 10
           ? Math.max(8.0, 12.5 - (safeSt - 4) * 0.75)
-          : Math.max(4.0, 6.8 - post10 * 0.28),
-    eliteHp: Math.round((8 + safeSt * 1.6) * (hard ? 1.25 : 1) * (1 + post10 * 0.22)),
+          : Math.max(3.5, 5.6 - post10 * 0.25),
+    eliteHp: Math.round((8 + safeSt * 1.6) * (hard ? 1.25 : 1) * (1 + post10 * 0.22) * (cardEra ? 1.32 : 1)),
     eliteCleaveMax: Math.min(10, 4 + Math.floor(safeSt / 4)),
-    enemyHpMult: endless ? 1.0 : (1 + post10 * 0.25) * (hard ? 1.2 : 1.0),
+    enemyHpMult: endless ? 1.0 : (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0),
     rampShift: endless ? 0 : Math.min(0.16, (safeSt - 1) * 0.018),
-    bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1) * (1 + post10 * 0.18)),
-    overlordHp: Math.round((20 + safeSt * 6) * (hard ? 1.35 : 1.05) * (1 + post10 * 0.2)),
-    cHP: Math.round(baseCenterHp * propScale),
+    bossHp: Math.round((14 + (endless ? 4 : safeSt * 4)) * (hard ? 1.25 : 1) * (1 + post10 * 0.18) * (cardEra ? 1.32 : 1)),
+    overlordHp: Math.round((20 + safeSt * 6) * (hard ? 1.35 : 1.05) * (1 + post10 * 0.2) * (cardEra ? 1.32 : 1)),
+    cHP: Math.round(baseCenterHp * topRopeScale),
     lHP: ti === 0 ? Math.round(14 * propScale) : 0,
     turHP: Math.round(26 * propScale),
     turReinforce: 6 + cycle * 2 + (hard && !endless ? 1 : 0),
@@ -697,12 +701,12 @@ export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.ran
     else if (p < 0.55) {
       const t = (p - 0.25) / 0.3;
       baseHp = rng < t ? 2 : 1;
-    } else if (p < 0.78) {
-      const t = (p - 0.55) / 0.23;
+    } else if (p < 0.72) {
+      const t = (p - 0.55) / 0.17;
       baseHp = rng < t ? 3 : 2;
     } else {
-      const t = (p - 0.78) / 0.22;
-      baseHp = rng < t * 0.5 ? 4 : 3;
+      const t = Math.min(1, (p - 0.72) / 0.28);
+      baseHp = rng < t * 0.75 ? 4 : 3;
     }
     return Math.max(1, Math.round(baseHp * sp.enemyHpMult));
   }

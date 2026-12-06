@@ -241,6 +241,23 @@
       </div>
     </div>
 
+    <!-- Stage Briefing Modal -->
+    <div id="briefModal" class="modal-bg hidden">
+      <div class="wood modal-box">
+        <div id="briefTitle" class="ribbon">STAGE 1 · 전투 브리핑</div>
+        <div class="well" style="padding:9px 11px;text-align:left;margin-bottom:9px">
+          <div class="brief-row"><span class="brief-k">🎯 목표</span><span id="briefGoal">적 웨이브 격퇴</span></div>
+          <div class="brief-row"><span class="brief-k">⭐ 별점</span><span id="briefStar">표준 ★ · 하드코어 ★★ · 병목 무실점 ★★★</span></div>
+          <div id="briefTip" style="font-size:10.5px;color:#fde68a;margin-top:6px;line-height:1.35"></div>
+        </div>
+        <div id="briefCardTip" class="brief-card-box hidden">
+          <div id="briefCardBadge" class="brief-new-badge hidden">🎉 NEW! 10스테이지 해금</div>
+          <div>🃏 <b>전술 카드 해금!</b> 전투 시작 즉시 1장을 고르고, 중·후반까지 최대 3장의 카드로 전장을 지배하세요!</div>
+        </div>
+        <button type="button" id="btnBriefGo" data-act="confirmBriefing" class="b-gold" style="width:100%;padding:11px;font-size:14px">⚔️ 전투 출격</button>
+      </div>
+    </div>
+
     <!-- Tactical Card Draft Modal (Stage 10+) -->
     <div id="cardModal" class="modal-bg hidden">
       <div class="wood modal-box">

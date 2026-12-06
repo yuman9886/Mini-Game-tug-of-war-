@@ -17,6 +17,8 @@ export interface BlueUnit {
   animPhase: number;
   power: number;
   variant?: 'normal' | 'frost' | 'siege';
+  bannerUsed?: boolean;
+  prevX?: number;
   dead: boolean;
 }
 
@@ -24,6 +26,7 @@ export interface RedUnit {
   x: number;
   y: number;
   prevY: number;
+  prevX?: number;
   slot: number;
   flank: number;
   vx: number;
@@ -157,6 +160,16 @@ export interface BattleResult {
   unpaidGold: number;
 }
 
+export interface BriefingInfo {
+  stage: number;
+  hard: boolean;
+  endless: boolean;
+  isSiege: boolean;
+  duration: number;
+  castleMaxHp: number;
+  hasCards: boolean;
+}
+
 export interface BattleCallbacks {
   getSave: () => SaveData;
   onGoldEarned: (delta: number) => void;
@@ -165,6 +178,7 @@ export interface BattleCallbacks {
   onBanner?: (text: string) => void;
   onPlayerMove?: () => void;
   onCardOffer?: (cards: TacticalCardDef[]) => void;
+  onBriefing?: (info: BriefingInfo) => void;
 }
 
 export const CELL = 12;
@@ -173,9 +187,9 @@ export const GH = 65;
 export const AI_CELL = 48;
 export const AI_GW = 9;
 export const AI_GH = 16;
-export const INIT_SPR_POOL = 300;
-export const MAX_BLUE_UNITS = 380;
-export const MAX_RED_UNITS = 340;
+export const INIT_SPR_POOL = 420;
+export const MAX_BLUE_UNITS = 540;
+export const MAX_RED_UNITS = 480;
 export const BLUE_SEP_DIST = 7.8;
 export const RED_COLLISION_SCALE = 1.2;
 export const RED_SEP_DIST = BLUE_SEP_DIST * RED_COLLISION_SCALE;

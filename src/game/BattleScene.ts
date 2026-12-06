@@ -74,6 +74,7 @@ import type {
   BattleCallbacks,
   CardKey,
   TacticalCardDef,
+  BriefingInfo,
 } from './types';
 import {
   drawBlueSoldier,
@@ -89,7 +90,7 @@ import {
 } from './renderActors';
 import type { OverlayActor } from './renderActors';
 
-export type { HudSkillState, HudSnapshot, BattleResult, BattleCallbacks, CardKey, TacticalCardDef };
+export type { HudSkillState, HudSnapshot, BattleResult, BattleCallbacks, CardKey, TacticalCardDef, BriefingInfo };
 
 export class BattleScene extends Phaser.Scene {
   private cb: BattleCallbacks;
@@ -130,6 +131,7 @@ export class BattleScene extends Phaser.Scene {
   private freezeTimer = 0;
 
   private draftPaused = false;
+  private briefingPaused = false;
   private draftsOffered = 0;
   private draftTimes: number[] = [];
   private offeredCards: TacticalCardDef[] = [];
@@ -145,6 +147,10 @@ export class BattleScene extends Phaser.Scene {
   private cardSpeedMult = 1;
   private cardHeroHpMult = 1;
   private shotSeq = 0;
+  private bannerX = W * 0.5;
+  private readonly bannerHalfW = 38;
+  private boostTimer = 7;
+  private boostLaneIdx = 0;
 
   private spAcc = 0;
 
@@ -198,7 +204,7 @@ export class BattleScene extends Phaser.Scene {
   private redPool: Phaser.GameObjects.Image[] = [];
 
   private onKeyDown = (e: KeyboardEvent) => {
-    if (this.draftPaused) return;
+    if (this.draftPaused || this.briefingPaused) return;
     this.keys[e.code] = true;
     sfx.unlock();
     if (this.mode === 'PLAYING' && !this.paused) {
@@ -210,13 +216,13 @@ export class BattleScene extends Phaser.Scene {
     this.keys[e.code] = false;
   };
   private onPointerDown = (e: PointerEvent) => {
-    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused) return;
+    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused) return;
     sfx.unlock();
     this.dragging = true;
     this.moveCannonClient(e.clientX);
   };
   private onPointerMove = (e: PointerEvent) => {
-    if (this.dragging && this.mode === 'PLAYING' && !this.paused && !this.draftPaused) {
+    if (this.dragging && this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused) {
       this.moveCannonClient(e.clientX);
     }
   };
@@ -324,7 +330,7 @@ export class BattleScene extends Phaser.Scene {
       this.paused = false;
       return;
     }
-    if (this.draftPaused) return;
+    if (this.draftPaused || this.briefingPaused) return;
     this.paused = p;
     if (p) {
       this.dragging = false;
@@ -334,6 +340,13 @@ export class BattleScene extends Phaser.Scene {
 
   public isPaused(): boolean {
     return this.paused;
+  }
+
+  public confirmBriefing(): void {
+    this.briefingPaused = false;
+    if (this.mode === 'PLAYING' && this.draftTimes.length > 0 && this.draftsOffered === 0) {
+      this.triggerCardDraft(this.spec);
+    }
   }
 
   public setSpeed(mult: number): void {
@@ -447,7 +460,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   public castSkill(slotIdx: number): boolean {
-    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused) return false;
+    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused) return false;
     const s = this.cb.getSave();
     const id = s.equippedSkills[slotIdx];
     if (!id || this.skillCDs[id] > 0) return false;
@@ -607,6 +620,7 @@ export class BattleScene extends Phaser.Scene {
     this.skillCDs = { freeze: 0, poison: 0, meteor: 0 };
     this.freezeTimer = 0;
     this.draftPaused = false;
+    this.briefingPaused = !demo;
     this.draftsOffered = 0;
     this.offeredCards = [];
     this.activeCards = [];
@@ -620,12 +634,26 @@ export class BattleScene extends Phaser.Scene {
     this.cardGoldMult = 1;
     this.cardSpeedMult = 1;
     this.cardHeroHpMult = 1;
+    this.bannerX = W * 0.5;
+    this.boostTimer = 7;
+    this.boostLaneIdx = 0;
     if (!demo && !sp.endless && s.stage >= 10) {
-      this.draftTimes = sp.isSiege ? [3, 18, 34] : [3, sp.duration * 0.42, sp.duration * 0.72];
+      this.draftTimes = sp.isSiege ? [0, 18, 34] : [0, sp.duration * 0.42, sp.duration * 0.72];
     } else if (!demo && sp.endless && s.unlocked >= 10) {
-      this.draftTimes = [3, 30, 60];
+      this.draftTimes = [0, 30, 60];
     } else {
       this.draftTimes = [];
+    }
+    if (!demo) {
+      this.cb.onBriefing?.({
+        stage: st,
+        hard: sp.hard,
+        endless: sp.endless,
+        isSiege: sp.isSiege,
+        duration: sp.duration,
+        castleMaxHp: sp.castleMaxHp,
+        hasCards: this.draftTimes.length > 0,
+      });
     }
     this.spAcc = 0;
     this.lRope = sp.lHP;
@@ -1107,6 +1135,75 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private getLaneSlot(ti: number, x: number): number {
+    if (ti === 3 || ti === 4) {
+      return x < DIV4_1 ? 0 : x < DIV4_2 ? 1 : x < DIV4_3 ? 2 : 3;
+    }
+    return x < DIV_L ? 0 : x < DIV_R ? 1 : 2;
+  }
+
+  private enforceDividerWalls(oldX: number, u: { x: number; y: number }, ti: number, pad: number): void {
+    if (u.y < DIV_TOP - 4 || u.y > DIV_BOT + 4) return;
+    if (ti === 3 || ti === 4) {
+      if (oldX < DIV4_1) {
+        if (u.x > DIV4_1 - pad) u.x = DIV4_1 - pad;
+      } else {
+        if (u.x < DIV4_1 + pad) u.x = DIV4_1 + pad;
+      }
+      if (oldX < DIV4_2) {
+        if (u.x > DIV4_2 - pad) u.x = DIV4_2 - pad;
+      } else {
+        if (u.x < DIV4_2 + pad) u.x = DIV4_2 + pad;
+      }
+      if (oldX < DIV4_3) {
+        if (u.x > DIV4_3 - pad) u.x = DIV4_3 - pad;
+      } else {
+        if (u.x < DIV4_3 + pad) u.x = DIV4_3 + pad;
+      }
+    } else {
+      if (oldX < DIV_L) {
+        if (u.x > DIV_L - pad) u.x = DIV_L - pad;
+      } else {
+        if (u.x < DIV_L + pad) u.x = DIV_L + pad;
+      }
+      if (oldX < DIV_R) {
+        if (u.x > DIV_R - pad) u.x = DIV_R - pad;
+      } else {
+        if (u.x < DIV_R + pad) u.x = DIV_R + pad;
+      }
+    }
+  }
+
+  private getBoostedLane(ti: number): Lane {
+    if (ti === 3 || ti === 4) {
+      return this.boostLaneIdx % 2 === 0 ? 'B' : 'C';
+    }
+    if (ti === 0) {
+      const idx = this.boostLaneIdx % 3;
+      return idx === 0 ? 'LEFT' : idx === 1 ? 'CENTER' : 'RIGHT';
+    }
+    return this.boostLaneIdx % 2 === 0 ? 'LEFT' : 'CENTER';
+  }
+
+  private getBoostedGateInfo(ti: number): { x1: number; x2: number; y: number; lbl: string } {
+    const lane = this.getBoostedLane(ti);
+    if (ti === 3 || ti === 4) {
+      if (lane === 'B') return { x1: DIV4_1 + 4, x2: DIV4_2 - 4, y: GATE_SIDE_Y, lbl: '⚡x5' };
+      return { x1: DIV4_2 + 4, x2: DIV4_3 - 4, y: GATE_MID_Y, lbl: '⚡x8' };
+    }
+    if (ti === 2) {
+      if (lane === 'LEFT') return { x1: 58, x2: DIV_L - 4, y: STAIR_Y[1], lbl: '⚡+2' };
+      return { x1: DIV_L + 4, x2: DIV_R - 4, y: GATE_MID_Y, lbl: '⚡x8' };
+    }
+    if (ti === 1) {
+      if (lane === 'LEFT') return { x1: 58, x2: DIV_L - 4, y: GATE_SIDE_Y, lbl: '⚡x4' };
+      return { x1: DIV_L + 4, x2: DIV_R - 4, y: GATE_MID_Y, lbl: '⚡x8' };
+    }
+    if (lane === 'LEFT') return { x1: 58, x2: DIV_L - 4, y: GATE_SIDE_Y, lbl: '⚡x6' };
+    if (lane === 'CENTER') return { x1: DIV_L + 4, x2: DIV_R - 4, y: GATE_MID_Y, lbl: '⚡x8' };
+    return { x1: DIV_R + 4, x2: 366, y: GATE_SIDE_Y, lbl: '⚡x4' };
+  }
+
   private multBlue(b: BlueUnit, m: number, lbl: string, col: string, cloneSt?: number): void {
     if (b.dead) return;
     if (this.spec.ti === 2 && b.originLane === 'RIGHT') return;
@@ -1185,6 +1282,7 @@ export class BattleScene extends Phaser.Scene {
     this.mode = 'RESULT';
     this.paused = false;
     this.draftPaused = false;
+    this.briefingPaused = false;
     this.dragging = false;
     const killGold = Math.ceil(this.goldAcc);
     const unpaidGold = Math.max(0, killGold - this.goldPaid);
@@ -1210,7 +1308,7 @@ export class BattleScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.ready) return;
     const rawDt = Math.min(0.05, Math.max(0.001, delta / 1000));
-    if (this.mode === 'RESULT' || this.paused || this.draftPaused) {
+    if (this.mode === 'RESULT' || this.paused || this.draftPaused || this.briefingPaused) {
       this.shakeAmt = Math.max(0, this.shakeAmt - rawDt * 24);
       this.applyCameraShake();
       this.renderFrame();
@@ -1220,7 +1318,7 @@ export class BattleScene extends Phaser.Scene {
     if (mult > 1.05) {
       const subDt = (rawDt * mult) * 0.5;
       this.stepSim(subDt, false);
-      if (this.mode === 'PLAYING' && !this.paused && !this.draftPaused) {
+      if (this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused) {
         this.stepSim(subDt, true);
       }
     } else {
@@ -1397,6 +1495,18 @@ export class BattleScene extends Phaser.Scene {
       }
       this.barrels[(Math.random() * 3) | 0] = 1;
       if (!demo) sfx.fire();
+    }
+
+    // Dynamic multiplier gimmicks: oscillating upper banner & 7s lane gate overcharge
+    const wbB = wallBounds(ti, NECK_Y - 36);
+    const bMin = wbB[0] + this.bannerHalfW + 6;
+    const bMax = wbB[1] - this.bannerHalfW - 6;
+    this.bannerX = (bMin + bMax) * 0.5 + Math.sin(this.timeSec * 1.15) * Math.max(0, (bMax - bMin) * 0.5);
+    this.boostTimer -= dt;
+    if (this.boostTimer <= 0) {
+      this.boostTimer = 7;
+      const gateCnt = ti === 0 ? 3 : 2;
+      this.boostLaneIdx = (this.boostLaneIdx + 1) % gateCnt;
     }
 
     // Staggered bomb drop queue (Lane D triple bomber / meteor)
@@ -1952,6 +2062,7 @@ export class BattleScene extends Phaser.Scene {
           vy = Math.min(-24, ((vanY - b.y) / ad) * 58.0);
         }
       }
+      b.prevX = b.x;
       b.x += vx * dt;
       b.y += vy * dt;
 
@@ -2012,38 +2123,62 @@ export class BattleScene extends Phaser.Scene {
         continue;
       }
 
+      const boostLane = this.getBoostedLane(ti);
       if (ti === 2 && b.originLane === 'LEFT') {
         for (let si = 0; si < 3; si++) {
           if (!(b.st & (1 << si)) && b.prevY >= STAIR_Y[si] && b.y < STAIR_Y[si]) {
             b.st |= 1 << si;
-            this.multBlue(b, 2, '+1', '#60a5fa', 7);
+            if (boostLane === 'LEFT') {
+              this.multBlue(b, 3, '⚡+2!', '#fde047', 7);
+            } else {
+              this.multBlue(b, 2, '+1', '#60a5fa', 7);
+            }
           }
         }
       } else if (!b.tier1Used) {
         if (isFourLane) {
           if (b.originLane === 'B' && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
             b.tier1Used = true;
-            this.multBlue(b, 3, 'x3', '#38bdf8');
+            const bm = boostLane === 'B' ? 5 : 3;
+            this.multBlue(b, bm, boostLane === 'B' ? '⚡x5!' : 'x3', boostLane === 'B' ? '#fde047' : '#38bdf8');
           } else if (b.originLane === 'C' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
             b.tier1Used = true;
-            this.multBlue(b, 6, 'x6', '#c084fc');
+            const cm = boostLane === 'C' ? 8 : 6;
+            this.multBlue(b, cm, boostLane === 'C' ? '⚡x8!' : 'x6', boostLane === 'C' ? '#fde047' : '#c084fc');
           }
         } else if (b.originLane === 'LEFT' && this.lRope <= 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
-          const lm = ti === 1 ? 2 : 4;
-          this.multBlue(b, lm, 'x' + lm, ti === 1 ? '#38bdf8' : '#60a5fa');
+          const baseLm = ti === 1 ? 2 : 4;
+          const lm = boostLane === 'LEFT' ? baseLm + 2 : baseLm;
+          this.multBlue(
+            b,
+            lm,
+            boostLane === 'LEFT' ? `⚡x${lm}!` : 'x' + lm,
+            boostLane === 'LEFT' ? '#fde047' : ti === 1 ? '#38bdf8' : '#60a5fa',
+          );
         } else if (b.originLane === 'CENTER' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
           b.tier1Used = true;
-          this.multBlue(b, 6, 'x6', '#c084fc');
+          const cm = boostLane === 'CENTER' ? 8 : 6;
+          this.multBlue(b, cm, boostLane === 'CENTER' ? '⚡x8!' : 'x6', boostLane === 'CENTER' ? '#fde047' : '#c084fc');
         } else if (b.originLane === 'RIGHT' && ti === 0 && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
-          this.multBlue(b, 2, 'x2', '#38bdf8');
+          const rm = boostLane === 'RIGHT' ? 4 : 2;
+          this.multBlue(b, rm, boostLane === 'RIGHT' ? '⚡x4!' : 'x2', boostLane === 'RIGHT' ? '#fde047' : '#38bdf8');
         }
       }
       if (!b.neckUsed && b.prevY >= NECK_Y && b.y < NECK_Y) {
         b.neckUsed = true;
         b.x = Math.max(nbP[0] + 7, Math.min(nbP[1] - 7, pMid + b.spread * pHalf * 0.85));
         this.multBlue(b, sp.neck, 'x' + sp.neck, '#c084fc');
+      }
+      if (
+        !b.bannerUsed &&
+        b.prevY >= NECK_Y - 36 &&
+        b.y < NECK_Y - 36 &&
+        Math.abs(b.x - this.bannerX) <= this.bannerHalfW
+      ) {
+        b.bannerUsed = true;
+        this.multBlue(b, 2, '✨x2', '#fde047');
       }
       const wbb = wallBounds(ti, b.y);
       b.x = Math.max(wbb[0] + 5, Math.min(wbb[1] - 5, b.x));
@@ -2053,6 +2188,7 @@ export class BattleScene extends Phaser.Scene {
         if (b.originLane === 'B') b.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, b.x));
         else if (b.originLane === 'C') b.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, b.x));
       }
+      this.enforceDividerWalls(b.prevX, b, ti, 8);
       b.y = Math.max(122, b.y);
     }
 
@@ -2147,8 +2283,17 @@ export class BattleScene extends Phaser.Scene {
             const cb = this.blue[bj];
             if (cb.dead) continue;
             chk++;
-            // Don't chase blue units across an intact blocking rope
+            // Don't chase blue units across an intact blocking rope or divider wall
             if (r.y < ROPE_Y - 6 && cb.y > ROPE_Y - 6 && this.isLaneBlockedForRed(ti, cb.x)) continue;
+            if (
+              r.y >= DIV_TOP - 4 &&
+              r.y <= DIV_BOT + 4 &&
+              cb.y >= DIV_TOP - 4 &&
+              cb.y <= DIV_BOT + 4 &&
+              this.getLaneSlot(ti, r.x) !== this.getLaneSlot(ti, cb.x)
+            ) {
+              continue;
+            }
             const qx = cb.x - r.x;
             const qy = cb.y - r.y;
             const qd2 = qx * qx + qy * qy;
@@ -2295,10 +2440,12 @@ export class BattleScene extends Phaser.Scene {
       const cardSlow = !demo ? 1 - this.cardEnemySlow : 1.0;
       r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
       const unitSlow = r.slowTimer > 0 ? 0.55 : 1.0;
+      r.prevX = r.x;
       r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
       r.y += r.vy * bossSpdScale * freezeSlow * cardSlow * unitSlow * dt;
       const wb4 = wallBounds(ti, r.y);
       r.x = Math.max(wb4[0] + RED_WALL_PAD, Math.min(wb4[1] - RED_WALL_PAD, r.x));
+      this.enforceDividerWalls(r.prevX, r, ti, 9);
       r.y = Math.max(122, r.y);
       this.enforceRedRopeBlock(ti, r);
       if (!demo && r.y > this.deepestRedY) this.deepestRedY = r.y;
@@ -2446,6 +2593,7 @@ export class BattleScene extends Phaser.Scene {
         targetX = lkCnt ? lkX : vanX;
       }
 
+      const oldHeroX = hr.x;
       const xMoveScale = frontBlocked > 0 ? 1.5 : hr.y > DIV_BOT ? 5.2 : 3.2;
       const maxDx = (frontBlocked > 0 ? 22 : 52) * dt;
       const rawDx = (targetX - hr.x) * dt * xMoveScale;
@@ -2500,6 +2648,7 @@ export class BattleScene extends Phaser.Scene {
         }
       }
       hr.x = Math.max(minHX, Math.min(Math.max(minHX, maxHX), hr.x));
+      this.enforceDividerWalls(oldHeroX, hr, ti, 14);
 
       if (contactCnt > 0) {
         hr.hp -= Math.min(13, contactCnt * 1.6) * dt;
@@ -2563,6 +2712,7 @@ export class BattleScene extends Phaser.Scene {
     for (let rm = 0; rm < this.rams.length; rm++) {
       const ram = this.rams[rm];
       if (ram.dead) continue;
+      const oldRamX = ram.x;
       const openRamX = this.cRope <= 0 ? 248.5 : 171.5;
       const targetX = ram.y > DIV_BOT ? openRamX : ram.y > DIV_TOP ? (ram.x >= DIV4_2 && this.cRope <= 0 ? 248.5 : 171.5) : 210;
       ram.x += (targetX - ram.x) * Math.min(1, dt * 4.5);
@@ -2570,6 +2720,7 @@ export class BattleScene extends Phaser.Scene {
 
       const wbRm = wallBounds(ti, ram.y);
       ram.x = Math.max(wbRm[0] + 16, Math.min(wbRm[1] - 16, ram.x));
+      this.enforceDividerWalls(oldRamX, ram, ti, 14);
       if (ram.y >= SEAL_TOP + 4 && ram.y <= DIV_BOT) {
         if (this.cRope > 0) {
           ram.x = Math.max(DIV4_1 + 14, Math.min(DIV4_2 - 14, ram.x));
@@ -2782,6 +2933,8 @@ export class BattleScene extends Phaser.Scene {
     for (let i = this.rams.length - 1; i >= 0; i--) if (this.rams[i].dead) swapPop(this.rams, i);
 
     if (runSeparate) {
+      for (let i = 0; i < this.blue.length; i++) this.blue[i].prevX = this.blue[i].x;
+      for (let i = 0; i < this.red.length; i++) this.red[i].prevX = this.red[i].x;
       this.grid.separate(this.blue, BLUE_SEP_DIST, false, 1.4);
       this.grid.separate(this.red, RED_SEP_DIST, false, 1.15);
     }
@@ -2798,12 +2951,14 @@ export class BattleScene extends Phaser.Scene {
         else if (u.originLane === 'C') u.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, u.x));
         else if (u.originLane === 'D') u.x = Math.max(DIV4_3 + 5, Math.min(362, u.x));
       }
+      this.enforceDividerWalls(u.prevX ?? u.x, u, ti, 8);
       u.y = Math.max(122, u.y);
     }
     for (let i = 0; i < this.red.length; i++) {
       const u2 = this.red[i];
       const w2 = wallBounds(ti, u2.y);
       u2.x = Math.max(w2[0] + RED_WALL_PAD, Math.min(w2[1] - RED_WALL_PAD, u2.x));
+      this.enforceDividerWalls(u2.prevX ?? u2.x, u2, ti, 9);
       u2.y = Math.max(122, u2.y);
       this.enforceRedRopeBlock(ti, u2);
     }
@@ -3028,7 +3183,12 @@ export class BattleScene extends Phaser.Scene {
       if (!ram.dead) actors.push({ y: ram.y, kind: 'ram', ram });
     }
 
+    const movingBanner = { x: this.bannerX, halfW: this.bannerHalfW, y: NECK_Y - 36 };
+    const boostedGate = this.getBoostedGateInfo(ti);
+
     const hasDynamic =
+      Boolean(movingBanner) ||
+      Boolean(boostedGate) ||
       actors.length > 0 ||
       this.poisonClouds.length > 0 ||
       this.castleVolleys.length > 0 ||
@@ -3069,6 +3229,8 @@ export class BattleScene extends Phaser.Scene {
       pops: this.pops,
       freezeTimer: this.freezeTimer,
       timeSec: this.timeSec,
+      movingBanner,
+      boostedGate,
     });
 
     this.overlayTex.refresh();
