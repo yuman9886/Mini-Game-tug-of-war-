@@ -724,6 +724,8 @@ export interface StageSpec {
   ramHp: number;
   ramCastleDmg: number;
   eliteInterval: number;
+  eliteWaveChance: number;
+  eliteMaxActive: number;
   eliteHp: number;
   eliteCleaveMax: number;
   enemyHpMult: number;
@@ -1437,7 +1439,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
       ? 0
       : safeSt < 10
         ? Math.max(8.0, 12.5 - (safeSt - 4) * 0.75)
-        : Math.max(3.5, 5.6 - post10 * 0.25);
+        : safeSt <= 18
+          ? Math.max(3.5, 5.6 - post10 * 0.25)
+          : Math.max(2.0, 3.5 - (safeSt - 18) * 0.045);
   return {
     ti,
     neck: 3,
@@ -1468,7 +1472,11 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     ramChargeMax: Math.round(23 * siegePropScale),
     ramHp: Math.round(52 * ramPowerScale),
     ramCastleDmg: Math.max(60, Math.round(castleMaxHp * 0.18)),
-    eliteInterval: isHero && baseEliteInterval > 0 ? Math.max(2.8, baseEliteInterval * 0.78) : baseEliteInterval,
+    eliteInterval: isHero && baseEliteInterval > 0 ? Math.max(2.2, baseEliteInterval * 0.8) : baseEliteInterval,
+    eliteWaveChance: isRaid || safeSt < 13 ? 0 : Math.min(0.008, (safeSt - 12) * 0.00018) * (isHero ? 0.5 : 1),
+    eliteMaxActive: isHero
+      ? Math.min(6, 3 + Math.floor(Math.max(0, safeSt - 8) / 12))
+      : Math.min(8, 3 + Math.floor(Math.max(0, safeSt - 5) / 10)),
     eliteHp: Math.round((8 + safeSt * 1.6) * (hard ? 1.25 : 1) * (1 + post10 * 0.22) * (cardEra ? 1.32 : 1)),
     eliteCleaveMax: Math.min(10, 4 + Math.floor(safeSt / 4)),
     enemyHpMult: (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0),

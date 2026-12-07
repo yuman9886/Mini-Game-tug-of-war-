@@ -150,6 +150,7 @@ export class BattleScene extends Phaser.Scene {
   private twinBoss2Sec = 999999;
   private twinBossKills = 0;
   private nextEliteSec = 99999;
+  private waveEliteCd = 0;
   private deepestRedY = 122;
 
   private spec: StageSpec;
@@ -1181,6 +1182,7 @@ export class BattleScene extends Phaser.Scene {
     this.poisonClouds = [];
     this.skillCDs = { freeze: 0, poison: 0, meteor: 0 };
     this.freezeTimer = 0;
+    this.waveEliteCd = 0;
     this.draftPaused = false;
     this.briefingPaused = !demo;
     this.draftsOffered = 0;
@@ -2447,6 +2449,7 @@ export class BattleScene extends Phaser.Scene {
     const demo = this.mode !== 'PLAYING';
     this.timeSec += dt;
     this.castleFlash = Math.max(0, this.castleFlash - dt * 3.5);
+    if (this.waveEliteCd > 0) this.waveEliteCd = Math.max(0, this.waveEliteCd - dt);
 
     if (demo) {
       const tx =
@@ -2572,12 +2575,13 @@ export class BattleScene extends Phaser.Scene {
           const gr = this.red[gi];
           if (!gr.dead && gr.isElite && gr.isRaidGuard) livingGuards++;
         }
-        const maxGuards = this.activeStage >= 28 ? 3 : 2;
+        const maxGuards = this.activeStage >= 42 ? 4 : this.activeStage >= 28 ? 3 : 2;
+        const guardChance = Math.min(0.42, 0.3 + Math.max(0, this.activeStage - 7) * 0.0035);
         for (let rs = 0; rs < nAdd; rs++) {
           this.raidGuardSide = this.raidGuardSide < 0 ? 1 : -1;
           const sx = (this.raidGuardSide < 0 ? 120 : 300) + (Math.random() - 0.5) * 18;
           const gy = 195 + Math.random() * 8;
-          if (Math.random() < 0.3 && livingGuards < maxGuards) {
+          if (Math.random() < guardChance && livingGuards < maxGuards) {
             const gHp = Math.max(6, Math.round(sp.eliteHp * 0.45 * (this.hasMut('iron_front') ? 1.25 : 1)));
             this.red.push({
               x: sx,
@@ -2624,6 +2628,43 @@ export class BattleScene extends Phaser.Scene {
           const pad = RED_WALL_PAD + 3;
           const span = Math.max(8, wb0[1] - wb0[0] - pad * 2);
           const sx = ti === 4 ? W * 0.5 + (Math.random() - 0.5) * 64 : wb0[0] + pad + Math.random() * span;
+          if (
+            !demo &&
+            sp.eliteWaveChance > 0 &&
+            this.timeSec >= 5.0 &&
+            this.waveEliteCd <= 0 &&
+            Math.random() < sp.eliteWaveChance
+          ) {
+            let livingElites = 0;
+            for (let ei = 0; ei < this.red.length; ei++) {
+              const er = this.red[ei];
+              if (!er.dead && er.isElite && !er.summonedByBoss) livingElites++;
+            }
+            if (livingElites < sp.eliteMaxActive) {
+              const wHp = Math.max(6, Math.round(sp.eliteHp * 0.75 * (this.hasMut('iron_front') ? 1.25 : 1)));
+              this.red.push({
+                x: sx,
+                y: sy,
+                prevY: sy,
+                slot: 0,
+                flank: 0,
+                vx: 0,
+                vy: 22.5,
+                hp: wHp,
+                maxHp: wHp,
+                isElite: true,
+                cleaveCd: 0.9,
+                cleaveSw: 0,
+                animPhase: Math.random() * Math.PI * 2,
+                dead: false,
+              });
+              if (this.rings.length < 36) {
+                this.rings.push({ x: sx, y: sy, r: 5, max: 24, col: '#f43f5e' });
+              }
+              this.waveEliteCd = Math.max(0.9, 1.8 - Math.max(0, this.activeStage - 15) * 0.025);
+              continue;
+            }
+          }
           const eHp = getEnemyHpForTime(sp, this.timeSec);
           if (this.red.length >= MAX_RED_UNITS) {
             let merged = false;
