@@ -153,6 +153,11 @@
         <div class="wood card" style="display:flex;flex-direction:column;gap:8px">
           <div class="ribbon">왕실 병기 강화소</div>
 
+          <div class="row" style="margin-bottom:1px">
+            <span style="font-size:11px;color:#fde68a;font-weight:800">강화 · 클래스 · 스킬 (자동 저장)</span>
+            <button type="button" id="btnReset" data-act="resetSave" class="b-wood" style="padding:4px 8px;font-size:10px">🔄 강화 초기화</button>
+          </div>
+
           <!-- Upgrade Sub-Tabs: Stat / Cannon / Hero / Skill -->
           <div class="grid4">
             <button type="button" id="btnUpgTabStat" data-act="upgTabStat" class="b-gold" style="padding:7px 2px;font-size:11px">⚒️ 능력치</button>
@@ -163,10 +168,6 @@
 
           <!-- Tab 1: Existing Stat Upgrades -->
           <div id="upgPaneStat" style="display:flex;flex-direction:column;gap:7px">
-            <div class="row" style="margin-bottom:1px">
-              <span style="font-size:11px;color:#fde68a;font-weight:800">영구 능력치 강화 (자동 저장)</span>
-              <button type="button" id="btnReset" data-act="resetSave" class="b-wood" style="padding:4px 8px;font-size:10px">초기화</button>
-            </div>
             <div class="well row" style="padding:8px 9px">
               <div><div style="font-size:12.5px;font-weight:800">🏃 행군 가속 <span id="lv_march" style="color:#93c5fd">Lv.1</span></div><div id="desc_march" style="font-size:10px;color:#d6b28d">아군 보병 이속 +3.0% (점감 · 최대 Lv.15)</div></div>
               <button type="button" id="buy_march" data-act="upgMarch" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 90</button>

@@ -975,6 +975,80 @@ export function soldierHpUpgCost(s: SaveData): number {
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
+export function calcUpgradeRefund(s: SaveData): number {
+  let total = 0;
+  const probe = defaultSave();
+
+  (['march', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
+    const lv = Math.max(1, Math.min(UPG_MAX_LV[k], Math.floor(s.upg?.[k] || 1)));
+    for (let i = 1; i < lv; i++) {
+      probe.upg[k] = i;
+      total += upgCost(probe, k);
+    }
+  });
+
+  const hpLv = getSoldierHp(s.soldierHpLv);
+  for (let i = 1; i < hpLv; i++) {
+    probe.soldierHpLv = i;
+    total += soldierHpUpgCost(probe);
+  }
+
+  const ownedCannons = new Set<CannonKey>(s.cannons ?? ['royal']);
+  for (const id of ownedCannons) {
+    const def = CANNON_MAP[id];
+    if (!def) continue;
+    if (id !== 'royal') total += def.cost;
+    const lv = Math.max(1, Math.min(CANNON_MAX_LV, Math.floor(s.cannonLv?.[id] || 1)));
+    for (let i = 1; i < lv; i++) {
+      probe.cannonLv[id] = i;
+      total += cannonUpgCost(probe, id);
+    }
+  }
+
+  const ownedHeroes = new Set<HeroKey>(s.heroes ?? ['paladin']);
+  for (const id of ownedHeroes) {
+    const def = HERO_MAP[id];
+    if (!def) continue;
+    if (id !== 'paladin') total += def.cost;
+    const lv = Math.max(1, Math.min(HERO_MAX_LV, Math.floor(s.heroLv?.[id] || 1)));
+    for (let i = 1; i < lv; i++) {
+      probe.heroLv[id] = i;
+      total += heroUpgCost(probe, id);
+    }
+  }
+
+  const ownedSkills = new Set<SkillKey>(s.skills ?? []);
+  for (const id of ownedSkills) {
+    const def = SKILL_MAP[id];
+    if (!def) continue;
+    total += def.cost;
+    const lv = Math.max(1, Math.min(SKILL_MAX_LV, Math.floor(s.skillLv?.[id] || 1)));
+    for (let i = 1; i < lv; i++) {
+      probe.skillLv[id] = i;
+      total += skillUpgCost(probe, id);
+    }
+  }
+
+  return Number.isFinite(total) ? Math.max(0, Math.round(total)) : Number.MAX_SAFE_INTEGER;
+}
+
+export function resetUpgradesWithRefund(s: SaveData): number {
+  const refund = calcUpgradeRefund(s);
+  s.gold += refund;
+  s.upg = { march: 1, multi: 1, rope: 1, gold: 1 };
+  s.soldierHpLv = 1;
+  s.cannons = ['royal'];
+  s.equippedCannon = 'royal';
+  s.cannonLv = { royal: 1, frost: 1, siege: 1 };
+  s.heroes = ['paladin'];
+  s.equippedHero = 'paladin';
+  s.heroLv = { paladin: 1, archmage: 1, bannerman: 1 };
+  s.skills = [];
+  s.equippedSkills = [];
+  s.skillLv = { freeze: 1, poison: 1, meteor: 1 };
+  return refund;
+}
+
 export function formatGold(amount: number): string {
   if (!Number.isFinite(amount)) return '0';
   const sign = amount < 0 ? '-' : '';

@@ -32,6 +32,8 @@ import {
   writeSave,
   upgCost,
   skillUpgCost,
+  calcUpgradeRefund,
+  resetUpgradesWithRefund,
   formatGold,
   getSkillDesc,
   getSpec,
@@ -98,7 +100,12 @@ const setText = (id: string, text: string): void => {
 
 let S: SaveData = loadSave();
 sfx.setMuted(S.muted);
+const RESET_BTN_LABEL = '🔄 강화 초기화';
 let resetArm = false;
+function disarmUpgradeReset(): void {
+  resetArm = false;
+  setText('btnReset', RESET_BTN_LABEL);
+}
 let lastWin = false;
 let upgSubTab: 'stat' | 'cannon' | 'hero' | 'skill' = 'stat';
 let bannerTimer: number | null = null;
@@ -1035,6 +1042,7 @@ function buyKey(k: UpgradeKey): void {
     if (S.gold >= hpCost) {
       S.gold -= hpCost;
       S.soldierHpLv = hpLv + 1;
+      disarmUpgradeReset();
       save();
       syncUI();
     }
@@ -1045,6 +1053,7 @@ function buyKey(k: UpgradeKey): void {
   if (S.gold >= cost) {
     S.gold -= cost;
     S.upg[k]++;
+    disarmUpgradeReset();
     save();
     syncUI();
   }
@@ -1057,6 +1066,7 @@ function handleCannonAction(id: CannonKey): void {
     S.gold -= def.cost;
     S.cannons.push(id);
     S.equippedCannon = id;
+    disarmUpgradeReset();
   } else {
     S.equippedCannon = id;
   }
@@ -1074,6 +1084,7 @@ function upgradeCannon(id: CannonKey): void {
   S.gold -= cost;
   if (!S.cannonLv) S.cannonLv = { royal: 1, frost: 1, siege: 1 };
   S.cannonLv[id] = lv + 1;
+  disarmUpgradeReset();
   save();
   syncUI();
 }
@@ -1086,6 +1097,7 @@ function handleHeroAction(id: HeroKey): void {
     S.gold -= def.cost;
     S.heroes.push(id);
     S.equippedHero = id;
+    disarmUpgradeReset();
   } else {
     S.equippedHero = id;
   }
@@ -1102,6 +1114,7 @@ function upgradeHero(id: HeroKey): void {
   S.gold -= cost;
   if (!S.heroLv) S.heroLv = { paladin: 1, archmage: 1, bannerman: 1 };
   S.heroLv[id] = lv + 1;
+  disarmUpgradeReset();
   save();
   syncUI();
 }
@@ -1115,6 +1128,7 @@ function handleSkillAction(id: SkillKey): void {
     if (S.equippedSkills.length < 2) {
       S.equippedSkills.push(id);
     }
+    disarmUpgradeReset();
     save();
     syncUI();
     return;
@@ -1140,6 +1154,7 @@ function upgradeSkill(id: SkillKey): void {
   if (S.gold < cost) return;
   S.gold -= cost;
   S.skillLv[id] = Math.min(SKILL_MAX_LV, curLv + 1);
+  disarmUpgradeReset();
   save();
   syncUI();
 }
@@ -1186,7 +1201,7 @@ function showToast(msg: string): void {
 function showPortal(): void {
   hideIconPopover();
   resetArm = false;
-  setText('btnReset', '초기화');
+  setText('btnReset', RESET_BTN_LABEL);
   $id('screenMainHome')?.classList.remove('hidden');
   $id('screenHome')?.classList.add('hidden');
   $id('screenUpgrade')?.classList.add('hidden');
@@ -1199,7 +1214,7 @@ function showPortal(): void {
 function showStageSelect(jumpLatest = false): void {
   hideIconPopover();
   resetArm = false;
-  setText('btnReset', '초기화');
+  setText('btnReset', RESET_BTN_LABEL);
   if (jumpLatest) {
     S.stage = S.unlocked;
     save();
@@ -1222,7 +1237,7 @@ function showStageSelect(jumpLatest = false): void {
 function showUpgrade(): void {
   hideIconPopover();
   resetArm = false;
-  setText('btnReset', '초기화');
+  setText('btnReset', RESET_BTN_LABEL);
   $id('screenMainHome')?.classList.add('hidden');
   $id('screenHome')?.classList.add('hidden');
   $id('screenUpgrade')?.classList.remove('hidden');
@@ -1443,7 +1458,7 @@ function launchBattleNow(): void {
   hideIconPopover();
   resetArm = false;
   lastWin = false;
-  setText('btnReset', '초기화');
+  setText('btnReset', RESET_BTN_LABEL);
   setText('btnPause', '⏸️');
   const spdBtn = $id('btnSpeed');
   if (spdBtn) {
@@ -1492,7 +1507,7 @@ const actions: Record<string, () => void> = {
   dummyShop: () => showToast('💎 상점(패키지·보석)은 곧 오픈됩니다!'),
   openLeaderboard: () => {
     resetArm = false;
-    setText('btnReset', '초기화');
+    setText('btnReset', RESET_BTN_LABEL);
     $id('leaderboardModal')?.classList.remove('hidden');
     void submitScore(S.unlocked, totalStars(S), 0).then(() => renderLeaderboard());
   },
@@ -1536,18 +1551,22 @@ const actions: Record<string, () => void> = {
   },
   upgTabStat: () => {
     upgSubTab = 'stat';
+    disarmUpgradeReset();
     syncUI();
   },
   upgTabCannon: () => {
     upgSubTab = 'cannon';
+    disarmUpgradeReset();
     syncUI();
   },
   upgTabHero: () => {
     upgSubTab = 'hero';
+    disarmUpgradeReset();
     syncUI();
   },
   upgTabSkill: () => {
     upgSubTab = 'skill';
+    disarmUpgradeReset();
     syncUI();
   },
   cannon_royal: () => handleCannonAction('royal'),
@@ -1654,24 +1673,23 @@ const actions: Record<string, () => void> = {
   upgRope: () => buyKey('rope'),
   upgGold: () => buyKey('gold'),
   resetSave: () => {
-    if (!resetArm) {
-      resetArm = true;
-      setText('btnReset', '한번 더 누르면 초기화');
+    const refund = calcUpgradeRefund(S);
+    if (refund <= 0) {
+      disarmUpgradeReset();
+      showToast('초기화할 강화 내역이 없습니다.');
       return;
     }
-    S = defaultSave();
-    memHiddenGimmicks = [];
-    try {
-      localStorage.removeItem(HIDE_GIMMICK_KEY);
-    } catch {
-      // ignore storage errors
+    if (!resetArm) {
+      resetArm = true;
+      setText('btnReset', `한번 더 (+${formatGold(refund)}🪙 환급)`);
+      return;
     }
-    sfx.setMuted(S.muted);
-    resetArm = false;
-    setText('btnReset', '초기화');
+    const refunded = resetUpgradesWithRefund(S);
+    disarmUpgradeReset();
     save();
-    battleScene.startDemo(1);
+    battleScene.startDemo(S.stage);
     syncUI();
+    showToast(`🔄 강화 초기화 완료! +${formatGold(refunded)}🪙 전액 환급!`);
   },
   startGame: () => {
     const gm = getStageGimmicks(S.stage);
@@ -1757,7 +1775,7 @@ const actions: Record<string, () => void> = {
     $id('skillDock')?.classList.add('hidden');
     resetHudCards();
     resetArm = false;
-    setText('btnReset', '초기화');
+    setText('btnReset', RESET_BTN_LABEL);
     setText('btnPause', '⏸️');
     $id('game-root')?.classList.add('locked');
     save();
@@ -1800,7 +1818,7 @@ const actions: Record<string, () => void> = {
   },
   openShare: () => {
     resetArm = false;
-    setText('btnReset', '초기화');
+    setText('btnReset', RESET_BTN_LABEL);
     $id('shareMsg')?.classList.add('hidden');
     setText(
       'envBadge',
