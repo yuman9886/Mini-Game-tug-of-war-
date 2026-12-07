@@ -117,10 +117,10 @@
             <img id="icAchieve" class="hn-ic-img" alt="" />
             <span>업적</span>
           </button>
-          <button type="button" data-act="dummyShop" class="b-emerald home-nav-btn is-dummy">
-            <span class="hn-lock">🔒</span>
-            <img id="icShop" class="hn-ic-img" alt="" />
-            <span>상점</span>
+          <button type="button" data-act="openCodex" class="b-emerald home-nav-btn">
+            <img id="icCodex" class="hn-ic-img" alt="" />
+            <span id="icCodexFallback" class="hn-ic-fallback hidden">📖</span>
+            <span>도감</span>
           </button>
         </div>
       </div>
@@ -455,6 +455,21 @@
         <div class="ach-foot-btns">
           <button type="button" data-act="closeAchieve" class="b-wood" style="width:100%;padding:9px;font-size:12px">닫기</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Royal Codex & Stats Modal -->
+    <div id="codexModal" class="modal-bg hidden" style="z-index:58">
+      <div class="wood modal-box codex-modal-box">
+        <div class="ribbon">📖 왕실 도감 &amp; 전적</div>
+        <div class="codex-tabs">
+          <button type="button" id="btnCodexBoss" data-act="codexTabBoss" class="b-gold">👹 보스</button>
+          <button type="button" id="btnCodexSynergy" data-act="codexTabSynergy" class="b-off">✨ 시너지</button>
+          <button type="button" id="btnCodexField" data-act="codexTabField" class="b-off">⚡ 전장</button>
+          <button type="button" id="btnCodexStats" data-act="codexTabStats" class="b-off">📊 전적</button>
+        </div>
+        <div id="codexBody" class="codex-body"></div>
+        <button type="button" data-act="closeCodex" class="b-wood" style="width:100%;padding:9px;font-size:12px">닫기</button>
       </div>
     </div>
 

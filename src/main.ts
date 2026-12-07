@@ -41,6 +41,7 @@ import {
   isHeroStage,
   getStageGimmicks,
   getStageMutators,
+  MUTATORS,
   MUTATOR_MAP,
   FINAL_BOSS_NAME,
   getThemeCopy,
@@ -53,6 +54,8 @@ import {
   totalClaimedAchieves,
 } from './game/stages';
 import type { SaveData, UpgradeKey, SkillKey, CannonKey, HeroKey, MutatorKey, AchieveTrackId } from './game/stages';
+import { TACTICAL_CARDS, CARD_SYNERGIES, CARD_MAP } from './game/cards';
+import { CODEX_BOSSES, CODEX_MODES, CODEX_GIMMICKS } from './game/codex';
 import { BattleScene } from './game/BattleScene';
 import type {
   HudSnapshot,
@@ -930,6 +933,7 @@ function handleFinish(res: BattleResult): void {
   $id('briefModal')?.classList.add('hidden');
   $id('cardModal')?.classList.add('hidden');
   $id('achieveModal')?.classList.add('hidden');
+  $id('codexModal')?.classList.add('hidden');
   $id('skillDock')?.classList.add('hidden');
   resetHudCards();
   lastWin = res.win;
@@ -1199,13 +1203,14 @@ const homeAssets: [string, string][] = [
   ['icSwords', `${base}assets/ui/icon-swords.webp`],
   ['icForge', `${base}assets/ui/icon-forge.webp`],
   ['icAchieve', `${base}assets/ui/icon-achieve.webp`],
-  ['icShop', `${base}assets/ui/icon-shop.webp`],
+  ['icCodex', `${base}assets/ui/icon-codex.webp`],
 ];
 for (const [id, src] of homeAssets) {
   const img = $id(id) as HTMLImageElement | null;
   if (!img) continue;
   img.onerror = () => {
     img.style.display = 'none';
+    if (id === 'icCodex') $id('icCodexFallback')?.classList.remove('hidden');
   };
   img.src = src;
 }
@@ -1574,6 +1579,205 @@ function claimAllAchieve(): void {
   showToast(`🏆 업적 ${claimedSteps}단계 일괄 수령! +${formatGold(totalRew)}🪙`);
 }
 
+let codexTab: 'boss' | 'synergy' | 'field' | 'stats' = 'boss';
+
+function renderCodex(resetScroll = false): void {
+  const tabMap: Array<[typeof codexTab, string]> = [
+    ['boss', 'btnCodexBoss'],
+    ['synergy', 'btnCodexSynergy'],
+    ['field', 'btnCodexField'],
+    ['stats', 'btnCodexStats'],
+  ];
+  for (const [key, btnId] of tabMap) {
+    const btn = $id(btnId);
+    if (btn) btn.className = codexTab === key ? 'b-gold' : 'b-off';
+  }
+  const body = $id('codexBody');
+  if (!body) return;
+
+  if (codexTab === 'boss') {
+    body.innerHTML = CODEX_BOSSES.map((b) => {
+      const unlocked = S.unlocked >= b.unlockStage;
+      const imgCls = `codex-portrait-img${b.colossusTint ? ' is-colossus' : ''}${unlocked ? '' : ' codex-locked-img'}`;
+      const badgeCls = unlocked ? 'codex-badge' : 'codex-badge is-locked';
+      const badgeTxt = unlocked ? `✅ ${b.stageLabel}` : `🔒 ${b.stageLabel}`;
+      const chipsHtml = b.chips
+        .map((c) => `<span class="eff-chip ${c.tone}">${escapeHtml(c.text)}</span>`)
+        .join('');
+      return `<div class="codex-boss-card${unlocked ? '' : ' is-locked'}">
+        <div class="codex-portrait-frame"><img class="${imgCls}" src="${base}assets/units/${b.file}" alt="" /></div>
+        <div class="codex-info">
+          <div class="codex-head-row">
+            <span class="codex-name">${escapeHtml(b.name)}</span>
+            <span class="${badgeCls}">${escapeHtml(badgeTxt)}</span>
+          </div>
+          <div class="gm-chip-row">${chipsHtml}</div>
+        </div>
+      </div>`;
+    }).join('');
+  } else if (codexTab === 'synergy') {
+    const synOpen = S.unlocked >= 30;
+    const synRows = CARD_SYNERGIES.map((syn) => {
+      const cA = CARD_MAP[syn.pair[0]];
+      const cB = CARD_MAP[syn.pair[1]];
+      return `<div class="codex-syn-card">
+        <div class="codex-formula">
+          <span class="codex-f-pill">${cA.icon} ${escapeHtml(cA.name)}</span>
+          <span class="codex-f-op">+</span>
+          <span class="codex-f-pill">${cB.icon} ${escapeHtml(cB.name)}</span>
+          <span class="codex-f-op">➔</span>
+          <span class="codex-f-pill is-res">${syn.icon} ${escapeHtml(syn.name)}</span>
+        </div>
+        <div class="codex-desc">${escapeHtml(syn.desc)}</div>
+      </div>`;
+    }).join('');
+    const cardRows = TACTICAL_CARDS.map(
+      (c) => `<div class="codex-tcard tone-${c.tone}">
+        <div class="codex-tcard-head">
+          <span class="codex-tcard-name">${c.icon} ${escapeHtml(c.name)}</span>
+          <span class="codex-tcard-tag">${escapeHtml(c.tag)}</span>
+        </div>
+        <div class="codex-desc">${escapeHtml(c.desc)}</div>
+      </div>`,
+    ).join('');
+    body.innerHTML = `
+      <div class="codex-sec-head">
+        <span class="codex-sec-title">✨ 초월 시너지 레시피</span>
+        <span class="codex-sec-pill${synOpen ? ' is-open' : ''}">${synOpen ? '✅ 해금됨 (ST 30+ 4회 드래프트)' : '🔒 STAGE 30 해금 (미리보기)'}</span>
+      </div>
+      ${synRows}
+      <div class="codex-sec-head">
+        <span class="codex-sec-title">🃏 전술 카드 목록</span>
+        <span class="codex-sec-pill${S.unlocked >= 10 ? ' is-open' : ''}">ST 10+ · ${TACTICAL_CARDS.length}종</span>
+      </div>
+      <div class="codex-card-grid">${cardRows}</div>
+    `;
+  } else if (codexTab === 'field') {
+    const modeRows = CODEX_MODES.map(
+      (m) => `<div class="codex-field-card tone-${m.tone}">
+        <div class="codex-ic-frame">${renderIconMedia(m.file, m.fallback)}</div>
+        <div class="codex-info">
+          <div class="codex-head-row">
+            <span class="codex-name">${escapeHtml(m.name)}</span>
+            <span class="codex-badge${m.tone === 'emerald' ? '' : ` is-${m.tone}`}">${escapeHtml(m.badge)}</span>
+          </div>
+          <div class="codex-desc">${escapeHtml(m.desc)}</div>
+        </div>
+      </div>`,
+    ).join('');
+    const gmRows = CODEX_GIMMICKS.map((g) => {
+      const unlocked = S.unlocked >= g.unlockStage;
+      const badgeCls = unlocked ? `codex-badge is-${g.tone}` : 'codex-badge is-locked';
+      const badgeTxt = unlocked ? `✅ ${g.badge}` : `🔒 ${g.badge}`;
+      return `<div class="codex-field-card tone-${g.tone}">
+        <div class="codex-ic-frame">${renderIconMedia(g.file, g.fallback)}</div>
+        <div class="codex-info">
+          <div class="codex-head-row">
+            <span class="codex-name">${escapeHtml(g.name)}</span>
+            <span class="${badgeCls}">${escapeHtml(badgeTxt)}</span>
+          </div>
+          <div class="codex-desc">${escapeHtml(g.desc)}</div>
+        </div>
+      </div>`;
+    }).join('');
+    const mutOpen = S.unlocked >= 31;
+    const mutRows = MUTATORS.map(
+      (m) => `<div class="codex-field-card tone-purple">
+        <div class="codex-ic-frame">${renderIconMedia('icon-gm-mutator.webp', m.icon)}</div>
+        <div class="codex-info">
+          <div class="codex-head-row">
+            <span class="codex-name">${m.icon} ${escapeHtml(m.name)}</span>
+            <span class="codex-badge ${mutOpen ? 'is-purple' : 'is-locked'}">${mutOpen ? 'ST 31+' : '🔒 ST 31+'}</span>
+          </div>
+          <div class="codex-desc">${escapeHtml(m.desc)}</div>
+        </div>
+      </div>`,
+    ).join('');
+    const twinOpen = S.unlocked >= 35;
+    const twinRow = `<div class="codex-field-card tone-danger">
+      <div class="codex-ic-frame">${renderIconMedia('icon-swords.webp', '⚔️')}</div>
+      <div class="codex-info">
+        <div class="codex-head-row">
+          <span class="codex-name">⚔️ 쌍보스 강림</span>
+          <span class="codex-badge ${twinOpen ? 'is-danger' : 'is-locked'}">${twinOpen ? 'ST 35+ 5배수' : '🔒 ST 35+ 5배수'}</span>
+        </div>
+        <div class="codex-desc">최종 보스 2종 4.5초 시차 동시 협공 · 완전 토벌 시 대량 골드 보너스</div>
+      </div>
+    </div>`;
+    body.innerHTML = `
+      <div class="codex-sec-head">
+        <span class="codex-sec-title">⚔️ 특수 전장 모드</span>
+        <span class="codex-sec-pill is-open">4종</span>
+      </div>
+      ${modeRows}
+      <div class="codex-sec-head">
+        <span class="codex-sec-title">⚡ 전장 기믹</span>
+        <span class="codex-sec-pill">4종</span>
+      </div>
+      ${gmRows}
+      <div class="codex-sec-head">
+        <span class="codex-sec-title">🌀 전장 돌연변이</span>
+        <span class="codex-sec-pill${mutOpen ? ' is-open' : ''}">ST 31+ · ${MUTATORS.length}종</span>
+      </div>
+      ${mutRows}
+      ${twinRow}
+    `;
+  } else {
+    const prof = getPlayerProfile();
+    const threeStarCount = Object.values(S.stars ?? {}).filter((v) => v >= 3).length;
+    const cannonOwned = S.cannons?.length ?? 1;
+    const heroOwned = S.heroes?.length ?? 1;
+    const skillOwned = S.skills?.length ?? 0;
+    body.innerHTML = `
+      <div class="codex-profile-card">
+        <div class="codex-prof-name">👑 ${escapeHtml(prof.name)}</div>
+        <div class="codex-prof-meta">
+          <span>⚔️ STAGE ${S.unlocked}</span>
+          <span>⭐ ${totalStars(S).toLocaleString()}</span>
+          <span>🏆 ${totalClaimedAchieves(S).toLocaleString()}단계</span>
+        </div>
+      </div>
+      <div class="codex-sec-head">
+        <span class="codex-sec-title">📊 누적 전투 통계</span>
+      </div>
+      <div class="codex-stat-grid">
+        <div class="codex-stat-cell"><span class="codex-stat-lbl">💀 누적 처치</span><span class="codex-stat-val">${(S.stats?.totalKills ?? 0).toLocaleString()}명</span></div>
+        <div class="codex-stat-cell"><span class="codex-stat-lbl">👹 보스 토벌</span><span class="codex-stat-val">${(S.stats?.bossKills ?? 0).toLocaleString()}기</span></div>
+        <div class="codex-stat-cell"><span class="codex-stat-lbl">🏰 공성전 승리</span><span class="codex-stat-val">${(S.stats?.siegeClears ?? 0).toLocaleString()}회</span></div>
+        <div class="codex-stat-cell"><span class="codex-stat-lbl">👑 거신 레이드</span><span class="codex-stat-val">${(S.stats?.raidClears ?? 0).toLocaleString()}회</span></div>
+        <div class="codex-stat-cell"><span class="codex-stat-lbl">🔱 영웅단 결전</span><span class="codex-stat-val">${(S.stats?.heroClears ?? 0).toLocaleString()}회</span></div>
+        <div class="codex-stat-cell"><span class="codex-stat-lbl">⭐ 3성 완벽 방어</span><span class="codex-stat-val">${threeStarCount.toLocaleString()}개</span></div>
+      </div>
+      <div class="codex-sec-head">
+        <span class="codex-sec-title">🛡️ 왕실 병기 수집률</span>
+      </div>
+      <div class="codex-coll-grid">
+        <div class="codex-coll-cell">
+          <span class="codex-coll-lbl">🎯 대포</span>
+          <span class="codex-coll-cnt">${cannonOwned} / 3</span>
+          <div class="codex-coll-bar"><div class="codex-coll-fill" style="width:${Math.min(100, Math.round((cannonOwned / 3) * 100))}%"></div></div>
+        </div>
+        <div class="codex-coll-cell">
+          <span class="codex-coll-lbl">🦸 영웅</span>
+          <span class="codex-coll-cnt">${heroOwned} / 3</span>
+          <div class="codex-coll-bar"><div class="codex-coll-fill" style="width:${Math.min(100, Math.round((heroOwned / 3) * 100))}%"></div></div>
+        </div>
+        <div class="codex-coll-cell">
+          <span class="codex-coll-lbl">✨ 스킬</span>
+          <span class="codex-coll-cnt">${skillOwned} / 3</span>
+          <div class="codex-coll-bar"><div class="codex-coll-fill" style="width:${Math.min(100, Math.round((skillOwned / 3) * 100))}%"></div></div>
+        </div>
+      </div>
+      <div class="grid2" style="margin-top:2px">
+        <button type="button" data-act="copyRecord" class="b-blue" style="padding:8px 6px;font-size:11.5px">🏅 전적 복사</button>
+        <button type="button" data-act="resetGimmickTips" class="b-wood" style="padding:8px 6px;font-size:11.5px">💡 기믹 안내 다시 보기</button>
+      </div>
+    `;
+  }
+
+  if (resetScroll) body.scrollTop = 0;
+}
+
 function launchBattleNow(): void {
   clearTimers();
   hideBanner();
@@ -1593,6 +1797,7 @@ function launchBattleNow(): void {
   $id('gimmickModal')?.classList.add('hidden');
   $id('leaderboardModal')?.classList.add('hidden');
   $id('achieveModal')?.classList.add('hidden');
+  $id('codexModal')?.classList.add('hidden');
   $id('resultModal')?.classList.add('hidden');
   $id('pauseModal')?.classList.add('hidden');
   $id('briefModal')?.classList.add('hidden');
@@ -1635,7 +1840,40 @@ const actions: Record<string, () => void> = {
     $id('achieveModal')?.classList.add('hidden');
   },
   claimAllAchieve: () => claimAllAchieve(),
-  dummyShop: () => showToast('💎 상점(패키지·보석)은 곧 오픈됩니다!'),
+  openCodex: () => {
+    disarmUpgradeReset();
+    hideIconPopover();
+    renderCodex(true);
+    $id('codexModal')?.classList.remove('hidden');
+  },
+  closeCodex: () => {
+    $id('codexModal')?.classList.add('hidden');
+  },
+  codexTabBoss: () => {
+    codexTab = 'boss';
+    renderCodex(true);
+  },
+  codexTabSynergy: () => {
+    codexTab = 'synergy';
+    renderCodex(true);
+  },
+  codexTabField: () => {
+    codexTab = 'field';
+    renderCodex(true);
+  },
+  codexTabStats: () => {
+    codexTab = 'stats';
+    renderCodex(true);
+  },
+  resetGimmickTips: () => {
+    memHiddenGimmicks = [];
+    try {
+      localStorage.removeItem(HIDE_GIMMICK_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    showToast('💡 기믹 안내 팝업이 초기화되어 다시 표시됩니다!');
+  },
   openLeaderboard: () => {
     resetArm = false;
     setText('btnReset', RESET_BTN_LABEL);
@@ -1914,6 +2152,7 @@ const actions: Record<string, () => void> = {
     $id('gimmickModal')?.classList.add('hidden');
     $id('leaderboardModal')?.classList.add('hidden');
     $id('achieveModal')?.classList.add('hidden');
+    $id('codexModal')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
     $id('briefModal')?.classList.add('hidden');
     $id('cardModal')?.classList.add('hidden');
@@ -1987,6 +2226,7 @@ const actions: Record<string, () => void> = {
       `🏰 [캐논 러시]\n해금: STAGE ${S.unlocked} · 누적 별점 ⭐${totalStars(S)}\n업그레이드: 행군 Lv.${S.upg.march} / 추가발사 Lv.${S.upg.multi}\n접속 주소: ${window.location.href}`,
     );
     shareToast('🏅 내 부대 전적과 게임 주소가 복사되었습니다!');
+    showToast('🏅 내 부대 전적과 게임 주소가 복사되었습니다!');
   },
   openDev: () => {
     devHardResetArm = false;
@@ -2194,6 +2434,10 @@ document.addEventListener('click', (e) => {
   }
   if (target && target.id === 'achieveModal') {
     actions.closeAchieve();
+    return;
+  }
+  if (target && target.id === 'codexModal') {
+    actions.closeCodex();
     return;
   }
   const claimBtn = target?.closest?.('button[data-claim-ach]') as HTMLButtonElement | null;
