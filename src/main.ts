@@ -234,67 +234,250 @@ function syncSkillDock(skills: HudSkillState[]): void {
   }
 }
 
+type IconTone = 'gold' | 'danger' | 'blue' | 'purple' | 'emerald';
+
+interface IconBadgeOpts {
+  file?: string;
+  fallback: string;
+  tone: IconTone;
+  title: string;
+  body: string;
+  sub?: string;
+}
+
+function uiAssetUrl(file: string): string {
+  return `${import.meta.env.BASE_URL}assets/ui/${file}`;
+}
+
+function renderIconMedia(file: string | undefined, fallback: string): string {
+  if (!file) return `<span class="ic-fallback">${fallback}</span>`;
+  return `<img class="ui-ic-img" src="${uiAssetUrl(file)}" alt="" onerror="this.style.display='none';this.nextElementSibling?.classList.remove('hidden')" /><span class="ic-fallback hidden">${fallback}</span>`;
+}
+
+function renderIconBadge(opts: IconBadgeOpts): string {
+  const subHtml = opts.sub ? `<span class="ic-sub">${escapeHtml(opts.sub)}</span>` : '';
+  return `<button type="button" class="ic-badge tone-${opts.tone}" data-tip-title="${escapeHtml(opts.title)}" data-tip-body="${escapeHtml(opts.body)}">${renderIconMedia(opts.file, opts.fallback)}${subHtml}</button>`;
+}
+
+function getModeIconOpts(sp: ReturnType<typeof getSpec>): IconBadgeOpts {
+  if (sp.isSiege) {
+    return {
+      file: 'icon-mode-siege.png',
+      fallback: '🏰',
+      tone: 'gold',
+      title: '🏰 공성전',
+      body: '상단 적 성채 파괴 시 승리 · 투석기/공성추 활용',
+    };
+  }
+  if (sp.isRaid) {
+    return {
+      file: 'icon-mode-raid.png',
+      fallback: '👑',
+      tone: 'purple',
+      title: '👑 거신 레이드',
+      body: '제한시간 내 수호 거신 격파 · 강타 후 약점 ×1.5',
+    };
+  }
+  if (sp.isHeroStage) {
+    return {
+      file: 'icon-mode-hero.png',
+      fallback: '🔱',
+      tone: 'emerald',
+      title: '🔱 영웅단 결전',
+      body: '3성소 영웅(최대 8기) 소환 · 적 5보스 러시 격파',
+    };
+  }
+  return {
+    file: 'icon-swords.png',
+    fallback: '⚔️',
+    tone: 'blue',
+    title: '⚔️ 일반 전선전',
+    body: '제한시간 동안 적군과 보스를 막아내고 전멸',
+  };
+}
+
+function buildStageIconBadges(stage: number, sp: ReturnType<typeof getSpec>, includeMode: boolean): string {
+  const badges: string[] = [];
+  if (includeMode) {
+    badges.push(renderIconBadge(getModeIconOpts(sp)));
+  }
+  const gm = getStageGimmicks(stage);
+  if (gm.cursedBanner) {
+    badges.push(
+      renderIconBadge({
+        file: 'icon-gm-cursed.png',
+        fallback: '💀',
+        tone: 'danger',
+        title: '💀 저주 배너',
+        body: '공격로 봉쇄 · 정화 시 4.5초 x2 반전 (방치 시 이동)',
+      }),
+    );
+  } else if (gm.movingBanner) {
+    badges.push(
+      renderIconBadge({
+        file: 'icon-gm-moving.png',
+        fallback: '⚠️',
+        tone: 'danger',
+        title: '⚠️ 이동 -1 배너',
+        body: '입구 왕복 장애물 · 통과 아군 병력 -1 (피해서 사격)',
+      }),
+    );
+  }
+  if (gm.goldGoblin) {
+    badges.push(
+      renderIconBadge({
+        file: 'icon-gm-goblin.png',
+        fallback: '💰',
+        tone: 'gold',
+        title: '💰 황금 고블린',
+        body: '처치 시 영웅 즉시 출격 + 7초 황금 피버',
+      }),
+    );
+  }
+  if (gm.windZone) {
+    badges.push(
+      renderIconBadge({
+        file: 'icon-gm-wind.png',
+        fallback: '🌪️',
+        tone: 'blue',
+        title: '🌪️ 바람 지대',
+        body: '파랑(+2·HP+2·가속) / 빨강(÷2·HP÷2·감속)',
+      }),
+    );
+  }
+  const muts = getStageMutators(stage);
+  for (const mk of muts) {
+    const md = MUTATOR_MAP[mk];
+    if (!md) continue;
+    badges.push(
+      renderIconBadge({
+        file: 'icon-gm-mutator.png',
+        fallback: '🌀',
+        tone: 'purple',
+        title: `🌀 ${md.name}`,
+        body: md.desc,
+      }),
+    );
+  }
+  if (sp.twinBossPair) {
+    const [b1, b2] = sp.twinBossPair;
+    badges.push(
+      renderIconBadge({
+        file: 'icon-mode-raid.png',
+        fallback: '⚔️',
+        tone: 'danger',
+        sub: '쌍보스',
+        title: '⚔️ 쌍보스 강림',
+        body: `${FINAL_BOSS_NAME[b1]} + ${FINAL_BOSS_NAME[b2]} 동시 협공`,
+      }),
+    );
+  }
+  if (stage >= 30) {
+    badges.push(
+      renderIconBadge({
+        fallback: '✨',
+        tone: 'gold',
+        sub: '4장',
+        title: '✨ 카드 시너지',
+        body: '전술 카드 4장 선택 · 짝 맞추면 초월 진화',
+      }),
+    );
+  } else if (stage >= 10) {
+    badges.push(
+      renderIconBadge({
+        fallback: '🃏',
+        tone: 'gold',
+        sub: '3장',
+        title: '🃏 전술 카드',
+        body: '전투 중 전술 카드 3장 선택',
+      }),
+    );
+  }
+  return badges.join('');
+}
+
+let popHideTimer: number | null = null;
+let popTouchStartMs = 0;
+let popActiveTarget: HTMLElement | null = null;
+
+function hideIconPopover(): void {
+  if (popHideTimer !== null) {
+    window.clearTimeout(popHideTimer);
+    popHideTimer = null;
+  }
+  popActiveTarget = null;
+  $id('iconPopover')?.classList.add('hidden');
+}
+
+function showIconPopover(el: HTMLElement): void {
+  const pop = $id('iconPopover');
+  const titleEl = $id('iconPopTitle');
+  const bodyEl = $id('iconPopBody');
+  const arrowEl = $id('iconPopArrow');
+  const appEl = $id('app');
+  if (!pop || !titleEl || !bodyEl || !arrowEl || !appEl) return;
+
+  const title = el.dataset.tipTitle;
+  const body = el.dataset.tipBody;
+  if (!title) return;
+
+  if (popHideTimer !== null) {
+    window.clearTimeout(popHideTimer);
+    popHideTimer = null;
+  }
+  popActiveTarget = el;
+  titleEl.textContent = title;
+  bodyEl.textContent = body ?? '';
+
+  pop.classList.remove('hidden', 'is-below');
+  pop.style.left = '0px';
+  pop.style.top = '0px';
+
+  const appRect = appEl.getBoundingClientRect();
+  const elRect = el.getBoundingClientRect();
+  const popW = pop.offsetWidth;
+  const popH = pop.offsetHeight;
+  const targetCx = elRect.left - appRect.left + elRect.width * 0.5;
+  const targetTop = elRect.top - appRect.top;
+  const targetBottom = elRect.bottom - appRect.top;
+
+  let top = targetTop - popH - 8;
+  let isBelow = false;
+  if (top < 12) {
+    top = targetBottom + 8;
+    isBelow = true;
+  }
+  const minLeft = 10;
+  const maxLeft = Math.max(minLeft, appRect.width - popW - 10);
+  const left = Math.max(minLeft, Math.min(maxLeft, targetCx - popW * 0.5));
+  const arrowLeft = Math.max(14, Math.min(popW - 14, targetCx - left));
+
+  pop.classList.toggle('is-below', isBelow);
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+  arrowEl.style.left = `${Math.round(arrowLeft)}px`;
+}
+
 function syncUI(): void {
   const sp = getSpec(S.stage, S.hard, S.upg.gold);
   const th = getThemeCopy(sp);
   setText('lobbyGold', formatGold(S.gold));
   setText('hudGold', formatGold(S.gold));
-  setText('stTitle', `STAGE ${S.stage} · ${th.name}`);
+  setText('stStageNum', `STAGE ${S.stage}`);
   const stStarEl = $id('stStars');
   if (stStarEl) {
     const earned = S.stars[starKey(S.stage, S.hard)] ?? 0;
     stStarEl.textContent = renderStarsText(earned);
   }
-  setText('stBadge', th.badge);
-  const bossNote = sp.hasOverlord ? ' · 최종 보스 추가' : '';
-  const hasSynInfo = S.stage >= 30;
-  const cardNote = hasSynInfo
-    ? ' · ✨ 카드 시너지(4회)'
-    : S.stage >= 10
-      ? ' · 🃏 전술 카드(최대 3회)'
-      : '';
-  setText(
-    'stInfo',
-    sp.isHeroStage
-      ? `⚔️ 3성소 영웅전 · 최대 8기 지휘 (${sp.duration}초)${bossNote}${cardNote}`
-      : sp.isRaid
-        ? `👁️ 거신 HP ${sp.raidBossHp.toLocaleString()} 토벌 · 제한 ${sp.duration}초 · 왕좌 호위병 출격${cardNote}`
-        : sp.isSiege
-          ? `🏰 적 성채 HP ${sp.castleMaxHp.toLocaleString()} 파괴 · 수비군 ${sp.baseRate}→${sp.peakRate}/초${bossNote}${cardNote}`
-          : `선봉 ${sp.van} · 증폭 ${sp.baseRate}→${sp.peakRate}/초 (${sp.duration}초)${bossNote}${cardNote}`,
-  );
-  const stMutEl = $id('stMutators');
-  if (stMutEl) {
-    const muts = getStageMutators(S.stage);
-    const pills: string[] = [];
-    if (sp.isHeroStage) {
-      pills.push('<span class="mut-pill is-twin">🔱 영웅 성소전 · 랜서 출격</span>');
-    }
-    if (sp.isRaid) {
-      pills.push('<span class="mut-pill is-twin">👁️ 거신 토벌전 · 약점 ×1.5</span>');
-    }
-    for (const mk of muts) {
-      const md = MUTATOR_MAP[mk];
-      if (md) pills.push(`<span class="mut-pill">${md.icon} ${md.name}</span>`);
-    }
-    if (sp.twinBossPair) {
-      const [b1, b2] = sp.twinBossPair;
-      pills.push(`<span class="mut-pill is-twin">⚔️ 쌍보스: ${FINAL_BOSS_NAME[b1]} + ${FINAL_BOSS_NAME[b2]}</span>`);
-    }
-    if (pills.length > 0) {
-      stMutEl.innerHTML = pills.join('');
-      stMutEl.classList.remove('hidden');
-    } else {
-      stMutEl.innerHTML = '';
-      stMutEl.classList.add('hidden');
-    }
+  setText('stThemeName', th.name);
+  const stripEl = $id('stIconStrip');
+  if (stripEl) {
+    stripEl.innerHTML = buildStageIconBadges(S.stage, sp, true);
   }
   const totalSt = String(totalStars(S));
   setText('statTotalStars', totalSt);
   setText('portalStars', totalSt);
   setText('homeLatestBadge', `STAGE ${S.unlocked}`);
-  const tip = $id('stTip');
-  if (tip) tip.innerHTML = th.tip;
 
   const btnStd = $id('btnDiffStd');
   const btnHard = $id('btnDiffHard');
@@ -672,149 +855,53 @@ function pickCardSlot(slotIdx: number): void {
 }
 
 function showBriefModal(info: BriefingInfo): void {
+  hideIconPopover();
   const sp = getSpec(info.stage, info.hard, S.upg.gold);
   const th = getThemeCopy(sp);
   const modeTag = info.hard ? '🔥 하드코어' : '표준';
   setText('briefTitle', `STAGE ${info.stage} (${modeTag}) · ${th.name}`);
+  const modeOpts = getModeIconOpts(sp);
+  const modeIcEl = $id('briefModeIcon');
+  if (modeIcEl) {
+    modeIcEl.innerHTML = renderIconMedia(modeOpts.file, modeOpts.fallback);
+  }
   setText(
     'briefGoal',
     info.isHeroStage
-      ? `3성소로 영웅단을 소환해 ${info.duration}초간 밀폐 방벽을 사수하세요!`
+      ? `3성소 영웅단으로 ${info.duration}초간 방벽 사수 · 5보스 격파!`
       : info.isRaid
-        ? `제한시간 ${info.duration}초 안에 심연의 수호 거신(HP ${(info.raidBossHp ?? sp.raidBossHp).toLocaleString()})을 처치하세요!`
+        ? `${info.duration}초 내 수호 거신(HP ${(info.raidBossHp ?? sp.raidBossHp).toLocaleString()}) 격파!`
         : info.isSiege
-          ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()})를 파괴하면 승리!`
-          : `${info.duration}초 웨이브를 막아내고 남은 적군을 전멸시키세요!`,
+          ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()}) 파괴 시 승리!`
+          : `${info.duration}초 웨이브 격퇴 및 잔여 적군 전멸!`,
   );
   setText(
     'briefStar',
     info.hard
       ? info.isHeroStage
-        ? '클리어 ★★ · 방벽 전방 무실점 ★★★ (골드 +50% · 보너스 2배)'
+        ? '★★ 클리어 · ★★★ 방벽 전방 무실점 (보상 2배)'
         : info.isRaid
-          ? '클리어 ★★ · 8초 이상 여유 또는 병목 무실점 ★★★ (보상 2배)'
-          : '클리어 ★★ · 병목 무실점 ★★★ (처치 골드 +50% · 보너스 2배)'
-      : '표준 클리어 ★ · 하드코어 도전 시 ★★~★★★ 획득',
+          ? '★★ 클리어 · ★★★ 8초↑ 여유/무실점 (보상 2배)'
+          : '★★ 클리어 · ★★★ 병목 무실점 (보상 2배)'
+      : '★ 표준 클리어 · 하드코어 ★★~★★★',
   );
-  const tipEl = $id('briefTip');
-  if (tipEl) {
-    tipEl.innerHTML = th.tip;
-  }
-  const gm = getStageGimmicks(info.stage);
-  const newMilestone =
-    info.stage === 6 ||
-    info.stage === 7 ||
-    info.stage === 8 ||
-    info.stage === 11 ||
-    info.stage === 16 ||
-    info.stage === 21 ||
-    info.stage === 31 ||
-    info.stage === 35;
-  const gmItems: Array<{ key: 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator' | 'twin' | 'raid' | 'heroStage'; html: string }> = [];
-  if (info.isHeroStage) {
-    gmItems.push({
-      key: 'heroStage',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">🔱 3성소 영웅전</span> — 병사로 성소 충전(좌 성기사·중 마법사·우 랜서) · 8기 상한 시 회복+4초 광폭</div>',
-    });
-  }
-  if (info.isRaid) {
-    gmItems.push({
-      key: 'raid',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">👁️ 심연의 수호 거신</span> — 내려찍기 후 <b>2.6초 약점 노출(피해 ×1.5)</b> · 제한시간 내 처치</div>',
-    });
-  }
-  if (gm.cursedBanner) {
-    gmItems.push({
-      key: 'cursed',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">💀 저주 배너</span> — 공격로 봉쇄 · 정화 시 <b>4.5초 황금 x2</b> · 방치 시 이동</div>',
-    });
-  } else if (gm.movingBanner) {
-    gmItems.push({
-      key: 'moving',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">⚠️ 이동 -1 배너</span> — 입구 왕복 · 통과 아군 <b>병력 -1</b> (피해서 사격)</div>',
-    });
-  }
-  if (gm.goldGoblin) {
-    gmItems.push({
-      key: 'goblin',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">💰 황금 고블린</span> — 처치 시 <b>영웅 출격 + 7초 피버(연사+30%·+1명)</b></div>',
-    });
-  }
-  if (gm.windZone) {
-    gmItems.push({
-      key: 'wind',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">🌪️ 바람 지대</span> — <b>💨파랑</b>(게이트+2·HP+2·이속+25%) / <b>🔥빨강</b>(÷2·약화·-25%)</div>',
-    });
-  }
-  const activeMuts = info.mutators ?? getStageMutators(info.stage);
-  for (const mk of activeMuts) {
-    const md = MUTATOR_MAP[mk];
-    if (!md) continue;
-    gmItems.push({
-      key: 'mutator',
-      html: `<div class="brief-gimmick-item"><span class="gm-title">${md.icon} ${md.name}</span> — ${md.desc}</div>`,
-    });
-  }
-  if (info.twinBossPair) {
-    const [b1, b2] = info.twinBossPair;
-    gmItems.push({
-      key: 'twin',
-      html: `<div class="brief-gimmick-item"><span class="gm-title">⚔️ 쌍보스</span> — <b>${FINAL_BOSS_NAME[b1]}</b> + <b>${FINAL_BOSS_NAME[b2]}</b> (각 HP 72% · 토벌 보너스)</div>`,
-    });
-  }
-  if (newMilestone) {
-    const newKey =
-      info.stage === 6
-        ? 'moving'
-        : info.stage === 7
-          ? 'raid'
-          : info.stage === 8
-            ? 'heroStage'
-            : info.stage === 11
-              ? 'cursed'
-              : info.stage === 16
-                ? 'goblin'
-                : info.stage === 21
-                  ? 'wind'
-                  : info.stage === 31
-                    ? 'mutator'
-                    : 'twin';
-    gmItems.sort((a, b) => (a.key === newKey ? -1 : b.key === newKey ? 1 : 0));
-  }
-  const gmBox = $id('briefGimmickBox');
-  const gmList = $id('briefGimmickList');
-  const gmNew = $id('briefGimmickNew');
-  if (gmBox && gmList) {
-    if (gmItems.length > 0) {
-      gmList.innerHTML = gmItems.map((x) => x.html).join('');
-      gmBox.classList.remove('hidden');
-      gmBox.classList.toggle('is-new', newMilestone);
-      gmNew?.classList.toggle('hidden', !newMilestone);
-    } else {
-      gmList.innerHTML = '';
-      gmBox.classList.add('hidden');
-      gmBox.classList.remove('is-new');
-      gmNew?.classList.add('hidden');
-    }
-  }
-  const cardTipEl = $id('briefCardTip');
+  const iconHtml = buildStageIconBadges(info.stage, sp, false);
+  const iconRowEl = $id('briefIconRow');
+  const iconWrapEl = $id('briefIconWrap');
   const cardBadgeEl = $id('briefCardBadge');
-  if (cardTipEl) {
-    cardTipEl.classList.toggle('hidden', !info.hasCards);
-    const tipTextDiv = cardTipEl.querySelector<HTMLElement>('div:last-child');
-    if (tipTextDiv) {
-      tipTextDiv.innerHTML = info.hasSynergy
-        ? '✨ <b>시너지 해금!</b> 카드 4장 중 짝 맞추면 초월 진화'
-        : '🃏 <b>전술 카드</b> 최대 3장 선택 (시작 즉시 1장)';
-    }
-  }
+  const showSt10 = info.hasCards && info.stage === 10;
+  const showSt30 = Boolean(info.hasSynergy) && info.stage === 30;
   if (cardBadgeEl) {
-    const showSt10 = info.hasCards && info.stage === 10;
-    const showSt30 = Boolean(info.hasSynergy) && info.stage === 30;
     cardBadgeEl.textContent = showSt30 ? '🔥 NEW! 30스테이지 해금 · 시너지 진화' : '🎉 NEW! 10스테이지 해금';
     cardBadgeEl.classList.toggle('hidden', !(showSt10 || showSt30));
   }
-  setText('btnBriefGo', info.hasCards ? '🃏 전술 카드 선택 후 출격' : '⚔️ 전투 출격');
+  if (iconRowEl) {
+    iconRowEl.innerHTML = iconHtml || renderIconBadge(modeOpts);
+  }
+  if (iconWrapEl) {
+    iconWrapEl.classList.remove('hidden');
+  }
+  setText('btnBriefGo', info.hasCards ? '🃏 카드 선택 후 출격' : '⚔️ 전투 출격');
   $id('game-root')?.classList.add('locked');
   $id('briefModal')?.classList.remove('hidden');
 }
@@ -1097,6 +1184,7 @@ function showToast(msg: string): void {
 }
 
 function showPortal(): void {
+  hideIconPopover();
   resetArm = false;
   setText('btnReset', '초기화');
   $id('screenMainHome')?.classList.remove('hidden');
@@ -1109,6 +1197,7 @@ function showPortal(): void {
 }
 
 function showStageSelect(jumpLatest = false): void {
+  hideIconPopover();
   resetArm = false;
   setText('btnReset', '초기화');
   if (jumpLatest) {
@@ -1131,6 +1220,7 @@ function showStageSelect(jumpLatest = false): void {
 }
 
 function showUpgrade(): void {
+  hideIconPopover();
   resetArm = false;
   setText('btnReset', '초기화');
   $id('screenMainHome')?.classList.add('hidden');
@@ -1187,34 +1277,93 @@ function saveHiddenGimmicks(set: Set<GimmickTipKey>): void {
   }
 }
 
-const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = {
+interface GimmickTipMeta {
+  file: string;
+  fallback: string;
+  head: string;
+  tipTitle: string;
+  tipBody: string;
+  chips: Array<{ text: string; tone: 'is-buff' | 'is-warn' | 'is-gold' | 'is-mut' }>;
+}
+
+const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
   moving: {
-    head: '⚠️ 이동 -1 배너',
-    body: '공격로 입구 왕복 · 통과 아군 <b>병력 -1</b> (피해서 사격)',
+    file: 'icon-gm-moving.png',
+    fallback: '⚠️',
+    head: '⚠️ -1 배너',
+    tipTitle: '⚠️ 이동 -1 배너',
+    tipBody: '입구 왕복 장애물 · 통과 아군 병력 -1 (피해서 사격)',
+    chips: [
+      { text: '통과 병력 -1', tone: 'is-warn' },
+      { text: '피해서 사격', tone: 'is-gold' },
+    ],
   },
   cursed: {
-    head: '💀 저주 정화 배너',
-    body: '랜덤 공격로 봉쇄(아군 흡수) · 정화 시 <b>4.5초 황금 x2</b> · 방치 시 이동',
+    file: 'icon-gm-cursed.png',
+    fallback: '💀',
+    head: '💀 저주 배너',
+    tipTitle: '💀 저주 배너',
+    tipBody: '공격로 봉쇄 · 정화 시 4.5초 x2 반전 (방치 시 이동)',
+    chips: [
+      { text: '공격로 봉쇄', tone: 'is-warn' },
+      { text: '정화 시 4.5초 x2', tone: 'is-gold' },
+      { text: '방치 시 이동', tone: 'is-mut' },
+    ],
   },
   goblin: {
+    file: 'icon-gm-goblin.png',
+    fallback: '💰',
     head: '💰 황금 고블린',
-    body: '대포 앞 질주 · 처치 시 <b>영웅 출격 + 7초 피버(연사+30%·+1명)</b>',
+    tipTitle: '💰 황금 고블린',
+    tipBody: '처치 시 영웅 즉시 출격 + 7초 황금 피버',
+    chips: [
+      { text: '영웅 즉시 출격', tone: 'is-gold' },
+      { text: '7초 황금 피버', tone: 'is-buff' },
+    ],
   },
   wind: {
-    head: '🌪️ 속성 바람 지대',
-    body: '<b>💨 파랑</b>: 게이트+2 · HP+2 · 이속+25%<br><b>🔥 빨강</b>: 게이트÷2 · HP÷2 · 이속-25%',
+    file: 'icon-gm-wind.png',
+    fallback: '🌪️',
+    head: '🌪️ 바람 지대',
+    tipTitle: '🌪️ 바람 지대',
+    tipBody: '파랑(+2·HP+2·가속) / 빨강(÷2·HP÷2·감속)',
+    chips: [
+      { text: '파랑 +2·HP+2·가속', tone: 'is-buff' },
+      { text: '빨강 ÷2·약화·감속', tone: 'is-warn' },
+    ],
   },
   mutator: {
-    head: '🌀 돌연변이 & 쌍보스 (31+)',
-    body: 'ST 31+ <b>전장 돌연변이</b> · ST 35+ 5배수 <b>쌍보스 동시 강림</b>',
+    file: 'icon-gm-mutator.png',
+    fallback: '🌀',
+    head: '🌀 전장 돌연변이',
+    tipTitle: '🌀 전장 돌연변이',
+    tipBody: 'ST 31+ 전장 특수 룰 적용 · ST 35+ 5배수 쌍보스',
+    chips: [
+      { text: 'ST 31+ 특수 룰', tone: 'is-mut' },
+      { text: 'ST 35+ 쌍보스', tone: 'is-warn' },
+    ],
   },
   raid: {
-    head: '👁️ 심연의 왕좌: 거신 토벌전',
-    body: '제한시간 내 수호 거신 처치 시 승리 · 내려찍기 후 <b>약점 노출(피해 ×1.5)</b> 집중 공략',
+    file: 'icon-mode-raid.png',
+    fallback: '👑',
+    head: '👑 거신 토벌전',
+    tipTitle: '👑 거신 레이드',
+    tipBody: '제한시간 내 수호 거신 격파 · 강타 후 약점 ×1.5',
+    chips: [
+      { text: '시간 내 거신 격파', tone: 'is-gold' },
+      { text: '강타 후 약점 ×1.5', tone: 'is-buff' },
+    ],
   },
   heroStage: {
-    head: '🔱 왕실 영웅단 결전 (8주기)',
-    body: '대포 병사로 <b>하단 3성소 충전</b>(🛡️성기사·⚡마법사·🔱랜서) · 8기 상한 시 <b>HP 35% 회복+4초 광폭</b>',
+    file: 'icon-mode-hero.png',
+    fallback: '🔱',
+    head: '🔱 영웅단 결전',
+    tipTitle: '🔱 영웅단 결전',
+    tipBody: '3성소 영웅(최대 8기) 소환 · 적 5보스 러시 격파',
+    chips: [
+      { text: '3성소 최대 8기', tone: 'is-buff' },
+      { text: '적 5보스 러시', tone: 'is-warn' },
+    ],
   },
 };
 
@@ -1291,6 +1440,7 @@ async function renderLeaderboard(): Promise<void> {
 function launchBattleNow(): void {
   clearTimers();
   hideBanner();
+  hideIconPopover();
   resetArm = false;
   lastWin = false;
   setText('btnReset', '초기화');
@@ -1372,15 +1522,15 @@ const actions: Record<string, () => void> = {
     showToast('✅ 지휘관 이름이 변경되었습니다!');
     void submitScore(S.unlocked, totalStars(S), 0).then(() => renderLeaderboard());
   },
-  gimmickClose: () => {
-    $id('gimmickModal')?.classList.add('hidden');
-    launchBattleNow();
-  },
-  gimmickNever: () => {
-    const hidden = loadHiddenGimmicks();
-    for (const k of pendingGimmickKeys) hidden.add(k);
-    saveHiddenGimmicks(hidden);
+  gimmickStart: () => {
+    const chk = $id('chkGimmickNever') as HTMLInputElement | null;
+    if (chk?.checked && pendingGimmickKeys.length > 0) {
+      const hidden = loadHiddenGimmicks();
+      for (const k of pendingGimmickKeys) hidden.add(k);
+      saveHiddenGimmicks(hidden);
+    }
     pendingGimmickKeys = [];
+    hideIconPopover();
     $id('gimmickModal')?.classList.add('hidden');
     launchBattleNow();
   },
@@ -1428,6 +1578,7 @@ const actions: Record<string, () => void> = {
   pickCard1: () => pickCardSlot(1),
   pickCard2: () => pickCardSlot(2),
   confirmBriefing: () => {
+    hideIconPopover();
     $id('briefModal')?.classList.add('hidden');
     battleScene.confirmBriefing();
     if ($id('cardModal')?.classList.contains('hidden')) {
@@ -1569,6 +1720,9 @@ const actions: Record<string, () => void> = {
       pending.sort((a, b) => (a === newKey ? -1 : b === newKey ? 1 : 0));
     }
     pendingGimmickKeys = pending;
+    hideIconPopover();
+    const neverChk = $id('chkGimmickNever') as HTMLInputElement | null;
+    if (neverChk) neverChk.checked = false;
 
     setText('gmModalTitle', `STAGE ${S.stage} · 전장 기믹 안내`);
     $id('gmModalNew')?.classList.toggle('hidden', !newMilestone);
@@ -1578,7 +1732,10 @@ const actions: Record<string, () => void> = {
         .map((k) => {
           const meta = GIMMICK_TIP_META[k];
           const cls = k === newKey ? 'gm-tip-card is-new' : 'gm-tip-card';
-          return `<div class="${cls}"><div class="gm-tip-head">${meta.head}</div><div>${meta.body}</div></div>`;
+          const chipsHtml = meta.chips
+            .map((c) => `<span class="eff-chip ${c.tone}">${escapeHtml(c.text)}</span>`)
+            .join('');
+          return `<div class="${cls}"><div class="gm-ic-frame" data-tip-title="${escapeHtml(meta.tipTitle)}" data-tip-body="${escapeHtml(meta.tipBody)}">${renderIconMedia(meta.file, meta.fallback)}</div><div class="gm-tip-body"><div class="gm-tip-head">${meta.head}</div><div class="gm-chip-row">${chipsHtml}</div></div></div>`;
         })
         .join('');
     }
@@ -1895,8 +2052,54 @@ document.addEventListener('click', (e) => {
   lastTap = now;
   sfx.unlock();
   if (act !== 'toggleMute' && !isSkillCast) sfx.uiClick();
+  hideIconPopover();
   actions[act]();
 });
+
+const ICON_TIP_SEL = '.ic-badge[data-tip-title], .gm-ic-frame[data-tip-title]';
+const appRootEl = $id('app');
+appRootEl?.addEventListener('pointerover', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const el = (e.target as HTMLElement | null)?.closest?.(ICON_TIP_SEL) as HTMLElement | null;
+  if (el) showIconPopover(el);
+});
+appRootEl?.addEventListener('pointerout', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const el = (e.target as HTMLElement | null)?.closest?.(ICON_TIP_SEL) as HTMLElement | null;
+  if (!el) return;
+  const rel = e.relatedTarget as HTMLElement | null;
+  if (rel && el.contains(rel)) return;
+  if (popActiveTarget === el) hideIconPopover();
+});
+appRootEl?.addEventListener('pointerdown', (e) => {
+  const el = (e.target as HTMLElement | null)?.closest?.(ICON_TIP_SEL) as HTMLElement | null;
+  if (!el) {
+    if (popActiveTarget) hideIconPopover();
+    return;
+  }
+  if (e.pointerType !== 'mouse') {
+    popTouchStartMs = Date.now();
+    showIconPopover(el);
+  }
+});
+const handleTouchRelease = (e: PointerEvent): void => {
+  if (e.pointerType === 'mouse' || !popActiveTarget) return;
+  const heldMs = Date.now() - popTouchStartMs;
+  if (heldMs < 380) {
+    if (popHideTimer !== null) window.clearTimeout(popHideTimer);
+    popHideTimer = window.setTimeout(() => {
+      hideIconPopover();
+    }, 1400);
+  } else {
+    hideIconPopover();
+  }
+};
+window.addEventListener('pointerup', handleTouchRelease);
+window.addEventListener('pointercancel', () => {
+  if (popActiveTarget) hideIconPopover();
+});
+window.addEventListener('scroll', hideIconPopover, true);
+window.addEventListener('blur', hideIconPopover);
 
 showPortal();
 syncUI();

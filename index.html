@@ -125,17 +125,16 @@
             <button type="button" id="btnDiffHard" data-act="diffHard" class="b-off" style="padding:7px 4px;font-size:11.5px">🔥 하드코어</button>
           </div>
           <div class="row" style="gap:7px">
-            <button type="button" id="btnPrevStage" data-act="prevStage" class="b-wood" style="width:42px;height:62px;font-size:16px">◀</button>
-            <div class="well" style="flex:1;text-align:center;padding:7px 6px">
-              <div style="display:flex;align-items:center;justify-content:center;gap:6px">
-                <span id="stTitle" style="font-size:14px;font-weight:900;color:#fde68a">STAGE 1 · 설원 협곡 요새</span>
-                <span id="stStars" style="font-size:12px;letter-spacing:1px;color:#fbbf24">☆☆☆</span>
+            <button type="button" id="btnPrevStage" data-act="prevStage" class="b-wood" style="width:42px;height:78px;font-size:16px">◀</button>
+            <div class="well st-minimal-well" style="flex:1;text-align:center">
+              <div class="st-top-row">
+                <div id="stStageNum" class="st-stage-num">STAGE 1</div>
+                <div id="stStars" class="st-stars-big">☆☆☆</div>
               </div>
-              <div id="stBadge" style="font-size:10.5px;color:#93c5fd;font-weight:800;margin-top:3px">병목 x3 · 좌측 x4 · 중앙 x6 · 우측 x2</div>
-              <div id="stInfo" style="font-size:10.5px;color:#fda4af;font-weight:700;margin-top:3px">선봉 28 · 시간 증폭 9 → 28/초 (24초)</div>
-              <div id="stMutators" class="st-mut-bar hidden"></div>
+              <div id="stThemeName" class="st-theme-name">설원 협곡 요새</div>
+              <div id="stIconStrip" class="icon-strip"></div>
             </div>
-            <button type="button" id="btnNextStage" data-act="nextStage" class="b-wood" style="width:42px;height:62px;font-size:16px">▶</button>
+            <button type="button" id="btnNextStage" data-act="nextStage" class="b-wood" style="width:42px;height:78px;font-size:16px">▶</button>
           </div>
           <div id="recordStrip" class="row" style="margin-top:6px;font-size:10.5px;font-weight:800;color:#fde68a;justify-content:center;padding:0 2px">
             <span>⭐ 누적 별점 <span id="statTotalStars">0</span></span>
@@ -148,7 +147,6 @@
           </div>
         </div>
         <button type="button" data-act="startGame" class="b-gold" style="width:100%;padding:14px;font-size:18px;border-radius:16px">⚔️ 전투 시작</button>
-        <div id="stTip" class="wood" style="padding:8px 10px;font-size:11px;text-align:center;color:#f5dec3;line-height:1.42"><b>중앙 x6</b>·<b>좌측 x4</b> 돌파 → <b>병목 x3</b> 진입</div>
       </div>
 
       <div id="screenUpgrade" class="screen hidden">
@@ -333,31 +331,29 @@
       <div class="wood modal-box gimmick-modal-box">
         <div id="gmModalTitle" class="ribbon">⚡ 전장 기믹 안내</div>
         <div id="gmModalNew" class="brief-new-badge hidden">🆕 신규 전장 기믹 해금!</div>
-        <div id="gmModalSub" class="gm-modal-sub">이번 스테이지 특수 기믹 요약</div>
         <div id="gmModalList" class="gm-modal-list"></div>
         <div class="gm-modal-btns">
-          <button type="button" data-act="gimmickClose" class="b-gold" style="width:100%;padding:11px;font-size:14px">✅ 툴팁 닫기 · 전투 시작</button>
-          <button type="button" data-act="gimmickNever" class="b-wood" style="width:100%;padding:9px;font-size:12px">🔕 다시는 안 보이기</button>
+          <button type="button" data-act="gimmickStart" class="b-gold" style="width:100%;padding:11px;font-size:14.5px">⚔️ 전투 시작</button>
+          <label class="gm-never-chk"><input type="checkbox" id="chkGimmickNever" /> 다시 안 보기</label>
         </div>
       </div>
     </div>
 
     <!-- Stage Briefing Modal -->
     <div id="briefModal" class="modal-bg hidden">
-      <div class="wood modal-box">
+      <div class="wood modal-box brief-modal-box">
         <div id="briefTitle" class="ribbon">STAGE 1 · 전투 브리핑</div>
-        <div class="well" style="padding:9px 11px;text-align:left;margin-bottom:9px">
-          <div class="brief-row"><span class="brief-k">🎯 목표</span><span id="briefGoal">적 웨이브 격퇴</span></div>
-          <div class="brief-row"><span class="brief-k">⭐ 별점</span><span id="briefStar">표준 ★ · 하드코어 ★★ · 병목 무실점 ★★★</span></div>
-          <div id="briefTip" style="font-size:10.5px;color:#fde68a;margin-top:6px;line-height:1.35"></div>
+        <div class="well brief-goal-head">
+          <div id="briefModeIcon" class="brief-mode-ic"></div>
+          <div class="brief-goal-meta">
+            <div id="briefGoal" class="brief-goal-line">적 웨이브 격퇴</div>
+            <div id="briefStar" class="brief-star-chip">표준 ★ · 하드코어 ★★~★★★</div>
+          </div>
         </div>
-        <div id="briefGimmickBox" class="brief-gimmick-box hidden">
-          <div id="briefGimmickNew" class="brief-new-badge hidden">🆕 신규 전장 기믹 해금!</div>
-          <div id="briefGimmickList" class="brief-gimmick-list"></div>
-        </div>
-        <div id="briefCardTip" class="brief-card-box hidden">
+        <div id="briefIconWrap" class="brief-icon-wrap">
           <div id="briefCardBadge" class="brief-new-badge hidden">🎉 NEW! 10스테이지 해금</div>
-          <div>🃏 <b>전술 카드</b> 최대 3장 선택 (시작 즉시 1장)</div>
+          <div id="briefIconRow" class="icon-strip"></div>
+          <div class="brief-icon-hint">아이콘에 올리거나 길게 눌러 상세 보기</div>
         </div>
         <button type="button" id="btnBriefGo" data-act="confirmBriefing" class="b-gold" style="width:100%;padding:11px;font-size:14px">⚔️ 전투 출격</button>
       </div>
@@ -480,6 +476,13 @@
 
         <button type="button" data-act="closeDev" class="b-wood" style="width:100%;padding:9px;font-size:12px">닫기</button>
       </div>
+    </div>
+
+    <!-- Shared Floating Icon Tooltip Popover -->
+    <div id="iconPopover" class="icon-popover hidden" role="tooltip">
+      <div id="iconPopTitle" class="icon-pop-title"></div>
+      <div id="iconPopBody" class="icon-pop-body"></div>
+      <span id="iconPopArrow" class="icon-pop-arrow"></span>
     </div>
   </div>
 
