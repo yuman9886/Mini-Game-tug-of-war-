@@ -200,6 +200,7 @@ export interface BattleResult {
   timeSec: number;
   stars: number;
   kills: number;
+  bossKills: number;
   killGold: number;
   unpaidGold: number;
 }

@@ -389,6 +389,14 @@ function normalizeHeroKey(v: unknown): HeroKey | null {
   return null;
 }
 
+export interface SaveStats {
+  totalKills: number;
+  bossKills: number;
+  siegeClears: number;
+  raidClears: number;
+  heroClears: number;
+}
+
 export interface SaveData {
   gold: number;
   unlocked: number;
@@ -409,6 +417,8 @@ export interface SaveData {
   equippedHero: HeroKey;
   heroLv: Record<HeroKey, number>;
   soldierHpLv: number;
+  claimedAchieves: string[];
+  stats: SaveStats;
 }
 
 export interface ThemeInfo {
@@ -790,6 +800,8 @@ export function defaultSave(): SaveData {
     equippedHero: 'paladin',
     heroLv: { paladin: 1, archmage: 1, bannerman: 1 },
     soldierHpLv: 1,
+    claimedAchieves: [],
+    stats: { totalKills: 0, bossKills: 0, siegeClears: 0, raidClears: 0, heroClears: 0 },
   };
 }
 
@@ -803,6 +815,159 @@ export function totalStars(s: SaveData): number {
     if (Number.isFinite(v) && v > 0) sum += Math.min(3, Math.floor(v));
   }
   return sum;
+}
+
+export type AchieveCategory = 'stage' | 'star' | 'mode' | 'feat';
+export interface AchieveDef {
+  id: string;
+  cat: AchieveCategory;
+  icon: string;
+  name: string;
+  desc: string;
+  target: number;
+  reward: number;
+  getCur: (s: SaveData) => number;
+}
+
+export const ACHIEVEMENTS: AchieveDef[] = [
+  {
+    id: 'st_5',
+    cat: 'stage',
+    icon: '🏁',
+    name: '첫 관문 돌파',
+    desc: 'STAGE 5 클리어',
+    target: 5,
+    reward: 600,
+    getCur: (s) => Math.max(0, s.unlocked - 1),
+  },
+  {
+    id: 'st_15',
+    cat: 'stage',
+    icon: '⚔️',
+    name: '전술 지휘관',
+    desc: 'STAGE 15 클리어',
+    target: 15,
+    reward: 3000,
+    getCur: (s) => Math.max(0, s.unlocked - 1),
+  },
+  {
+    id: 'st_30',
+    cat: 'stage',
+    icon: '🔥',
+    name: '초월 전선 도달',
+    desc: 'STAGE 30 클리어',
+    target: 30,
+    reward: 10000,
+    getCur: (s) => Math.max(0, s.unlocked - 1),
+  },
+  {
+    id: 'star_10',
+    cat: 'star',
+    icon: '⭐',
+    name: '별빛 수확자 I',
+    desc: '누적 별점 10개 달성',
+    target: 10,
+    reward: 1200,
+    getCur: (s) => totalStars(s),
+  },
+  {
+    id: 'star_30',
+    cat: 'star',
+    icon: '🌟',
+    name: '별빛 수확자 II',
+    desc: '누적 별점 30개 달성',
+    target: 30,
+    reward: 5000,
+    getCur: (s) => totalStars(s),
+  },
+  {
+    id: 'star_60',
+    cat: 'star',
+    icon: '👑',
+    name: '왕실의 영광',
+    desc: '누적 별점 60개 달성',
+    target: 60,
+    reward: 15000,
+    getCur: (s) => totalStars(s),
+  },
+  {
+    id: 'mode_siege',
+    cat: 'mode',
+    icon: '🏰',
+    name: '공성 파괴자',
+    desc: '황제 성채 공성전 1회 승리',
+    target: 1,
+    reward: 800,
+    getCur: (s) => s.stats?.siegeClears ?? 0,
+  },
+  {
+    id: 'mode_raid',
+    cat: 'mode',
+    icon: '👑',
+    name: '거신 사냥꾼',
+    desc: '심연의 수호 거신 레이드 1회 승리',
+    target: 1,
+    reward: 1500,
+    getCur: (s) => s.stats?.raidClears ?? 0,
+  },
+  {
+    id: 'mode_hero',
+    cat: 'mode',
+    icon: '🔱',
+    name: '영웅단 사령관',
+    desc: '왕실 영웅단 결전 1회 승리',
+    target: 1,
+    reward: 2000,
+    getCur: (s) => s.stats?.heroClears ?? 0,
+  },
+  {
+    id: 'kill_1k',
+    cat: 'feat',
+    icon: '💀',
+    name: '백전노장',
+    desc: '누적 적군 1,000명 격파',
+    target: 1000,
+    reward: 1000,
+    getCur: (s) => s.stats?.totalKills ?? 0,
+  },
+  {
+    id: 'kill_10k',
+    cat: 'feat',
+    icon: '☄️',
+    name: '전장의 지배자',
+    desc: '누적 적군 10,000명 격파',
+    target: 10000,
+    reward: 6000,
+    getCur: (s) => s.stats?.totalKills ?? 0,
+  },
+  {
+    id: 'boss_20',
+    cat: 'feat',
+    icon: '👹',
+    name: '보스 슬레이어',
+    desc: '누적 보스급 20기 토벌',
+    target: 20,
+    reward: 9000,
+    getCur: (s) => s.stats?.bossKills ?? 0,
+  },
+];
+
+export function getAchieveState(
+  s: SaveData,
+  def: AchieveDef,
+): { cur: number; target: number; done: boolean; claimed: boolean } {
+  const cur = Math.max(0, Math.floor(def.getCur(s) || 0));
+  const claimed = Array.isArray(s.claimedAchieves) && s.claimedAchieves.includes(def.id);
+  return { cur, target: def.target, done: cur >= def.target, claimed };
+}
+
+export function countClaimableAchieves(s: SaveData): number {
+  let cnt = 0;
+  for (let i = 0; i < ACHIEVEMENTS.length; i++) {
+    const st = getAchieveState(s, ACHIEVEMENTS[i]);
+    if (st.done && !st.claimed) cnt++;
+  }
+  return cnt;
 }
 
 export function loadSave(): SaveData {
@@ -904,6 +1069,29 @@ export function loadSave(): SaveData {
       }
       const shpLv = Number(raw.soldierHpLv);
       s.soldierHpLv = Number.isFinite(shpLv) ? getSoldierHp(shpLv) : 1;
+      if (Array.isArray(raw.claimedAchieves)) {
+        const validIds = new Set(ACHIEVEMENTS.map((a) => a.id));
+        const seen = new Set<string>();
+        for (const id of raw.claimedAchieves) {
+          if (typeof id === 'string' && validIds.has(id) && !seen.has(id)) {
+            seen.add(id);
+            s.claimedAchieves.push(id);
+          }
+        }
+      }
+      if (raw.stats && typeof raw.stats === 'object') {
+        const cleanInt = (v: unknown): number => {
+          const n = Number(v);
+          return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+        };
+        s.stats = {
+          totalKills: cleanInt(raw.stats.totalKills),
+          bossKills: cleanInt(raw.stats.bossKills),
+          siegeClears: cleanInt(raw.stats.siegeClears),
+          raidClears: cleanInt(raw.stats.raidClears),
+          heroClears: cleanInt(raw.stats.heroClears),
+        };
+      }
     }
   } catch {
     // ignore corrupted save

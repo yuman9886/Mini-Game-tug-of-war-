@@ -46,6 +46,9 @@ import {
   getThemeCopy,
   starKey,
   totalStars,
+  ACHIEVEMENTS,
+  getAchieveState,
+  countClaimableAchieves,
 } from './game/stages';
 import type { SaveData, UpgradeKey, SkillKey, CannonKey, HeroKey, MutatorKey } from './game/stages';
 import { BattleScene } from './game/BattleScene';
@@ -485,6 +488,12 @@ function syncUI(): void {
   setText('statTotalStars', totalSt);
   setText('portalStars', totalSt);
   setText('homeLatestBadge', `STAGE ${S.unlocked}`);
+  const achBadgeEl = $id('achieveBadge');
+  if (achBadgeEl) {
+    const claimableCnt = countClaimableAchieves(S);
+    achBadgeEl.textContent = String(claimableCnt);
+    achBadgeEl.classList.toggle('hidden', claimableCnt <= 0);
+  }
 
   const btnStd = $id('btnDiffStd');
   const btnHard = $id('btnDiffHard');
@@ -920,10 +929,13 @@ function handleFinish(res: BattleResult): void {
   $id('gimmickModal')?.classList.add('hidden');
   $id('briefModal')?.classList.add('hidden');
   $id('cardModal')?.classList.add('hidden');
+  $id('achieveModal')?.classList.add('hidden');
   $id('skillDock')?.classList.add('hidden');
   resetHudCards();
   lastWin = res.win;
   $id('game-root')?.classList.add('locked');
+  sfx.setBgmDucked(false);
+  sfx.setBgmTrack('lobby');
 
   let cBonus = 0;
   if (res.win) {
@@ -931,6 +943,19 @@ function handleFinish(res: BattleResult): void {
     if (S.stage >= S.unlocked) S.unlocked = S.stage + 1;
     const sk = starKey(S.stage, S.hard);
     S.stars[sk] = Math.max(S.stars[sk] ?? 0, res.stars);
+  }
+
+  if (!isDevSandbox()) {
+    if (!S.stats) {
+      S.stats = { totalKills: 0, bossKills: 0, siegeClears: 0, raidClears: 0, heroClears: 0 };
+    }
+    S.stats.totalKills += Math.max(0, Math.floor(res.kills || 0));
+    S.stats.bossKills += Math.max(0, Math.floor(res.bossKills || 0));
+    if (res.win) {
+      if (res.isSiege) S.stats.siegeClears++;
+      if (res.isRaid) S.stats.raidClears++;
+      if (res.isHeroStage) S.stats.heroClears++;
+    }
   }
 
   S.gold += res.unpaidGold + cBonus;
@@ -1200,6 +1225,8 @@ function showToast(msg: string): void {
 
 function showPortal(): void {
   hideIconPopover();
+  sfx.setBgmDucked(false);
+  sfx.setBgmTrack('lobby');
   resetArm = false;
   setText('btnReset', RESET_BTN_LABEL);
   $id('screenMainHome')?.classList.remove('hidden');
@@ -1213,6 +1240,8 @@ function showPortal(): void {
 
 function showStageSelect(jumpLatest = false): void {
   hideIconPopover();
+  sfx.setBgmDucked(false);
+  sfx.setBgmTrack('lobby');
   resetArm = false;
   setText('btnReset', RESET_BTN_LABEL);
   if (jumpLatest) {
@@ -1236,6 +1265,8 @@ function showStageSelect(jumpLatest = false): void {
 
 function showUpgrade(): void {
   hideIconPopover();
+  sfx.setBgmDucked(false);
+  sfx.setBgmTrack('lobby');
   resetArm = false;
   setText('btnReset', RESET_BTN_LABEL);
   $id('screenMainHome')?.classList.add('hidden');
@@ -1452,6 +1483,88 @@ async function renderLeaderboard(): Promise<void> {
     .join('');
 }
 
+function renderAchievements(): void {
+  const listEl = $id('achList');
+  if (!listEl) return;
+  let doneCnt = 0;
+  let claimableCnt = 0;
+  const rows = ACHIEVEMENTS.map((def, idx) => {
+    const st = getAchieveState(S, def);
+    if (st.done) doneCnt++;
+    if (st.done && !st.claimed) claimableCnt++;
+    const order = st.done && !st.claimed ? 0 : !st.done ? 1 : 2;
+    return { def, st, order, idx };
+  });
+  rows.sort((a, b) => a.order - b.order || a.idx - b.idx);
+
+  setText('achSummary', `달성 ${doneCnt} / ${ACHIEVEMENTS.length}`);
+  const allBtn = $id('btnClaimAllAch');
+  if (allBtn) {
+    allBtn.className = claimableCnt > 0 ? 'b-gold' : 'b-off';
+    allBtn.textContent = claimableCnt > 0 ? `🪙 모두 수령 (${claimableCnt})` : '🪙 모두 수령';
+  }
+
+  listEl.innerHTML = rows
+    .map(({ def, st }) => {
+      const pct = Math.min(100, Math.round((Math.min(st.cur, st.target) / Math.max(1, st.target)) * 100));
+      const rowCls = st.claimed ? 'ach-row is-claimed' : st.done ? 'ach-row is-claimable' : 'ach-row';
+      const btnHtml = st.claimed
+        ? '<button type="button" class="b-off ach-btn" disabled>✅ 완료</button>'
+        : st.done
+          ? `<button type="button" class="b-gold ach-btn" data-claim-ach="${escapeHtml(def.id)}">🪙 수령</button>`
+          : '<button type="button" class="b-off ach-btn" disabled>진행중</button>';
+      return `<div class="${rowCls}"><div class="ach-ico">${def.icon}</div><div class="ach-body"><div class="ach-name">${escapeHtml(def.name)}</div><div class="ach-desc">${escapeHtml(def.desc)}</div><div class="ach-prog-row"><div class="ach-prog-track"><div class="ach-prog-fill" style="width:${pct}%"></div></div><span class="ach-prog-txt">${Math.min(st.cur, st.target).toLocaleString()} / ${st.target.toLocaleString()}</span></div></div><div class="ach-act"><span class="ach-rew">+${formatGold(def.reward)}🪙</span>${btnHtml}</div></div>`;
+    })
+    .join('');
+}
+
+function claimAchievement(id: string): void {
+  if (isDevSandbox()) {
+    showToast('🧪 테스트 모드에서는 업적 수령이 비활성화됩니다.');
+    return;
+  }
+  const def = ACHIEVEMENTS.find((a) => a.id === id);
+  if (!def) return;
+  const st = getAchieveState(S, def);
+  if (!st.done || st.claimed) return;
+  if (!Array.isArray(S.claimedAchieves)) S.claimedAchieves = [];
+  S.claimedAchieves.push(def.id);
+  S.gold += def.reward;
+  save();
+  syncUI();
+  renderAchievements();
+  sfx.goblinKill();
+  showToast(`🏆 [${def.name}] 달성 보상 +${formatGold(def.reward)}🪙!`);
+}
+
+function claimAllAchieve(): void {
+  if (isDevSandbox()) {
+    showToast('🧪 테스트 모드에서는 업적 수령이 비활성화됩니다.');
+    return;
+  }
+  if (!Array.isArray(S.claimedAchieves)) S.claimedAchieves = [];
+  let totalRew = 0;
+  let claimedCnt = 0;
+  for (const def of ACHIEVEMENTS) {
+    const st = getAchieveState(S, def);
+    if (st.done && !st.claimed) {
+      S.claimedAchieves.push(def.id);
+      totalRew += def.reward;
+      claimedCnt++;
+    }
+  }
+  if (claimedCnt <= 0) {
+    showToast('수령할 업적 보상이 없습니다.');
+    return;
+  }
+  S.gold += totalRew;
+  save();
+  syncUI();
+  renderAchievements();
+  sfx.goblinKill();
+  showToast(`🏆 업적 ${claimedCnt}종 일괄 수령! +${formatGold(totalRew)}🪙`);
+}
+
 function launchBattleNow(): void {
   clearTimers();
   hideBanner();
@@ -1470,6 +1583,7 @@ function launchBattleNow(): void {
   $id('mainShell')?.classList.add('hidden');
   $id('gimmickModal')?.classList.add('hidden');
   $id('leaderboardModal')?.classList.add('hidden');
+  $id('achieveModal')?.classList.add('hidden');
   $id('resultModal')?.classList.add('hidden');
   $id('pauseModal')?.classList.add('hidden');
   $id('briefModal')?.classList.add('hidden');
@@ -1503,7 +1617,24 @@ const actions: Record<string, () => void> = {
     showStageSelect(fromOther);
   },
   tabUpg: () => showUpgrade(),
-  dummyAchieve: () => showToast('🏆 업적 시스템은 곧 업데이트됩니다!'),
+  openAchieve: () => {
+    disarmUpgradeReset();
+    renderAchievements();
+    $id('achieveModal')?.classList.remove('hidden');
+  },
+  closeAchieve: () => {
+    $id('achieveModal')?.classList.add('hidden');
+  },
+  claimAllAchieve: () => claimAllAchieve(),
+  resetGimmickTips: () => {
+    memHiddenGimmicks = [];
+    try {
+      localStorage.removeItem(HIDE_GIMMICK_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    showToast('💡 숨긴 기믹 안내가 모두 복원되었습니다!');
+  },
   dummyShop: () => showToast('💎 상점(패키지·보석)은 곧 오픈됩니다!'),
   openLeaderboard: () => {
     resetArm = false;
@@ -1770,6 +1901,8 @@ const actions: Record<string, () => void> = {
   retreat: () => {
     clearTimers();
     hideBanner();
+    sfx.setBgmDucked(false);
+    sfx.setBgmTrack('lobby');
     tutActive = false;
     $id('tutOverlay')?.classList.add('hidden');
     $id('skillDock')?.classList.add('hidden');
@@ -1782,6 +1915,7 @@ const actions: Record<string, () => void> = {
     $id('hudBar')?.classList.add('hidden');
     $id('gimmickModal')?.classList.add('hidden');
     $id('leaderboardModal')?.classList.add('hidden');
+    $id('achieveModal')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
     $id('briefModal')?.classList.add('hidden');
     $id('cardModal')?.classList.add('hidden');
@@ -2060,6 +2194,19 @@ document.addEventListener('click', (e) => {
     actions.closeDev();
     return;
   }
+  if (target && target.id === 'achieveModal') {
+    actions.closeAchieve();
+    return;
+  }
+  const claimBtn = target?.closest?.('button[data-claim-ach]') as HTMLButtonElement | null;
+  if (claimBtn) {
+    const achId = claimBtn.getAttribute('data-claim-ach');
+    if (achId) {
+      sfx.unlock();
+      claimAchievement(achId);
+    }
+    return;
+  }
   const btn = target?.closest?.('button[data-act]') as HTMLButtonElement | null;
   if (!btn) return;
   const act = btn.getAttribute('data-act');
@@ -2118,6 +2265,10 @@ window.addEventListener('pointercancel', () => {
 });
 window.addEventListener('scroll', hideIconPopover, true);
 window.addEventListener('blur', hideIconPopover);
+document.addEventListener('visibilitychange', () => {
+  sfx.setBgmPausedByVisibility(document.hidden);
+});
+window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
 
 showPortal();
 syncUI();

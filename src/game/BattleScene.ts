@@ -141,6 +141,7 @@ export class BattleScene extends Phaser.Scene {
   private speedMult = 1;
   private shakeAmt = 0;
   private bossCount = 0;
+  private bossKills = 0;
   private heroBossStage = 0;
   private nextBossSec = 99999;
   private overlordSec = 99999;
@@ -578,15 +579,19 @@ export class BattleScene extends Phaser.Scene {
     this.dragging = false;
     this.keys = {};
     this.setupBattle(stage, false);
+    sfx.setBgmDucked(false);
+    sfx.setBgmTrack(this.spec.isSiege || this.spec.isRaid || this.spec.isHeroStage ? 'boss' : 'battle');
   }
 
   public setPaused(p: boolean): void {
     if (this.mode !== 'PLAYING') {
       this.paused = false;
+      sfx.setBgmDucked(false);
       return;
     }
     if (this.draftPaused || this.briefingPaused) return;
     this.paused = p;
+    sfx.setBgmDucked(this.paused);
     if (p) {
       this.dragging = false;
       this.keys = {};
@@ -1127,6 +1132,7 @@ export class BattleScene extends Phaser.Scene {
     this.redSpawnSeq = 0;
     this.shotSeq = 0;
     this.bossCount = 0;
+    this.bossKills = 0;
     this.heroBossStage = 0;
     this.nextBossSec =
       sp.isSiege || sp.isRaid || sp.isHeroStage
@@ -1549,6 +1555,7 @@ export class BattleScene extends Phaser.Scene {
   private awardSpecialKill(rr: RedUnit, demo: boolean, prefix: string): void {
     const hMult = this.spec.hard ? 1.5 : 1;
     if (rr.isBoss) {
+      if (!demo) this.bossKills++;
       const heroBossMult = this.spec.isHeroStage ? 0.65 : 1.0;
       if (rr.bossType === 'behemoth') {
         const reward = Math.round(36 * hMult * heroBossMult);
@@ -1624,6 +1631,7 @@ export class BattleScene extends Phaser.Scene {
       }
       col.dead = true;
       this.kills++;
+      this.bossKills++;
       for (let i = 0; i < this.red.length; i++) {
         this.red[i].dead = true;
       }
@@ -1762,6 +1770,7 @@ export class BattleScene extends Phaser.Scene {
     forcedHp?: number,
   ): void {
     this.bossCount++;
+    if (this.mode === 'PLAYING') sfx.setBgmTrack('boss');
     const bossType: FinalBossType = forcedType ?? sp.finalBossType;
     const isSiegeMap = sp.ti === 4;
     const by = isSiegeMap ? SIEGE_GATE_Y + 6 : 136;
@@ -2348,6 +2357,7 @@ export class BattleScene extends Phaser.Scene {
       timeSec: this.timeSec,
       stars,
       kills: this.kills,
+      bossKills: this.bossKills,
       killGold,
       unpaidGold,
     });

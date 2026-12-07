@@ -1,3 +1,5 @@
+export type BgmTrack = 'none' | 'lobby' | 'battle' | 'boss';
+
 // Lightweight procedural Web Audio synthesizer (zero external assets, crash-safe)
 class SoundFX {
   private ctx: AudioContext | null = null;
@@ -5,8 +7,31 @@ class SoundFX {
   private lastAt: Record<string, number> = {};
   private feverStep = 0;
 
+  // Procedural 0 KB BGM engine
+  private bgmGain: GainNode | null = null;
+  private bgmTrack: BgmTrack = 'none';
+  private bgmDucked = false;
+  private bgmHidden = false;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
+  private bgmNextTime = 0;
+
   public setMuted(m: boolean): void {
     this.muted = m;
+    if (m) {
+      this.stopBgmScheduler();
+      if (this.bgmGain && this.ctx) {
+        try {
+          this.bgmGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+        } catch {
+          // ignore
+        }
+      }
+    } else if (this.bgmTrack !== 'none' && !this.bgmHidden) {
+      this.ensureCtx();
+      this.updateBgmGain();
+      this.startBgmScheduler();
+    }
   }
 
   public isMuted(): boolean {
@@ -18,6 +43,251 @@ class SoundFX {
     const c = this.ensureCtx();
     if (c && c.state === 'suspended') {
       c.resume().catch(() => {});
+    }
+    if (c && this.bgmTrack !== 'none' && !this.bgmHidden) {
+      this.updateBgmGain();
+      this.startBgmScheduler();
+    }
+  }
+
+  public setBgmTrack(track: BgmTrack): void {
+    if (this.bgmTrack === track) return;
+    this.bgmTrack = track;
+    this.bgmStep = 0;
+    if (track === 'none') {
+      this.stopBgmScheduler();
+      if (this.bgmGain && this.ctx) {
+        try {
+          this.bgmGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+    if (this.ctx && !this.muted && !this.bgmHidden) {
+      this.bgmNextTime = this.ctx.currentTime + 0.04;
+      this.updateBgmGain();
+      this.startBgmScheduler();
+    }
+  }
+
+  public setBgmDucked(ducked: boolean): void {
+    if (this.bgmDucked === ducked) return;
+    this.bgmDucked = ducked;
+    this.updateBgmGain();
+  }
+
+  public setBgmPausedByVisibility(hidden: boolean): void {
+    this.bgmHidden = hidden;
+    if (hidden) {
+      this.stopBgmScheduler();
+      if (this.bgmGain && this.ctx) {
+        try {
+          this.bgmGain.gain.setValueAtTime(0, this.ctx.currentTime);
+        } catch {
+          // ignore
+        }
+      }
+      if (this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+      return;
+    }
+    if (!this.muted && this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (this.bgmTrack !== 'none') {
+        this.bgmNextTime = this.ctx.currentTime + 0.05;
+        this.updateBgmGain();
+        this.startBgmScheduler();
+      }
+    }
+  }
+
+  private getTargetBgmGain(): number {
+    if (this.muted || this.bgmHidden || this.bgmTrack === 'none') return 0;
+    const base = this.bgmTrack === 'lobby' ? 0.032 : this.bgmTrack === 'boss' ? 0.048 : 0.042;
+    return this.bgmDucked ? base * 0.5 : base;
+  }
+
+  private ensureBgmBus(c: AudioContext): GainNode | null {
+    if (!this.bgmGain) {
+      try {
+        this.bgmGain = c.createGain();
+        this.bgmGain.gain.setValueAtTime(this.getTargetBgmGain(), c.currentTime);
+        this.bgmGain.connect(c.destination);
+      } catch {
+        return null;
+      }
+    }
+    return this.bgmGain;
+  }
+
+  private updateBgmGain(): void {
+    if (!this.ctx) return;
+    const bus = this.ensureBgmBus(this.ctx);
+    if (!bus) return;
+    try {
+      const now = this.ctx.currentTime;
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(bus.gain.value, now);
+      bus.gain.linearRampToValueAtTime(this.getTargetBgmGain(), now + 0.14);
+    } catch {
+      // ignore
+    }
+  }
+
+  private stopBgmScheduler(): void {
+    if (this.bgmTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+  }
+
+  private startBgmScheduler(): void {
+    if (this.muted || this.bgmHidden || this.bgmTrack === 'none' || !this.ctx || typeof window === 'undefined') return;
+    this.ensureBgmBus(this.ctx);
+    if (this.bgmNextTime < this.ctx.currentTime) {
+      this.bgmNextTime = this.ctx.currentTime + 0.04;
+    }
+    if (this.bgmTimer !== null) return;
+    this.bgmTimer = window.setInterval(() => this.tickBgmScheduler(), 35);
+    this.tickBgmScheduler();
+  }
+
+  private tickBgmScheduler(): void {
+    const c = this.ctx;
+    if (!c || this.muted || this.bgmHidden || this.bgmTrack === 'none') {
+      this.stopBgmScheduler();
+      return;
+    }
+    if (c.state === 'suspended') return;
+    const bus = this.ensureBgmBus(c);
+    if (!bus) return;
+    const bpm = this.bgmTrack === 'lobby' ? 92 : this.bgmTrack === 'boss' ? 136 : 124;
+    const stepDur = 60 / bpm / 2; // 8th-note grid
+    if (this.bgmNextTime < c.currentTime - 0.1) {
+      this.bgmNextTime = c.currentTime + 0.03;
+    }
+    const horizon = c.currentTime + 0.14;
+    while (this.bgmNextTime < horizon) {
+      this.scheduleBgmStep(c, bus, this.bgmTrack, this.bgmStep, this.bgmNextTime, stepDur);
+      this.bgmNextTime += stepDur;
+      this.bgmStep++;
+    }
+  }
+
+  private playBgmVoice(
+    c: AudioContext,
+    bus: GainNode,
+    freq: number,
+    t0: number,
+    dur: number,
+    type: OscillatorType,
+    vol: number,
+    lpFreq?: number,
+  ): void {
+    if (freq <= 0) return;
+    try {
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.018, dur * 0.22));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      if (lpFreq) {
+        const flt = c.createBiquadFilter();
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(lpFreq, t0);
+        osc.connect(flt);
+        flt.connect(gain);
+      } else {
+        osc.connect(gain);
+      }
+      gain.connect(bus);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    } catch {
+      // ignore
+    }
+  }
+
+  private scheduleBgmStep(
+    c: AudioContext,
+    bus: GainNode,
+    track: BgmTrack,
+    step: number,
+    t0: number,
+    stepDur: number,
+  ): void {
+    if (track === 'lobby') {
+      // 4 bars = 32 8th-note steps in D minor (Dm -> Bb -> C -> A7)
+      const s = step % 32;
+      const harp = [
+        293.66, 349.23, 440.0, 587.33, 440.0, 349.23, 329.63, 440.0,
+        233.08, 293.66, 349.23, 466.16, 349.23, 293.66, 349.23, 440.0,
+        261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 392.0, 440.0,
+        220.0, 277.18, 329.63, 440.0, 329.63, 293.66, 277.18, 329.63,
+      ];
+      this.playBgmVoice(c, bus, harp[s], t0, stepDur * 1.65, 'triangle', 0.85);
+      if (s % 8 === 0) {
+        const pad = [146.83, 116.54, 130.81, 110.0][Math.floor(s / 8)];
+        this.playBgmVoice(c, bus, pad, t0, stepDur * 7.6, 'sine', 0.72);
+      }
+      return;
+    }
+
+    if (track === 'battle') {
+      // 8 bars = 64 8th-note steps in D minor march
+      const s = step % 64;
+      const bar = Math.floor(s / 8);
+      const bassRoots = [146.83, 146.83, 116.54, 130.81, 146.83, 174.61, 130.81, 110.0];
+      const root = bassRoots[bar];
+      const sub = s % 8;
+      // Marching bass on 0, 2, 4, 6 with octave bounce
+      if (sub % 2 === 0) {
+        const f = sub === 2 || sub === 6 ? root * 1.5 : root;
+        this.playBgmVoice(c, bus, f, t0, stepDur * 1.35, 'triangle', 0.88);
+      }
+      // Staccato brass motif (filtered sawtooth @ 1100Hz)
+      const lead = [
+        293.66, 0, 349.23, 0, 440.0, 0, 392.0, 349.23,
+        440.0, 0, 0, 349.23, 329.63, 0, 293.66, 0,
+        233.08, 0, 293.66, 0, 349.23, 0, 440.0, 349.23,
+        392.0, 0, 329.63, 0, 261.63, 0, 329.63, 0,
+        293.66, 0, 440.0, 0, 587.33, 0, 523.25, 440.0,
+        523.25, 0, 440.0, 0, 349.23, 0, 440.0, 0,
+        392.0, 0, 440.0, 0, 523.25, 0, 440.0, 392.0,
+        329.63, 0, 277.18, 0, 220.0, 277.18, 329.63, 0,
+      ];
+      const lf = lead[s];
+      if (lf > 0) {
+        this.playBgmVoice(c, bus, lf, t0, stepDur * 0.85, 'sawtooth', 0.56, 1100);
+      }
+      return;
+    }
+
+    if (track === 'boss') {
+      // 4 bars = 32 8th-note steps: urgent octave bass pulse + minor2nd / tritone tension
+      const s = step % 32;
+      const bar = Math.floor(s / 8);
+      const pulseRoots = [73.42, 77.78, 73.42, 103.83]; // D2, Eb2 (b2), D2, Ab2 (tritone)
+      const root = pulseRoots[bar];
+      const freq = s % 2 === 0 ? root : root * 2;
+      this.playBgmVoice(c, bus, freq, t0, stepDur * 0.82, 'sawtooth', 0.82, 780);
+      const stab = [
+        293.66, 0, 0, 311.13, 0, 0, 293.66, 0,
+        311.13, 0, 0, 293.66, 0, 0, 277.18, 0,
+        293.66, 0, 349.23, 0, 415.3, 0, 349.23, 0,
+        415.3, 0, 392.0, 0, 311.13, 293.66, 277.18, 0,
+      ];
+      const sf = stab[s];
+      if (sf > 0) {
+        this.playBgmVoice(c, bus, sf, t0, stepDur * 0.9, 'sawtooth', 0.58, 1250);
+      }
     }
   }
 
@@ -35,7 +305,7 @@ class SoundFX {
         return null;
       }
     }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state === 'suspended' && !this.bgmHidden) {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;

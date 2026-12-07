@@ -1892,3 +1892,175 @@ button:active {
   font-weight: 700;
   color: #94a3b8;
 }
+
+/* Home Achieve Notification Badge & Royal Achievements Modal */
+.hn-badge {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fb7185 0%, #dc2626 100%);
+  border: 1.5px solid #fef08a;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+}
+
+.ach-modal-box {
+  max-width: 372px;
+  border-color: #f59e0b;
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.88),
+    0 0 22px rgba(245, 158, 11, 0.2);
+}
+
+.ach-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde68a;
+}
+
+.ach-list {
+  max-height: 50vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 9px;
+  padding-right: 2px;
+  text-align: left;
+}
+
+.ach-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(26, 36, 54, 0.94) 0%, rgba(14, 21, 36, 0.96) 100%);
+  border: 1.5px solid #6b4e31;
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.14);
+}
+
+.ach-row.is-claimable {
+  border-color: #fbbf24;
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.45) 0%, rgba(24, 34, 52, 0.96) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.32),
+    0 0 12px rgba(251, 191, 36, 0.28);
+}
+
+.ach-row.is-claimed {
+  opacity: 0.62;
+  border-color: #334155;
+}
+
+.ach-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 18, 32, 0.9);
+  border: 1.5px solid #8c6239;
+  font-size: 17px;
+}
+
+.ach-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ach-name {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fef3c7;
+  line-height: 1.2;
+}
+
+.ach-desc {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-top: 2px;
+  line-height: 1.2;
+}
+
+.ach-prog-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.ach-prog-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(9, 14, 26, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+}
+
+.ach-prog-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #f59e0b 0%, #fde047 100%);
+}
+
+.ach-row.is-claimed .ach-prog-fill {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+}
+
+.ach-prog-txt {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.ach-act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.ach-rew {
+  font-size: 10px;
+  font-weight: 900;
+  color: #fde047;
+  white-space: nowrap;
+}
+
+.ach-btn {
+  padding: 5px 9px;
+  font-size: 10.5px;
+  min-width: 64px;
+}
+
+.ach-foot-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
