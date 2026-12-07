@@ -118,7 +118,7 @@ const setText = (id: string, text: string): void => {
   if (el) el.textContent = text;
 };
 
-const isDevGemFree = (): boolean => isDevUrlFlag() || isDevSandbox();
+const isDevAdSim = (): boolean => isDevUrlFlag() || isDevSandbox();
 
 let S: SaveData = loadSave();
 sfx.setMuted(S.muted);
@@ -142,8 +142,7 @@ const initGemSync = syncPowerGems(S);
 let f5GemDeducted = false;
 if (S.gemPending) {
   S.gemPending = false;
-  if (!isDevGemFree()) {
-    consumePowerGem(S);
+  if (consumePowerGem(S)) {
     f5GemDeducted = true;
   }
   save();
@@ -546,7 +545,7 @@ function renderGemModal(st: PowerGemSyncResult): void {
     adBtn.disabled = isFull;
   }
   if (soonTag) {
-    const showSoon = !AD_REWARD_ENABLED && !isDevGemFree() && st.gems < MAX_POWER_GEMS;
+    const showSoon = !AD_REWARD_ENABLED && !isDevAdSim() && st.gems < MAX_POWER_GEMS;
     soonTag.classList.toggle('hidden', !showSoon);
   }
 }
@@ -573,7 +572,7 @@ function syncGemUI(): void {
 
   const startBtn = $id('btnStartGame');
   if (startBtn) {
-    if (!isDevGemFree() && st.gems <= 0) {
+    if (st.gems <= 0) {
       startBtn.textContent = `💎 파워젬 부족 (${formatGemTimer(st.nextMs)}) · 충전`;
       startBtn.className = 'b-red';
     } else {
@@ -586,7 +585,7 @@ function syncGemUI(): void {
   if (resModal && !resModal.classList.contains('hidden') && !lastWin) {
     const resMain = $id('btnResMain');
     if (resMain) {
-      if (!isDevGemFree() && st.gems <= 0) {
+      if (st.gems <= 0) {
         resMain.textContent = `💎 파워젬 충전 (${formatGemTimer(st.nextMs)})`;
         resMain.className = 'b-red';
       } else {
@@ -1074,8 +1073,7 @@ function handleFinish(res: BattleResult): void {
 
   S.gemPending = false;
   syncPowerGems(S);
-  const devFree = isDevGemFree();
-  if (!res.win && !devFree) {
+  if (!res.win) {
     consumePowerGem(S);
   }
 
@@ -1157,10 +1155,8 @@ function handleFinish(res: BattleResult): void {
       resGemBadge.textContent = `💎 승리 보너스 · 파워젬 보존 (${S.powerGems}/${MAX_POWER_GEMS})`;
       resGemBadge.className = 'res-gem-badge is-safe';
     } else {
-      resGemBadge.textContent = devFree
-        ? `🛠️ 테스트 모드 · 파워젬 차감 면제 (${S.powerGems}/${MAX_POWER_GEMS})`
-        : `💎 파워젬 -1 (남은 ${S.powerGems}/${MAX_POWER_GEMS})`;
-      resGemBadge.className = devFree ? 'res-gem-badge is-safe' : 'res-gem-badge is-loss';
+      resGemBadge.textContent = `💎 파워젬 -1 (남은 ${S.powerGems}/${MAX_POWER_GEMS})`;
+      resGemBadge.className = 'res-gem-badge is-loss';
     }
   }
   const resMainBtn = $id('btnResMain');
@@ -1193,7 +1189,7 @@ const battleScene = new BattleScene({
   onMutatorsChange: renderHudMutatorChips,
   onBriefing: showBriefModal,
   onGemPendingArm: () => {
-    if (!isDevGemFree() && !S.gemPending) {
+    if (!S.gemPending) {
       S.gemPending = true;
       save();
     }
@@ -1940,6 +1936,19 @@ function renderCodex(resetScroll = false): void {
 }
 
 function launchBattleNow(): void {
+  const gateSt = syncPowerGems(S);
+  if (gateSt.changed) save();
+  if (gateSt.gems <= 0) {
+    $id('gimmickModal')?.classList.add('hidden');
+    $id('resultModal')?.classList.add('hidden');
+    $id('pauseModal')?.classList.add('hidden');
+    $id('mainShell')?.classList.remove('hidden');
+    $id('game-root')?.classList.add('locked');
+    syncUI();
+    actions.openGemModal();
+    showToast('💎 파워젬이 부족합니다! (5분마다 +1 자동 충전)');
+    return;
+  }
   clearTimers();
   hideBanner();
   hideIconPopover();
@@ -2033,7 +2042,7 @@ const actions: Record<string, () => void> = {
       return;
     }
     adRefillBusy = true;
-    void requestRewardedAd('gem_refill', isDevGemFree())
+    void requestRewardedAd('gem_refill', isDevAdSim())
       .then((res) => {
         if (res.rewarded) {
           refillPowerGemsFull(S);
@@ -2126,6 +2135,18 @@ const actions: Record<string, () => void> = {
     void submitScore(S.unlocked, totalStars(S), 0).then(() => renderLeaderboard());
   },
   gimmickStart: () => {
+    const st = syncPowerGems(S);
+    if (st.changed) save();
+    if (st.gems <= 0) {
+      pendingGimmickKeys = [];
+      hideIconPopover();
+      $id('gimmickModal')?.classList.add('hidden');
+      $id('mainShell')?.classList.remove('hidden');
+      $id('game-root')?.classList.add('locked');
+      syncUI();
+      actions.openGemModal();
+      return;
+    }
     if (pendingGimmickKeys.length > 0) {
       const hidden = loadHiddenGimmicks();
       for (const k of pendingGimmickKeys) hidden.add(k);
@@ -2222,14 +2243,11 @@ const actions: Record<string, () => void> = {
     if (next) {
       const note = $id('pauseGemNote');
       if (note) {
-        if (isDevGemFree()) {
-          note.textContent = '🛠️ 테스트 모드 · 후퇴 시 파워젬 무차감';
-          note.className = 'pause-gem-note is-safe';
-        } else if (battleScene.getBattleTimeSec() > GEM_PENDING_SEC) {
-          note.textContent = '⚠️ 3초 이후 후퇴 시 파워젬 1개 소모';
+        if (battleScene.getBattleTimeSec() > GEM_PENDING_SEC) {
+          note.textContent = '⚠️ 3초 이후 후퇴/재시작 시 파워젬 1개 소모';
           note.className = 'pause-gem-note is-warn';
         } else {
-          note.textContent = '✅ 3초 이내 후퇴는 파워젬 무소모';
+          note.textContent = '✅ 3초 이내 후퇴/재시작은 파워젬 무소모';
           note.className = 'pause-gem-note is-safe';
         }
       }
@@ -2242,8 +2260,46 @@ const actions: Record<string, () => void> = {
     $id('pauseModal')?.classList.add('hidden');
   },
   pauseRestart: () => {
+    const elapsedBattle = battleScene.getBattleTimeSec();
+    S.gemPending = false;
+    if (elapsedBattle > GEM_PENDING_SEC) {
+      consumePowerGem(S);
+      save();
+    }
+    const afterSt = syncPowerGems(S);
+    if (afterSt.changed) save();
     $id('pauseModal')?.classList.add('hidden');
-    actions.startGame();
+    if (afterSt.gems <= 0) {
+      clearTimers();
+      hideBanner();
+      sfx.setBgmDucked(false);
+      sfx.setBgmTrack('lobby');
+      tutActive = false;
+      $id('tutOverlay')?.classList.add('hidden');
+      $id('skillDock')?.classList.add('hidden');
+      resetHudCards();
+      resetArm = false;
+      setText('btnReset', RESET_BTN_LABEL);
+      setText('btnPause', '⏸️');
+      $id('game-root')?.classList.add('locked');
+      $id('hudBar')?.classList.add('hidden');
+      $id('gimmickModal')?.classList.add('hidden');
+      $id('leaderboardModal')?.classList.add('hidden');
+      $id('achieveModal')?.classList.add('hidden');
+      $id('codexModal')?.classList.add('hidden');
+      $id('briefModal')?.classList.add('hidden');
+      $id('cardModal')?.classList.add('hidden');
+      $id('resultModal')?.classList.add('hidden');
+      $id('shareModal')?.classList.add('hidden');
+      $id('mainShell')?.classList.remove('hidden');
+      battleScene.startDemo(S.stage);
+      syncUI();
+      showStageSelect(false);
+      actions.openGemModal();
+      showToast('💎 파워젬을 모두 소모했습니다!');
+      return;
+    }
+    launchBattleNow();
   },
   toggleSpeed: () => {
     const next = battleScene.getSpeed() > 1.2 ? 1 : 1.5;
@@ -2297,7 +2353,7 @@ const actions: Record<string, () => void> = {
   startGame: () => {
     const gemSt = syncPowerGems(S);
     if (gemSt.changed) save();
-    if (!isDevGemFree() && gemSt.gems <= 0) {
+    if (gemSt.gems <= 0) {
       actions.openGemModal();
       return;
     }
@@ -2377,7 +2433,7 @@ const actions: Record<string, () => void> = {
   retreat: () => {
     const elapsedBattle = battleScene.getBattleTimeSec();
     S.gemPending = false;
-    if (!isDevGemFree() && elapsedBattle > GEM_PENDING_SEC) {
+    if (elapsedBattle > GEM_PENDING_SEC) {
       consumePowerGem(S);
       showToast('💎 중도 후퇴로 파워젬 1개가 소모되었습니다.');
     }
@@ -2411,15 +2467,13 @@ const actions: Record<string, () => void> = {
     showStageSelect(false);
   },
   modalPrimary: () => {
-    const won = lastWin;
-    if (!won) {
-      const st = syncPowerGems(S);
-      if (st.changed) save();
-      if (!isDevGemFree() && st.gems <= 0) {
-        actions.openGemModal();
-        return;
-      }
+    const st = syncPowerGems(S);
+    if (st.changed) save();
+    if (st.gems <= 0) {
+      actions.openGemModal();
+      return;
     }
+    const won = lastWin;
     lastWin = false;
     if (won) S.stage = Math.min(S.unlocked, S.stage + 1);
     save();

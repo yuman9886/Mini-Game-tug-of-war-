@@ -721,6 +721,7 @@ export interface StageSpec {
   heroShrineRight: number;
   raidBossHp: number;
   castleMaxHp: number;
+  castleGoldRate: number;
   catapultHp: number;
   catapultCastleDmg: number;
   ramChargeMax: number;
@@ -1430,16 +1431,26 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const midRopeBoost = safeSt >= 6 ? 1.1 : 1.0;
   const siegePropScale =
     Math.pow(1.13, Math.min(safeSt - 1, 14)) *
-    (1 + Math.max(0, safeSt - 15) * 0.16) *
+    (1 + Math.max(0, safeSt - 15) * 0.16 + Math.max(0, safeSt - 25) * 0.1) *
     (hard ? 1.15 : 1.0);
-  const catapultDmgPct = Math.min(0.105, 0.075 + Math.max(0, safeSt - 5) * 0.001);
+  const catapultDmgPct = Math.max(0.042, 0.075 - Math.max(0, safeSt - 5) * 0.00095);
+  const ramDmgPct = Math.max(0.08, 0.165 - Math.max(0, safeSt - 5) * 0.0022);
   const bombLateScale =
     safeSt <= 4
       ? 1.0
       : Math.pow(1.045, Math.min(safeSt - 4, 26)) * (1 + Math.max(0, safeSt - 30) * 0.04);
   const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 || ti === 5 ? 30 : 32;
   const heroHp = Math.round(65 * 0.8 * heroHpScale);
-  const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1));
+  const castleLateBoost =
+    safeSt <= 10
+      ? 1.0
+      : 1 +
+        Math.max(0, safeSt - 10) * 0.045 +
+        Math.max(0, safeSt - 20) * 0.065 +
+        Math.max(0, safeSt - 29) * 0.09;
+  const baseCastleHp = (420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1);
+  const castleMaxHp = Math.round(baseCastleHp * castleLateBoost);
+  const castleGoldRate = 0.08 / castleLateBoost;
   const raidBossHp = Math.round(
     (480 + safeSt * 100 + Math.max(0, safeSt - 10) * 115 + Math.max(0, safeSt - 25) * 90) * (hard ? 1.25 : 1.0),
   );
@@ -1478,11 +1489,12 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     heroShrineRight: Math.round(17 * heroShrineScale),
     raidBossHp,
     castleMaxHp,
+    castleGoldRate,
     catapultHp: Math.round(17 * siegePropScale),
     catapultCastleDmg: Math.max(30, Math.round(castleMaxHp * catapultDmgPct)),
     ramChargeMax: Math.round(23 * siegePropScale),
     ramHp: Math.round(52 * ramPowerScale),
-    ramCastleDmg: Math.max(60, Math.round(castleMaxHp * 0.18)),
+    ramCastleDmg: Math.max(60, Math.round(castleMaxHp * ramDmgPct)),
     eliteInterval: isHero && baseEliteInterval > 0 ? Math.max(2.2, baseEliteInterval * 0.8) : baseEliteInterval,
     eliteWaveChance: isRaid || safeSt < 13 ? 0 : Math.min(0.008, (safeSt - 12) * 0.00018) * (isHero ? 0.5 : 1),
     eliteMaxActive: isHero

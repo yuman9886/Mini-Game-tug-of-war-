@@ -257,6 +257,7 @@ export class BattleScene extends Phaser.Scene {
   private castleFlash = 0;
   private castleBossStage = 0;
   private castleVolleyCD = 6.5;
+  private castleBossGuarded = false;
   private catapultHP = 13;
   private catapultMax = 13;
   private ramCharge = 16;
@@ -1314,6 +1315,7 @@ export class BattleScene extends Phaser.Scene {
     this.castleFlash = 0;
     this.castleBossStage = 0;
     this.castleVolleyCD = 6.5;
+    this.castleBossGuarded = false;
     this.catapultHP = sp.catapultHp;
     this.catapultMax = sp.catapultHp;
     this.ramCharge = sp.ramChargeMax;
@@ -1691,8 +1693,16 @@ export class BattleScene extends Phaser.Scene {
     return 1 + Math.max(0, power - 1) * 0.45;
   }
 
-  private damageCastle(dmg: number, hx: number, hy: number, demo: boolean): void {
-    if (!this.spec.isSiege || this.castleHP <= 0) return;
+  private hasLivingBoss(): boolean {
+    for (let i = 0; i < this.red.length; i++) {
+      const ru = this.red[i];
+      if (!ru.dead && ru.isBoss) return true;
+    }
+    return false;
+  }
+
+  private damageCastle(dmg: number, hx: number, hy: number, demo: boolean, isSiegeEngine = false): number {
+    if (!this.spec.isSiege || this.castleHP <= 0) return 0;
     const sv = this.cb.getSave();
     const canSt = getCannonStats(sv.equippedCannon, sv.cannonLv?.[sv.equippedCannon] ?? 1);
     let bannerCastleBonus = sv.equippedHero === 'bannerman' ? 0.15 : 0;
@@ -1706,16 +1716,19 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
     }
-    const effDmg =
-      dmg *
+    const rawMult =
       this.cardCastleMult *
       canSt.castleMult *
       (1 + bannerCastleBonus) *
       (this.hasMut('iron_front') ? 1.35 : 1);
+    const effMult = isSiegeEngine ? Math.min(1.45, 1 + Math.max(0, rawMult - 1) * 0.25) : rawMult;
+    const bossGuarded = this.hasLivingBoss();
+    const guardMult = bossGuarded ? 0.55 : 1.0;
+    const effDmg = dmg * effMult * guardMult;
     this.castleHP = Math.max(0, this.castleHP - effDmg);
     this.castleFlash = Math.min(1, this.castleFlash + 0.45);
     this.castleDirty = true;
-    if (!demo) this.goldAcc += effDmg * 0.08 * (this.spec.hard ? 1.5 : 1) * this.effGoldMult();
+    if (!demo) this.goldAcc += effDmg * this.spec.castleGoldRate * (this.spec.hard ? 1.5 : 1) * this.effGoldMult();
     if (this.rings.length < 36) {
       this.rings.push({ x: hx, y: hy, r: 4, max: 18, col: '#fde047' });
     }
@@ -1760,7 +1773,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.castleHP <= 0) {
       if (demo) {
         this.castleHP = this.castleMaxHP;
-        return;
+        return effDmg;
       }
       this.rings.push({ x: 210, y: SIEGE_GATE_Y + 4, r: 12, max: 96, col: '#fde047' });
       this.rings.push({ x: 170, y: SIEGE_GATE_Y + 8, r: 8, max: 72, col: '#f97316' });
@@ -1770,6 +1783,7 @@ export class BattleScene extends Phaser.Scene {
       sfx.artillery();
       this.finishBattle(true);
     }
+    return effDmg;
   }
 
   private spawnBoss(sp: StageSpec, forcedX?: number, forcedHp?: number): void {
@@ -3136,13 +3150,14 @@ export class BattleScene extends Phaser.Scene {
               this.kills += bKills;
               this.goldAcc += bKills * sp.goldPerKill * this.effGoldMult();
             }
-            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `🪨 성벽 강타 -${bm.siegeCastleDmg}!`, '#fde047');
+            const guardSuffix = this.hasLivingBoss() ? ' (🛡️-45%)' : '';
+            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `🪨 성벽 강타 -${bm.siegeCastleDmg}!${guardSuffix}`, '#fde047');
             if (!demo) {
               sfx.artillery();
               this.addShake(4.8);
             }
             swapPop(this.bombs, i);
-            this.damageCastle(bm.siegeCastleDmg, bm.tx, SIEGE_GATE_Y + 4, demo);
+            this.damageCastle(bm.siegeCastleDmg, bm.tx, SIEGE_GATE_Y + 4, demo, true);
             if (this.mode === 'RESULT') return;
             continue;
           }
@@ -3216,7 +3231,9 @@ export class BattleScene extends Phaser.Scene {
     // Castle Rampart Defense Volleys (Siege theme 4)
     if (sp.isSiege && !demo) {
       if ((this.castleVolleyCD -= dt) <= 0) {
-        this.castleVolleyCD = this.castleHP < this.castleMaxHP * 0.5 ? 5.5 : 7.5;
+        const baseCd = this.activeStage >= 30 ? 6.5 : 7.5;
+        const lowCd = this.activeStage >= 30 ? 4.8 : 5.5;
+        this.castleVolleyCD = this.castleHP < this.castleMaxHP * 0.5 ? lowCd : baseCd;
         let upperPower = 0;
         for (let bi = 0; bi < this.blue.length; bi++) {
           const bu = this.blue[bi];
@@ -3224,7 +3241,8 @@ export class BattleScene extends Phaser.Scene {
         }
         if (upperPower >= 6) {
           const targets: Array<{ x: number; y: number }> = [];
-          for (let pick = 0; pick < 2; pick++) {
+          const volleyCount = this.activeStage >= 30 ? 3 : 2;
+          for (let pick = 0; pick < volleyCount; pick++) {
             let bestScore = 0;
             let bx = 210;
             let by = 260;
@@ -3266,7 +3284,7 @@ export class BattleScene extends Phaser.Scene {
       cv.t += dt;
       if (cv.t >= cv.dur) {
         const cr2 = cv.radius * cv.radius;
-        let remDmg = 12;
+        let remDmg = Math.round(12 * (1 + Math.max(0, this.activeStage - 5) * 0.14) * (sp.hard ? 1.2 : 1));
         for (let j = 0; j < this.blue.length && remDmg > 0; j++) {
           const bu = this.blue[j];
           if (bu.dead || bu.power <= 0) continue;
@@ -5555,12 +5573,13 @@ export class BattleScene extends Phaser.Scene {
           this.kills += gKills;
           this.goldAcc += gKills * sp.goldPerKill * this.effGoldMult();
         }
-        this.addPop(ram.x, SIEGE_GATE_Y + 6, `🐏 성문 강타 -${sp.ramCastleDmg}!`, '#fde047');
+        const ramGuardSuffix = this.hasLivingBoss() ? ' (🛡️-45%)' : '';
+        this.addPop(ram.x, SIEGE_GATE_Y + 6, `🐏 성문 강타 -${sp.ramCastleDmg}!${ramGuardSuffix}`, '#fde047');
         if (!demo) {
           sfx.artillery();
           this.addShake(6.2);
         }
-        this.damageCastle(sp.ramCastleDmg, ram.x, SIEGE_GATE_Y + 6, demo);
+        this.damageCastle(sp.ramCastleDmg, ram.x, SIEGE_GATE_Y + 6, demo, true);
         if (this.mode === 'RESULT') return;
       }
     }
@@ -6713,6 +6732,11 @@ export class BattleScene extends Phaser.Scene {
     // 3. 공성전 성채 상단 전용 레이어 (420x210, depth 3 — 변경/피격 플래시 시에만 갱신)
     if (ti === 4) {
       if (!this.castleImg.visible) this.castleImg.setVisible(true);
+      const guardedNow = this.spec.isSiege && this.hasLivingBoss();
+      if (guardedNow !== this.castleBossGuarded) {
+        this.castleBossGuarded = guardedNow;
+        this.castleDirty = true;
+      }
       if (this.castleDirty || this.castleFlash > 0.02) {
         this.castleDirty = false;
         const cCtx = this.castleTex.getContext();
@@ -6724,6 +6748,7 @@ export class BattleScene extends Phaser.Scene {
           castleFlash: this.castleFlash,
           timeSec: this.timeSec,
           castleImg: this.propImgs.castle,
+          bossGuarded: this.castleBossGuarded,
         });
         this.castleTex.refresh();
       }

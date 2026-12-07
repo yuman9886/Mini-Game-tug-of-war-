@@ -22,6 +22,7 @@ export interface CastleRenderState {
   castleFlash: number;
   timeSec: number;
   castleImg?: HTMLImageElement | null;
+  bossGuarded?: boolean;
 }
 
 export interface OverlayActor {
@@ -926,7 +927,8 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
     ctx.fillStyle = hpGrad;
     rRect(ctx, barX, barY, barW * ratio, 8, 3);
     ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
+    const guarded = Boolean(st.bossGuarded);
+    ctx.strokeStyle = guarded ? '#c084fc' : '#fbbf24';
     ctx.lineWidth = 1.2;
     rRect(ctx, barX - 1.5, barY - 1.5, barW + 3, 11, 4);
     ctx.stroke();
@@ -935,9 +937,11 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2.6;
-    const label = `🏰 ${Math.ceil(st.castleHP)}`;
+    const label = guarded
+      ? `🛡️ 보스 수호(-45%) · 성채 ${Math.ceil(st.castleHP).toLocaleString()} / ${st.castleMaxHP.toLocaleString()}`
+      : `🏰 적 성채 ${Math.ceil(st.castleHP).toLocaleString()} / ${st.castleMaxHP.toLocaleString()}`;
     ctx.strokeText(label, W * 0.5, barY - 3.5);
-    ctx.fillStyle = '#fef08a';
+    ctx.fillStyle = guarded ? '#c084fc' : '#fef08a';
     ctx.fillText(label, W * 0.5, barY - 3.5);
   }
   ctx.restore();
