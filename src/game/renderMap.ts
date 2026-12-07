@@ -1835,8 +1835,11 @@ export function drawUnderlayProps(
       uCtx.ellipse(0, 2, 36, 18, 0, 0, Math.PI * 2);
       uCtx.fill();
 
-      if (imgs?.shrine) {
-        drawPropSprite(uCtx, imgs.shrine, 60, -16, 60, false);
+      const hasCustomShrine = Boolean(imgs?.shrine);
+      if (hasCustomShrine) {
+        if (!skipPropSprites) {
+          drawPropSprite(uCtx, imgs!.shrine!, 60, -16, 60, false);
+        }
       } else {
         uCtx.fillStyle = 'rgba(0,0,0,0.36)';
         rRect(uCtx, -24, -6, 48, 28, 6);

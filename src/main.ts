@@ -269,7 +269,7 @@ function renderIconBadge(opts: IconBadgeOpts): string {
 function getModeIconOpts(sp: ReturnType<typeof getSpec>): IconBadgeOpts {
   if (sp.isSiege) {
     return {
-      file: 'icon-mode-siege.png',
+      file: 'icon-mode-siege.webp',
       fallback: '🏰',
       tone: 'gold',
       title: '🏰 공성전',
@@ -278,7 +278,7 @@ function getModeIconOpts(sp: ReturnType<typeof getSpec>): IconBadgeOpts {
   }
   if (sp.isRaid) {
     return {
-      file: 'icon-mode-raid.png',
+      file: 'icon-mode-raid.webp',
       fallback: '👑',
       tone: 'purple',
       title: '👑 거신 레이드',
@@ -287,7 +287,7 @@ function getModeIconOpts(sp: ReturnType<typeof getSpec>): IconBadgeOpts {
   }
   if (sp.isHeroStage) {
     return {
-      file: 'icon-mode-hero.png',
+      file: 'icon-mode-hero.webp',
       fallback: '🔱',
       tone: 'emerald',
       title: '🔱 영웅단 결전',
@@ -295,7 +295,7 @@ function getModeIconOpts(sp: ReturnType<typeof getSpec>): IconBadgeOpts {
     };
   }
   return {
-    file: 'icon-swords.png',
+    file: 'icon-swords.webp',
     fallback: '⚔️',
     tone: 'blue',
     title: '⚔️ 일반 전선전',
@@ -312,7 +312,7 @@ function buildStageIconBadges(stage: number, sp: ReturnType<typeof getSpec>, inc
   if (gm.cursedBanner) {
     badges.push(
       renderIconBadge({
-        file: 'icon-gm-cursed.png',
+        file: 'icon-gm-cursed.webp',
         fallback: '💀',
         tone: 'danger',
         title: '💀 저주 배너',
@@ -322,7 +322,7 @@ function buildStageIconBadges(stage: number, sp: ReturnType<typeof getSpec>, inc
   } else if (gm.movingBanner) {
     badges.push(
       renderIconBadge({
-        file: 'icon-gm-moving.png',
+        file: 'icon-gm-moving.webp',
         fallback: '⚠️',
         tone: 'danger',
         title: '⚠️ 이동 -1 배너',
@@ -333,7 +333,7 @@ function buildStageIconBadges(stage: number, sp: ReturnType<typeof getSpec>, inc
   if (gm.goldGoblin) {
     badges.push(
       renderIconBadge({
-        file: 'icon-gm-goblin.png',
+        file: 'icon-gm-goblin.webp',
         fallback: '💰',
         tone: 'gold',
         title: '💰 황금 고블린',
@@ -344,7 +344,7 @@ function buildStageIconBadges(stage: number, sp: ReturnType<typeof getSpec>, inc
   if (gm.windZone) {
     badges.push(
       renderIconBadge({
-        file: 'icon-gm-wind.png',
+        file: 'icon-gm-wind.webp',
         fallback: '🌪️',
         tone: 'blue',
         title: '🌪️ 바람 지대',
@@ -358,7 +358,7 @@ function buildStageIconBadges(stage: number, sp: ReturnType<typeof getSpec>, inc
     if (!md) continue;
     badges.push(
       renderIconBadge({
-        file: 'icon-gm-mutator.png',
+        file: 'icon-gm-mutator.webp',
         fallback: '🌀',
         tone: 'purple',
         title: `🌀 ${md.name}`,
@@ -370,7 +370,7 @@ function buildStageIconBadges(stage: number, sp: ReturnType<typeof getSpec>, inc
     const [b1, b2] = sp.twinBossPair;
     badges.push(
       renderIconBadge({
-        file: 'icon-mode-raid.png',
+        file: 'icon-mode-raid.webp',
         fallback: '⚔️',
         tone: 'danger',
         sub: '쌍보스',
@@ -1169,12 +1169,12 @@ function shareToast(msg: string): void {
 
 const base = import.meta.env.BASE_URL;
 const homeAssets: [string, string][] = [
-  ['homeBgImg', `${base}assets/maps/home-bg.png`],
-  ['homeLogoImg', `${base}assets/ui/home-logo.png`],
-  ['icSwords', `${base}assets/ui/icon-swords.png`],
-  ['icForge', `${base}assets/ui/icon-forge.png`],
-  ['icAchieve', `${base}assets/ui/icon-achieve.png`],
-  ['icShop', `${base}assets/ui/icon-shop.png`],
+  ['homeBgImg', `${base}assets/maps/home-bg.webp`],
+  ['homeLogoImg', `${base}assets/ui/home-logo.webp`],
+  ['icSwords', `${base}assets/ui/icon-swords.webp`],
+  ['icForge', `${base}assets/ui/icon-forge.webp`],
+  ['icAchieve', `${base}assets/ui/icon-achieve.webp`],
+  ['icShop', `${base}assets/ui/icon-shop.webp`],
 ];
 for (const [id, src] of homeAssets) {
   const img = $id(id) as HTMLImageElement | null;
@@ -1303,7 +1303,7 @@ interface GimmickTipMeta {
 
 const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
   moving: {
-    file: 'icon-gm-moving.png',
+    file: 'icon-gm-moving.webp',
     fallback: '⚠️',
     head: '⚠️ -1 배너',
     tipTitle: '⚠️ 이동 -1 배너',
@@ -1314,7 +1314,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     ],
   },
   cursed: {
-    file: 'icon-gm-cursed.png',
+    file: 'icon-gm-cursed.webp',
     fallback: '💀',
     head: '💀 저주 배너',
     tipTitle: '💀 저주 배너',
@@ -1326,7 +1326,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     ],
   },
   goblin: {
-    file: 'icon-gm-goblin.png',
+    file: 'icon-gm-goblin.webp',
     fallback: '💰',
     head: '💰 황금 고블린',
     tipTitle: '💰 황금 고블린',
@@ -1337,7 +1337,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     ],
   },
   wind: {
-    file: 'icon-gm-wind.png',
+    file: 'icon-gm-wind.webp',
     fallback: '🌪️',
     head: '🌪️ 바람 지대',
     tipTitle: '🌪️ 바람 지대',
@@ -1348,7 +1348,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     ],
   },
   mutator: {
-    file: 'icon-gm-mutator.png',
+    file: 'icon-gm-mutator.webp',
     fallback: '🌀',
     head: '🌀 전장 돌연변이',
     tipTitle: '🌀 전장 돌연변이',
@@ -1359,7 +1359,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     ],
   },
   raid: {
-    file: 'icon-mode-raid.png',
+    file: 'icon-mode-raid.webp',
     fallback: '👑',
     head: '👑 거신 토벌전',
     tipTitle: '👑 거신 레이드',
@@ -1370,7 +1370,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     ],
   },
   heroStage: {
-    file: 'icon-mode-hero.png',
+    file: 'icon-mode-hero.webp',
     fallback: '🔱',
     head: '🔱 영웅단 결전',
     tipTitle: '🔱 영웅단 결전',

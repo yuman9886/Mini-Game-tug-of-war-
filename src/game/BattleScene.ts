@@ -293,6 +293,7 @@ export class BattleScene extends Phaser.Scene {
   private gateSwapChips: Phaser.GameObjects.Text[] = [];
   private underlayTex!: Phaser.Textures.CanvasTexture;
   private propLeftImg!: Phaser.GameObjects.Image;
+  private propCenterImg!: Phaser.GameObjects.Image;
   private propRightImg!: Phaser.GameObjects.Image;
   private goblinSpr!: Phaser.GameObjects.Image;
   private movingBannerGfx!: Phaser.GameObjects.Graphics;
@@ -493,6 +494,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.add.image(W * 0.5, H * 0.5, 'underlay').setDepth(5);
     this.propLeftImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
+    this.propCenterImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.propRightImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.castleImg = this.add.image(W * 0.5, 120, 'castle-layer').setDepth(3).setVisible(this.spec.ti === 4);
     const thronePt = projectPoint(210, 148);
@@ -5788,6 +5790,7 @@ export class BattleScene extends Phaser.Scene {
     cy: number,
     targetH: number,
     maxW: number,
+    wy = PROP_Y,
   ): void {
     if (!key || !hasCustomAsset(key) || !this.textures.exists(key)) {
       if (spr.visible) spr.setVisible(false);
@@ -5800,7 +5803,7 @@ export class BattleScene extends Phaser.Scene {
       if (spr.visible) spr.setVisible(false);
       return;
     }
-    const pt = projectPoint(wx, PROP_Y);
+    const pt = projectPoint(wx, wy);
     const s = pt.s;
     const aspect = iw / ih;
     let dh = targetH;
@@ -5817,18 +5820,30 @@ export class BattleScene extends Phaser.Scene {
   private syncUnderlayPropSprites(ti: number): void {
     if (ti === 1) {
       this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
+      this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
       this.syncPropSprite(this.propRightImg, 'prop-turret', 318, -19, 72, 74);
     } else if (ti === 2) {
       this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
-      this.syncPropSprite(this.propRightImg, 'prop-shrine', 316, -25, 88, 82);
+      this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
+      const eqHero = this.cb.getSave().equippedHero;
+      const shrineKey =
+        eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage') ? 'prop-shrine-archmage' : 'prop-shrine';
+      this.syncPropSprite(this.propRightImg, shrineKey, 316, -25, 88, 82);
     } else if (ti === 3) {
       this.syncPropSprite(this.propLeftImg, 'prop-bomb-single', 94.5, -18, 66, 68);
+      this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
       this.syncPropSprite(this.propRightImg, 'prop-bomb-triple', 325.5, -18, 66, 72);
     } else if (ti === 4) {
       this.syncPropSprite(this.propLeftImg, 'prop-catapult', 94.5, -18, 66, 74);
+      this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
       this.syncPropSprite(this.propRightImg, 'prop-ram-workshop', 325.5, -18, 68, 72);
+    } else if (ti === 6) {
+      this.syncPropSprite(this.propLeftImg, 'prop-shrine', 104, -22, 74, 72, HERO_SHRINE_Y);
+      this.syncPropSprite(this.propCenterImg, 'prop-shrine-archmage', 210, -22, 74, 72, HERO_SHRINE_Y);
+      this.syncPropSprite(this.propRightImg, 'prop-shrine-lancer', 316, -22, 74, 72, HERO_SHRINE_Y);
     } else {
       this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
+      this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
       this.syncPropSprite(this.propRightImg, null, 0, 0, 0, 0);
     }
   }
