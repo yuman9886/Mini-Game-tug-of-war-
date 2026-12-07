@@ -119,9 +119,9 @@ export const CANNONS: CannonDef[] = [
     icon: '❄️',
     name: '서리 산탄포',
     cost: 1800,
-    rateMult: 1.08,
-    propMult: 0.95,
-    castleMult: 1.0,
+    rateMult: 0.96,
+    propMult: 0.88,
+    castleMult: 0.92,
     desc: '산탄 추가 출격 · 교전 즉시 광역 둔화 · 빙결 파쇄 추가 피해 · 사망 서리 폭발',
   },
   {
@@ -166,19 +166,19 @@ export function getCannonStats(id: CannonKey, rawLv: number): CannonStats {
   const b = lv - 1;
   if (id === 'frost') {
     return {
-      rateMult: 1.08 + b * 0.08,
-      propMult: 0.95 + b * 0.06,
-      castleMult: 1.0 + b * 0.06,
-      bonusMulti: 0.2 + b * 0.05,
+      rateMult: 0.96 + b * 0.06,
+      propMult: 0.88 + b * 0.05,
+      castleMult: 0.92 + b * 0.05,
+      bonusMulti: 0.1 + b * 0.03,
       hpMult: 1,
       royalCritChance: 0,
-      frostHitRadius: 28 + b * 2,
-      frostShatterBonus: 0.25 + b * 0.05,
-      frostRadius: 38 + b * 2.2,
-      frostDur: 1.8 + b * 0.16,
-      frostSlow: Math.min(0.65, 0.45 + b * 0.022),
-      frostDmgChance: 1,
-      frostDmg: lv >= 9 ? 3 : lv >= 5 ? 2 : 1,
+      frostHitRadius: 22 + b * 1.5,
+      frostShatterBonus: 0.12 + b * 0.02,
+      frostRadius: 28 + b * 1.6,
+      frostDur: 1.3 + b * 0.1,
+      frostSlow: Math.min(0.5, 0.32 + b * 0.02),
+      frostDmgChance: 0.2 + b * 0.03,
+      frostDmg: 1,
       siegeExplodeChance: 0,
       siegeExplodeRadius: 0,
       siegeExplodeDmg: 0,
@@ -1314,7 +1314,7 @@ export function getCannonDesc(id: CannonKey, rawLv: number): string {
   const realRate = (BASE_FIRE_RATE * st.rateMult).toFixed(2);
   const propPct = Math.round(st.propMult * 100);
   if (id === 'frost') {
-    return `연사 ${realRate}/초(${ratePct}%) · 산탄 +${Math.round(st.bonusMulti * 100)}% · 교전 둔화 -${Math.round(st.frostSlow * 100)}% · 빙결 파쇄 +${Math.round(st.frostShatterBonus * 100)}% · 사망 폭발(${st.frostDmg}피해)`;
+    return `연사 ${realRate}/초(${ratePct}%) · 산탄 +${Math.round(st.bonusMulti * 100)}% · 둔화 -${Math.round(st.frostSlow * 100)}% · 파쇄 +${Math.round(st.frostShatterBonus * 100)}% · 사망 ${Math.round(st.frostDmgChance * 100)}% 동상(${st.frostDmg}피해)`;
   }
   if (id === 'siege') {
     return `연사 ${realRate}/초(${ratePct}%) · 체력 2배 왕실 중갑병 · 기물 ${propPct}%/성채 ${Math.round(st.castleMult * 100)}% · 처치 ${Math.round(st.siegeExplodeChance * 100)}% 폭발(${st.siegeExplodeDmg}피해)`;
