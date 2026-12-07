@@ -95,8 +95,8 @@ export function drawBlueSoldier(ctx: CanvasRenderingContext2D, variant: 'normal'
   g.fill();
 
   // Buckler shield rim on left side
-  g.fillStyle = isFrost ? '#38bdf8' : isSiege ? '#f59e0b' : '#1d4ed8';
-  g.strokeStyle = isFrost ? '#e0f2fe' : isSiege ? '#fef08a' : '#fbbf24';
+  g.fillStyle = isFrost ? '#38bdf8' : isSiege ? '#1e3a8a' : '#1d4ed8';
+  g.strokeStyle = isFrost ? '#e0f2fe' : isSiege ? '#f59e0b' : '#fbbf24';
   g.lineWidth = isSiege ? 1.5 : 1.2;
   g.beginPath();
   g.ellipse(5.8, 17, isSiege ? 3.0 : 2.6, isSiege ? 4.8 : 4.4, -0.15, 0, Math.PI * 2);
@@ -110,9 +110,9 @@ export function drawBlueSoldier(ctx: CanvasRenderingContext2D, variant: 'normal'
     capeGrad.addColorStop(0.55, '#0284c7');
     capeGrad.addColorStop(1, '#0c4a6e');
   } else if (isSiege) {
-    capeGrad.addColorStop(0, '#ef4444');
-    capeGrad.addColorStop(0.55, '#991b1b');
-    capeGrad.addColorStop(1, '#450a0a');
+    capeGrad.addColorStop(0, '#2563eb');
+    capeGrad.addColorStop(0.55, '#1e3a8a');
+    capeGrad.addColorStop(1, '#0f172a');
   } else {
     capeGrad.addColorStop(0, '#3b82f6');
     capeGrad.addColorStop(0.55, '#1d4ed8');
@@ -137,7 +137,7 @@ export function drawBlueSoldier(ctx: CanvasRenderingContext2D, variant: 'normal'
   g.fill();
 
   // 3D Knight helmet (seen slightly from behind/top)
-  g.fillStyle = isFrost ? '#0369a1' : isSiege ? '#451a03' : '#1e3a8a';
+  g.fillStyle = isFrost ? '#0369a1' : isSiege ? '#172554' : '#1e3a8a';
   g.beginPath();
   g.arc(12, 9.8, 5.2, 0, Math.PI * 2);
   g.fill();
@@ -147,9 +147,9 @@ export function drawBlueSoldier(ctx: CanvasRenderingContext2D, variant: 'normal'
     helmGrad.addColorStop(0.5, '#7dd3fc');
     helmGrad.addColorStop(1, '#0284c7');
   } else if (isSiege) {
-    helmGrad.addColorStop(0, '#fef08a');
-    helmGrad.addColorStop(0.5, '#d97706');
-    helmGrad.addColorStop(1, '#78350f');
+    helmGrad.addColorStop(0, '#fde047');
+    helmGrad.addColorStop(0.5, '#2563eb');
+    helmGrad.addColorStop(1, '#1e3a8a');
   } else {
     helmGrad.addColorStop(0, '#e0f2fe');
     helmGrad.addColorStop(0.5, '#60a5fa');
@@ -171,7 +171,7 @@ export function drawBlueSoldier(ctx: CanvasRenderingContext2D, variant: 'normal'
     g.closePath();
     g.fill();
   } else {
-    g.fillStyle = isSiege ? '#f87171' : '#fde047';
+    g.fillStyle = isSiege ? '#fbbf24' : '#fde047';
     g.beginPath();
     g.ellipse(12, 4.6, 1.6, 2.6, 0, 0, Math.PI * 2);
     g.fill();

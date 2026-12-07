@@ -42,7 +42,7 @@ import {
   getEnemyHpForTime,
   wallBounds,
 } from './stages';
-import type { StageSpec, StageGimmicks, SkillKey, FinalBossType, HeroKey, MutatorKey } from './stages';
+import type { StageSpec, StageGimmicks, SkillKey, FinalBossType, HeroKey, MutatorKey, CannonStats } from './stages';
 import { sfx } from './audio';
 import { SpatialGrid } from './SpatialGrid';
 import { pickTacticalCards, findNewSynergies, getSynergyMatchFor } from './cards';
@@ -1463,6 +1463,35 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  private applyFrostHitChill(target: RedUnit, frostSt: CannonStats, aoeBudget: { left: number }): void {
+    target.slowTimer = Math.max(target.slowTimer ?? 0, frostSt.frostDur);
+    target.slowStrength = Math.max(target.slowStrength ?? 0, frostSt.frostSlow);
+    if (aoeBudget.left > 0 && frostSt.frostHitRadius > 0) {
+      aoeBudget.left--;
+      const rad2 = frostSt.frostHitRadius * frostSt.frostHitRadius;
+      const fcx = (target.x / CELL) | 0;
+      const fcy = (target.y / CELL) | 0;
+      for (let fdy = -3; fdy <= 3; fdy++) {
+        const fny = fcy + fdy;
+        if (fny < 0 || fny >= GH) continue;
+        for (let fdx = -3; fdx <= 3; fdx++) {
+          const fnx = fcx + fdx;
+          if (fnx < 0 || fnx >= GW) continue;
+          for (let fj = this.grid.hA[fny * GW + fnx]; fj !== -1; fj = this.grid.nA[fj]) {
+            const fr = this.red[fj];
+            if (!fr || fr.dead) continue;
+            const sdx = fr.x - target.x;
+            const sdy = fr.y - target.y;
+            if (sdx * sdx + sdy * sdy <= rad2) {
+              fr.slowTimer = Math.max(fr.slowTimer ?? 0, frostSt.frostDur);
+              fr.slowStrength = Math.max(fr.slowStrength ?? 0, frostSt.frostSlow);
+            }
+          }
+        }
+      }
+    }
+  }
+
   private triggerFrostDeath(x: number, y: number, demo: boolean): void {
     const s = this.cb.getSave();
     const canSt = getCannonStats('frost', s.cannonLv?.frost ?? 1);
@@ -1471,10 +1500,10 @@ export class BattleScene extends Phaser.Scene {
     const fcx = (x / CELL) | 0;
     const fcy = (y / CELL) | 0;
     const sp = this.spec;
-    for (let fdy = -3; fdy <= 3; fdy++) {
+    for (let fdy = -4; fdy <= 4; fdy++) {
       const fny = fcy + fdy;
       if (fny < 0 || fny >= GH) continue;
-      for (let fdx = -3; fdx <= 3; fdx++) {
+      for (let fdx = -4; fdx <= 4; fdx++) {
         const fnx = fcx + fdx;
         if (fnx < 0 || fnx >= GW) continue;
         for (let fj = this.grid.hA[fny * GW + fnx]; fj !== -1; fj = this.grid.nA[fj]) {
@@ -1485,7 +1514,7 @@ export class BattleScene extends Phaser.Scene {
           if (sdx * sdx + sdy * sdy <= rad2) {
             fr.slowTimer = Math.max(fr.slowTimer ?? 0, canSt.frostDur);
             fr.slowStrength = Math.max(fr.slowStrength ?? 0, canSt.frostSlow);
-            if (canSt.frostDmgChance > 0 && Math.random() < canSt.frostDmgChance) {
+            if (canSt.frostDmgChance >= 1 || (canSt.frostDmgChance > 0 && Math.random() < canSt.frostDmgChance)) {
               if (fr.bossType === 'colossus') {
                 this.damageColossus(fr, canSt.frostDmg, demo);
                 if (this.mode === 'RESULT') return;
@@ -1505,7 +1534,7 @@ export class BattleScene extends Phaser.Scene {
         }
       }
     }
-    if (this.rings.length < 36 && Math.random() < 0.35) {
+    if (this.rings.length < 36 && Math.random() < 0.55) {
       this.rings.push({ x, y, r: 4, max: rad, col: '#38bdf8' });
     }
   }
@@ -5419,6 +5448,8 @@ export class BattleScene extends Phaser.Scene {
         else if (rb.bossType === 'colossus') livingColossus.push(rb);
       }
     }
+    const frostSt = getCannonStats('frost', s.cannonLv?.frost ?? 1);
+    const frostHitBudget = { left: 10 };
     for (let i = 0; i < this.blue.length; i++) {
       const bu = this.blue[i];
       if (bu.dead || bu.power <= 0) continue;
@@ -5432,14 +5463,18 @@ export class BattleScene extends Phaser.Scene {
           const colD2 = (bu.x - col.x) * (bu.x - col.x) + (bu.y - col.y) * (bu.y - col.y);
           if (colD2 <= 46 * 46) {
             hitColossus = true;
+            const isChilled = (col.slowTimer ?? 0) > 0 || (!demo && this.freezeTimer > 0);
+            const shatterMult = bu.variant === 'frost' && isChilled ? 1 + frostSt.frostShatterBonus : 1;
             const cavBonus = bu.cavalryReady ? 1 : 0;
             if (bu.cavalryReady) bu.cavalryReady = false;
-            const rawDeal = bu.power + cavBonus;
+            const rawDeal = (bu.power + cavBonus) * shatterMult;
             const weakMult = col.bossPhase === 'recover' ? 1.5 : 1.0;
             const effNeed = Math.min(col.hp, rawDeal * weakMult);
-            const powerUsed = Math.ceil(Math.max(0, effNeed - cavBonus * weakMult) / weakMult);
-            bu.power -= Math.min(bu.power, Math.max(1, powerUsed));
+            const powerUsed = Math.max(0, effNeed - cavBonus * shatterMult * weakMult) / (weakMult * shatterMult);
+            bu.power = Math.max(0, bu.power - Math.min(bu.power, powerUsed));
+            if (bu.power < 0.01) bu.power = 0;
             const killed = this.damageColossus(col, rawDeal, demo);
+            if (bu.variant === 'frost') this.applyFrostHitChill(col, frostSt, frostHitBudget);
             if (bu.power <= 0) {
               bu.dead = true;
               if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
@@ -5469,10 +5504,14 @@ export class BattleScene extends Phaser.Scene {
           const bodyD2 = (bu.x - beh.x) * (bu.x - beh.x) + (bu.y - beh.y) * (bu.y - beh.y);
           if (bodyD2 <= 30 * 30) {
             hitBehemoth = true;
-            const dmgMult = beh.bossPhase === 'recover' ? 1.25 : 1;
-            const effDeal = Math.min(beh.hp, bu.power * dmgMult);
+            const isChilled = (beh.slowTimer ?? 0) > 0 || (!demo && this.freezeTimer > 0);
+            const shatterMult = bu.variant === 'frost' && isChilled ? 1 + frostSt.frostShatterBonus : 1;
+            const dmgMult = (beh.bossPhase === 'recover' ? 1.25 : 1) * shatterMult;
+            const effDeal = beh.hp > 0 ? Math.min(beh.hp, bu.power * dmgMult) : 0;
             beh.hp -= effDeal;
-            bu.power -= Math.ceil(effDeal / dmgMult);
+            bu.power = Math.max(0, bu.power - effDeal / dmgMult);
+            if (bu.power < 0.01) bu.power = 0;
+            if (bu.variant === 'frost') this.applyFrostHitChill(beh, frostSt, frostHitBudget);
             let killed = false;
             if (beh.hp <= 0) {
               beh.dead = true;
@@ -5529,9 +5568,13 @@ export class BattleScene extends Phaser.Scene {
                   rr.y = Math.max(122, rr.y - 14);
                 }
               }
-              const deal = rr.hp > 0 ? Math.min(bu.power, rr.hp) : 0;
-              rr.hp -= deal;
-              bu.power -= deal;
+              const isChilled = (rr.slowTimer ?? 0) > 0 || (!demo && this.freezeTimer > 0);
+              const shatterMult = bu.variant === 'frost' && isChilled ? 1 + frostSt.frostShatterBonus : 1;
+              const dmgToRed = rr.hp > 0 ? Math.min(bu.power * shatterMult, rr.hp) : 0;
+              rr.hp -= dmgToRed;
+              bu.power = Math.max(0, bu.power - dmgToRed / shatterMult);
+              if (bu.power < 0.01) bu.power = 0;
+              if (bu.variant === 'frost') this.applyFrostHitChill(rr, frostSt, frostHitBudget);
               let killed = false;
               if (rr.hp <= 0) {
                 rr.dead = true;
@@ -6485,6 +6528,11 @@ export class BattleScene extends Phaser.Scene {
           const fade = ti !== 4 && ti !== 5 && ru.y < 172 ? Math.max(0.06, Math.min(1, (ru.y - 116) / 54)) : 1;
           if (spr.texture?.key !== texKey) spr.setTexture(texKey);
           spr.setScale(tierScale * texScale * us).setPosition(p.x, p.y - bob);
+          if ((ru.slowTimer ?? 0) > 0 || (this.mode === 'PLAYING' && this.freezeTimer > 0)) {
+            spr.setTint(0x7dd3fc);
+          } else {
+            spr.clearTint();
+          }
           if (spr.alpha !== fade) spr.setAlpha(fade);
           if (spr.depth !== depth) spr.setDepth(depth);
           if (!spr.visible) spr.setVisible(true);
@@ -6748,6 +6796,14 @@ export class BattleScene extends Phaser.Scene {
       const depth = 10 + ((ay * 0.2) | 0) * 0.01 + 0.005;
       const isEnemyActor = a.kind === 'boss' || a.kind === 'elite';
       const fade = isEnemyActor && ti !== 4 && ti !== 5 && ay < 172 ? Math.max(0.06, Math.min(1, (ay - 116) / 54)) : 1;
+      if (
+        tintColor === null &&
+        isEnemyActor &&
+        a.boss &&
+        ((a.boss.slowTimer ?? 0) > 0 || (this.mode === 'PLAYING' && this.freezeTimer > 0))
+      ) {
+        tintColor = 0x7dd3fc;
+      }
       if (spr.texture?.key !== aKey) spr.setTexture(aKey);
       if (spr.originY !== originY) spr.setOrigin(0.5, originY);
       spr.setScale(getAssetBaseScale(this, aKey) * scaleMult * us).setPosition(p.x, p.y - bob);

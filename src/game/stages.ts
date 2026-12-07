@@ -122,7 +122,7 @@ export const CANNONS: CannonDef[] = [
     rateMult: 1.08,
     propMult: 0.95,
     castleMult: 1.0,
-    desc: '연사 +8% · 넓은 산개 · 전원 서리병 출격(사망 시 광역 둔화)',
+    desc: '산탄 추가 출격 · 교전 즉시 광역 둔화 · 빙결 파쇄 추가 피해 · 사망 서리 폭발',
   },
   {
     id: 'siege',
@@ -130,9 +130,9 @@ export const CANNONS: CannonDef[] = [
     name: '황제 공성포',
     cost: 6500,
     rateMult: 0.65,
-    propMult: 1.3,
-    castleMult: 1.35,
-    desc: '체력 2배 중장갑병 · 기물 +30%/성채 +35% · 처치 시 화염 폭발',
+    propMult: 1.66,
+    castleMult: 1.71,
+    desc: '체력 2배 왕실 중갑병 · 기물 +66%/성채 +71% · 처치 시 화염 폭발',
   },
 ];
 
@@ -149,6 +149,8 @@ export interface CannonStats {
   bonusMulti: number;
   hpMult: number;
   royalCritChance: number;
+  frostHitRadius: number;
+  frostShatterBonus: number;
   frostRadius: number;
   frostDur: number;
   frostSlow: number;
@@ -164,17 +166,19 @@ export function getCannonStats(id: CannonKey, rawLv: number): CannonStats {
   const b = lv - 1;
   if (id === 'frost') {
     return {
-      rateMult: 1.08 + b * 0.10,
+      rateMult: 1.08 + b * 0.08,
       propMult: 0.95 + b * 0.06,
       castleMult: 1.0 + b * 0.06,
-      bonusMulti: b * 0.08,
+      bonusMulti: 0.2 + b * 0.05,
       hpMult: 1,
       royalCritChance: 0,
-      frostRadius: 28 + b * 2.5,
-      frostDur: 1.4 + b * 0.18,
-      frostSlow: Math.min(0.65, 0.4 + b * 0.028),
-      frostDmgChance: lv >= 2 ? Math.min(0.8, 0.2 + (lv - 2) * 0.075) : 0,
-      frostDmg: lv >= 6 ? 2 : 1,
+      frostHitRadius: 28 + b * 2,
+      frostShatterBonus: 0.25 + b * 0.05,
+      frostRadius: 38 + b * 2.2,
+      frostDur: 1.8 + b * 0.16,
+      frostSlow: Math.min(0.65, 0.45 + b * 0.022),
+      frostDmgChance: 1,
+      frostDmg: lv >= 9 ? 3 : lv >= 5 ? 2 : 1,
       siegeExplodeChance: 0,
       siegeExplodeRadius: 0,
       siegeExplodeDmg: 0,
@@ -183,11 +187,13 @@ export function getCannonStats(id: CannonKey, rawLv: number): CannonStats {
   if (id === 'siege') {
     return {
       rateMult: 0.65 + b * 0.06,
-      propMult: 1.3 + b * 0.08,
-      castleMult: 1.35 + b * 0.09,
+      propMult: 1.66 + b * 0.04,
+      castleMult: 1.71 + b * 0.05,
       bonusMulti: 0,
       hpMult: 2,
       royalCritChance: 0,
+      frostHitRadius: 0,
+      frostShatterBonus: 0,
       frostRadius: 0,
       frostDur: 0,
       frostSlow: 0,
@@ -202,9 +208,11 @@ export function getCannonStats(id: CannonKey, rawLv: number): CannonStats {
     rateMult: 1.0 + b * 0.12,
     propMult: 1.0 + b * 0.08,
     castleMult: 1.0 + b * 0.08,
-    bonusMulti: b * 0.16,
+    bonusMulti: b * 0.05,
     hpMult: 1,
-    royalCritChance: lv >= 3 ? Math.min(0.32, 0.08 + (lv - 3) * 0.035) : 0,
+    royalCritChance: lv >= 3 ? Math.min(0.2, 0.05 + (lv - 3) * 0.022) : 0,
+    frostHitRadius: 0,
+    frostShatterBonus: 0,
     frostRadius: 0,
     frostDur: 0,
     frostSlow: 0,
@@ -1306,12 +1314,10 @@ export function getCannonDesc(id: CannonKey, rawLv: number): string {
   const realRate = (BASE_FIRE_RATE * st.rateMult).toFixed(2);
   const propPct = Math.round(st.propMult * 100);
   if (id === 'frost') {
-    const bonusTxt = st.bonusMulti > 0 ? ` · 추가 +${Math.round(st.bonusMulti * 100)}%` : '';
-    const dmgTxt = st.frostDmgChance > 0 ? ` · ${Math.round(st.frostDmgChance * 100)}% 동상 ${st.frostDmg}피해` : '';
-    return `연사 ${realRate}/초(${ratePct}%) · 전원 서리병${bonusTxt} · 사망 시 반경 ${st.frostRadius} 둔화 -${Math.round(st.frostSlow * 100)}%(${fmtNum(st.frostDur)}초)${dmgTxt}`;
+    return `연사 ${realRate}/초(${ratePct}%) · 산탄 +${Math.round(st.bonusMulti * 100)}% · 교전 둔화 -${Math.round(st.frostSlow * 100)}% · 빙결 파쇄 +${Math.round(st.frostShatterBonus * 100)}% · 사망 폭발(${st.frostDmg}피해)`;
   }
   if (id === 'siege') {
-    return `연사 ${realRate}/초(${ratePct}%) · 체력 2배 중장갑병 · 기물 ${propPct}%/성채 ${Math.round(st.castleMult * 100)}% · 처치 ${Math.round(st.siegeExplodeChance * 100)}% 폭발(${st.siegeExplodeDmg}피해)`;
+    return `연사 ${realRate}/초(${ratePct}%) · 체력 2배 왕실 중갑병 · 기물 ${propPct}%/성채 ${Math.round(st.castleMult * 100)}% · 처치 ${Math.round(st.siegeExplodeChance * 100)}% 폭발(${st.siegeExplodeDmg}피해)`;
   }
   const bonusTxt = st.bonusMulti > 0 ? ` · 추가 출격 +${Math.round(st.bonusMulti * 100)}%` : '';
   const critTxt = st.royalCritChance > 0 ? ` · ${Math.round(st.royalCritChance * 100)}% 2배 근위병` : '';
