@@ -764,8 +764,8 @@ export const THEMES: ThemeInfo[] = [
   },
   {
     name: '심연의 왕좌: 거신 토벌전',
-    badge: '거신 토벌전 · 제한시간 내 거신 처치 · 약점 ×1.5',
-    tip: '<b>심연의 수호 거신</b> 처치 시 승리 · <b>내려찍기 후 약점 ×1.5</b>',
+    badge: '거신 토벌전 · A 3연폭탄 · B x3 · C x6 · D 영웅성소',
+    tip: '<b>수호 거신</b> 토벌 · <b>A 3연폭탄·D 영웅성소</b>로 <b>약점 ×1.5</b> 극딜',
   },
   {
     name: '왕실 영웅단 결전',
@@ -1159,7 +1159,7 @@ export function heroUpgCost(s: SaveData, id: HeroKey): number {
 
 export function soldierHpUpgCost(s: SaveData): number {
   const lv = getSoldierHp(s.soldierHpLv);
-  const rounded = Math.round(30000 * Math.pow(2.35, Math.max(0, lv - 1)));
+  const rounded = Math.round(15000 * Math.pow(2.25, Math.max(0, lv - 1)));
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
@@ -1368,8 +1368,8 @@ export function getThemeCopy(sp: StageSpec): ThemeInfo {
   if (sp.ti === 5) {
     return {
       name: THEMES[5].name,
-      badge: `거신 토벌전 · 거신 HP ${sp.raidBossHp} · 제한 ${sp.duration}초 · 약점 ×1.5`,
-      tip: `<b>수호 거신(${sp.raidBossHp})</b> 처치 시 승리 · <b>내려찍기 후 약점 ×1.5</b>`,
+      badge: `거신 토벌전 · A 3연폭탄(${sp.bombDHp}) · B x3 · C x6(${sp.cHP}) · D 영웅성소(${sp.shrineMax})`,
+      tip: `<b>수호 거신(${sp.raidBossHp})</b> 토벌 · <b>A 3연폭탄·D 영웅성소</b>로 <b>약점 ×1.5</b> 극딜`,
     };
   }
   if (sp.ti === 6) {
@@ -1414,7 +1414,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     safeSt <= 4
       ? 1.0
       : Math.pow(1.045, Math.min(safeSt - 4, 26)) * (1 + Math.max(0, safeSt - 30) * 0.04);
-  const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 ? 30 : 32;
+  const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 || ti === 5 ? 30 : 32;
   const heroHp = Math.round(65 * 0.8 * heroHpScale);
   const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1));
   const raidBossHp = Math.round(
@@ -1478,7 +1478,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     ),
     finalBossType: safeSt % 3 === 1 ? 'behemoth' : safeSt % 3 === 2 ? 'summoner' : 'overlord',
     cHP: isHero ? 0 : Math.round(baseCenterHp * topRopeScale * midRopeBoost),
-    lHP: ti === 0 || ti === 5 ? Math.round(14 * propScale * midRopeBoost) : 0,
+    lHP: ti === 0 ? Math.round(14 * propScale * midRopeBoost) : 0,
     turHP: Math.round(26 * propScale),
     turReinforce: 6 + cycle * 2 + (hard ? 1 : 0),
     turInterval: Math.max(1.2, 1.7 - cycle * 0.14),
@@ -1545,7 +1545,7 @@ export function wallBounds(ti: number, y: number): [number, number] {
     }
     return [58, 362];
   }
-  if (ti === 3 || ti === 4) {
+  if (ti === 3 || ti === 4 || ti === 5) {
     const funnelStart = NECK_Y - 94;
     const expandEnd = NECK_Y + 26;
     if (y < funnelStart) return [24, 396];

@@ -285,7 +285,7 @@ function getModeIconOpts(sp: ReturnType<typeof getSpec>): IconBadgeOpts {
       fallback: '👑',
       tone: 'purple',
       title: '👑 거신 레이드',
-      body: '제한시간 내 수호 거신 격파 · 강타 후 약점 ×1.5',
+      body: '제한시간 내 거신 격파 · A 3연폭탄·D 영웅성소 · 약점 ×1.5',
     };
   }
   if (sp.isHeroStage) {
@@ -514,11 +514,10 @@ function syncUI(): void {
   const marchPct = Math.round((getMarchMult(S.upg.march) - 1) * 100);
   const totalExtraPct = Math.round((getMultiChance(S.upg.multi) + canSt.bonusMulti) * 100);
   setText('statMarch', `+${marchPct}%`);
+  const hpLvNow = getSoldierHp(S.soldierHpLv);
   setText(
     'statMulti',
-    S.upg.multi >= UPG_MAX_LV.multi
-      ? `추가 +${totalExtraPct}%·HP${getSoldierHp(S.soldierHpLv)}`
-      : `추가 +${totalExtraPct}%`,
+    hpLvNow > 1 ? `추가 +${totalExtraPct}%·HP${hpLvNow}` : `추가 +${totalExtraPct}%`,
   );
   setText('statRope', (getRopeDmg(S.upg.rope) * canSt.propMult).toFixed(2));
   setText('statGold', `${Math.round(getGoldMult(S.upg.gold) * 100)}%`);
@@ -529,27 +528,6 @@ function syncUI(): void {
     const isMax = lv >= maxLv;
     const lvEl = $id(`lv_${k}`);
     const btn = $id(`buy_${k}`);
-    if (k === 'multi' && isMax) {
-      const hpLv = getSoldierHp(S.soldierHpLv);
-      const hpMax = hpLv >= SOLDIER_HP_MAX_LV;
-      const hpCost = soldierHpUpgCost(S);
-      setText('title_multi', '🛡️ 병사 강화');
-      if (lvEl) {
-        lvEl.textContent = hpMax ? `Lv.${hpLv} MAX` : `Lv.${hpLv}/${SOLDIER_HP_MAX_LV}`;
-        lvEl.style.color = hpMax ? '#fde047' : '#93c5fd';
-      }
-      setText(
-        'desc_multi',
-        hpMax
-          ? `기본 병사 체력 최대 (HP ${hpLv} · 중장갑병 HP ${hpLv * 2})`
-          : `기본 병사 체력 +1 (현재 HP ${hpLv} · 중장갑병 HP ${hpLv * 2})`,
-      );
-      if (btn) {
-        btn.textContent = hpMax ? 'MAX' : `🪙 ${formatGold(hpCost)}`;
-        btn.className = !hpMax && S.gold >= hpCost ? 'b-gold' : 'b-off';
-      }
-      return;
-    }
     if (k === 'multi') {
       setText('title_multi', '👥 추가 발사');
     }
@@ -579,6 +557,26 @@ function syncUI(): void {
       btn.className = !isMax && S.gold >= cost ? 'b-gold' : 'b-off';
     }
   });
+
+  // Independent always-unlocked Soldier HP upgrade slot
+  const hpMax = hpLvNow >= SOLDIER_HP_MAX_LV;
+  const hpCost = soldierHpUpgCost(S);
+  const hpLvEl = $id('lv_soldierHp');
+  if (hpLvEl) {
+    hpLvEl.textContent = hpMax ? `Lv.${hpLvNow} MAX` : `Lv.${hpLvNow}/${SOLDIER_HP_MAX_LV}`;
+    hpLvEl.style.color = hpMax ? '#fde047' : '#93c5fd';
+  }
+  setText(
+    'desc_soldierHp',
+    hpMax
+      ? `기본 병사 체력 최대 (HP ${hpLvNow} · 중장갑병 HP ${hpLvNow * 2})`
+      : `기본 병사 체력 +1 (현재 HP ${hpLvNow} · 중장갑병 HP ${hpLvNow * 2})`,
+  );
+  const hpBtn = $id('buy_soldierHp');
+  if (hpBtn) {
+    hpBtn.textContent = hpMax ? 'MAX' : `🪙 ${formatGold(hpCost)}`;
+    hpBtn.className = !hpMax && S.gold >= hpCost ? 'b-gold' : 'b-off';
+  }
 
   // Upgrade sub-tabs (Stat / Cannon / Hero / Skill)
   const bStat = $id('btnUpgTabStat');
@@ -1060,24 +1058,24 @@ new Phaser.Game({
 });
 
 function buyKey(k: UpgradeKey): void {
-  if (k === 'multi' && S.upg.multi >= UPG_MAX_LV.multi) {
-    const hpLv = getSoldierHp(S.soldierHpLv);
-    if (hpLv >= SOLDIER_HP_MAX_LV) return;
-    const hpCost = soldierHpUpgCost(S);
-    if (S.gold >= hpCost) {
-      S.gold -= hpCost;
-      S.soldierHpLv = hpLv + 1;
-      disarmUpgradeReset();
-      save();
-      syncUI();
-    }
-    return;
-  }
   if (S.upg[k] >= UPG_MAX_LV[k]) return;
   const cost = upgCost(S, k);
   if (S.gold >= cost) {
     S.gold -= cost;
     S.upg[k]++;
+    disarmUpgradeReset();
+    save();
+    syncUI();
+  }
+}
+
+function buySoldierHp(): void {
+  const hpLv = getSoldierHp(S.soldierHpLv);
+  if (hpLv >= SOLDIER_HP_MAX_LV) return;
+  const hpCost = soldierHpUpgCost(S);
+  if (S.gold >= hpCost) {
+    S.gold -= hpCost;
+    S.soldierHpLv = hpLv + 1;
     disarmUpgradeReset();
     save();
     syncUI();
@@ -1394,7 +1392,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     fallback: '👑',
     head: '👑 거신 토벌전',
     tipTitle: '👑 거신 레이드',
-    tipBody: '제한시간 내 수호 거신 격파 · 강타 후 약점 ×1.5',
+    tipBody: '제한시간 내 거신 격파 · A 3연폭탄·D 영웅성소 · 약점 ×1.5',
     chips: [
       { text: '시간 내 거신 격파', tone: 'is-gold' },
       { text: '강타 후 약점 ×1.5', tone: 'is-buff' },
@@ -1793,6 +1791,7 @@ const actions: Record<string, () => void> = {
   upgMulti: () => buyKey('multi'),
   upgRope: () => buyKey('rope'),
   upgGold: () => buyKey('gold'),
+  upgSoldierHp: () => buySoldierHp(),
   resetSave: () => {
     const refund = calcUpgradeRefund(S);
     if (refund <= 0) {

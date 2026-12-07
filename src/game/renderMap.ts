@@ -31,6 +31,7 @@ export interface UnderlayState {
   turHP: number;
   turMax: number;
   shrine: number;
+  shrineMax?: number;
   bombAHP: number;
   bombAMax: number;
   bombDHP: number;
@@ -864,7 +865,7 @@ export function drawBgMap(
   }
 
   // Converging perspective longitudinal lane seams
-  const laneXs = ti === 3 || ti === 4 ? [DIV4_1, DIV4_2, DIV4_3] : [95, DIV_L, 210, DIV_R, 325];
+  const laneXs = ti === 3 || ti === 4 || ti === 5 ? [DIV4_1, DIV4_2, DIV4_3] : [95, DIV_L, 210, DIV_R, 325];
   bgCtx.strokeStyle =
     ti === 2 || ti === 5
       ? 'rgba(30,41,59,0.24)'
@@ -1150,11 +1151,11 @@ export function drawBgMap(
     // 2 bottom shrine dividers from HERO_WALL_Y to DIV_BOT
     draw3DWallStrip(bgCtx, DIV_L, HERO_WALL_Y, DIV_L, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
     draw3DWallStrip(bgCtx, DIV_R, HERO_WALL_Y, DIV_R, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
-  } else if (ti === 3 || ti === 4) {
+  } else if (ti === 3 || ti === 4 || ti === 5) {
     const bayTop = wallTop;
     const bayFront = wallDark;
     const baySide = wallMid;
-    // Seal both Bay A (left bomb/catapult bay) and Bay D (right 3x bomb/ram bay) from bottleneck
+    // Seal both Bay A (left bomb/catapult bay) and Bay D (right 3x bomb/ram/shrine bay) from bottleneck
     draw3DWallStrip(bgCtx, 54, SEAL_TOP, DIV4_1, SEAL_BOT, 2, 16, bayTop, bayFront, baySide);
     draw3DWallStrip(bgCtx, DIV4_3, SEAL_TOP, 366, SEAL_BOT, 2, 16, bayTop, bayFront, baySide);
     for (let bx = 62; bx < DIV4_1 - 6; bx += 18) {
@@ -1192,7 +1193,7 @@ export function drawBgMap(
       draw3DWallStrip(bgCtx, DIV_R, SEAL_TOP, DIV_R, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
     }
     draw3DWallStrip(bgCtx, DIV_L, DIV_TOP, DIV_L, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
-    if (ti === 0 || ti === 5) {
+    if (ti === 0) {
       draw3DWallStrip(bgCtx, DIV_R, DIV_TOP, DIV_R, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
     }
   }
@@ -1357,7 +1358,7 @@ export function drawStageGates(ctx: CanvasRenderingContext2D, ti: number, neck: 
   const aImg = imgs?.gateArch;
   const nbG = wallBounds(ti, NECK_Y);
   drawGate(ctx, nbG[0], nbG[1], NECK_Y, 'x' + neck, '#a855f7', '#6b21a8', bImg, aImg);
-  if (ti === 3 || ti === 4) {
+  if (ti === 3 || ti === 4 || ti === 5) {
     drawGate(ctx, DIV4_2 + 4, DIV4_3 - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8', bImg, aImg);
     drawGate(ctx, DIV4_1 + 4, DIV4_2 - 4, GATE_SIDE_Y, 'x3', '#38bdf8', '#0284c7', bImg, aImg);
   } else if (ti === 2) {
@@ -1806,6 +1807,106 @@ export function drawUnderlayProps(
     uCtx.textAlign = 'center';
     uCtx.fillText('🐏 ' + Math.ceil(st.ramCharge), 0, 19);
     uCtx.restore();
+  } else if (ti === 5) {
+    // Bay A: 2.5D Triple Staggered Bomb Battery (infinite refill)
+    const pA = projectPoint(94.5, PROP_Y);
+    const sA = pA.s;
+    const pctA = 1 - st.bombDHP / Math.max(1, st.bombDMax);
+    uCtx.save();
+    uCtx.translate(pA.x, pA.y);
+    uCtx.scale(sA, sA);
+    if (imgs?.bombTriple) {
+      drawPropSprite(uCtx, imgs.bombTriple, 58, -16, 66, skipPropSprites);
+    } else {
+      uCtx.fillStyle = 'rgba(0,0,0,0.4)';
+      rRect(uCtx, -28, -10, 58, 36, 7);
+      uCtx.fill();
+      uCtx.fillStyle = '#3b0712';
+      rRect(uCtx, -28, -14, 56, 36, 8);
+      uCtx.fill();
+      const dGrad = uCtx.createLinearGradient(0, -24, 0, 10);
+      dGrad.addColorStop(0, '#fb7185');
+      dGrad.addColorStop(1, '#9f1239');
+      uCtx.fillStyle = dGrad;
+      rRect(uCtx, -24, -22, 48, 32, 7);
+      uCtx.fill();
+      uCtx.strokeStyle = '#fde047';
+      uCtx.lineWidth = 1.6;
+      uCtx.stroke();
+      for (const ox of [-11, 0, 11]) {
+        uCtx.fillStyle = '#0f172a';
+        uCtx.beginPath();
+        uCtx.arc(ox, -8, 6.2, 0, Math.PI * 2);
+        uCtx.fill();
+        uCtx.fillStyle = '#fde047';
+        uCtx.beginPath();
+        uCtx.arc(ox + 1.5, -15.5, 2.2, 0, Math.PI * 2);
+        uCtx.fill();
+      }
+    }
+    uCtx.fillStyle = '#0f172a';
+    rRect(uCtx, -23, 6, 46, 18, 5);
+    uCtx.fill();
+    if (pctA > 0.01) {
+      uCtx.fillStyle = 'rgba(244,63,94,0.5)';
+      rRect(uCtx, -22, 7, 44 * Math.min(1, pctA), 16, 4);
+      uCtx.fill();
+    }
+    uCtx.fillStyle = '#fef08a';
+    uCtx.font = '900 11px ' + FONT;
+    uCtx.textAlign = 'center';
+    uCtx.fillText('💥x3 ' + Math.ceil(st.bombDHP), 0, 19);
+    uCtx.restore();
+
+    // Bay D: Hero Shrine (infinite refill)
+    const pD = projectPoint(325.5, PROP_Y);
+    const sD = pD.s;
+    const pctS = 1 - st.shrine / Math.max(1, st.shrineMax ?? 18);
+    uCtx.save();
+    uCtx.translate(pD.x, pD.y);
+    uCtx.scale(sD, sD);
+    if (imgs?.shrine) {
+      drawPropSprite(uCtx, imgs.shrine, 64, -20, 68, skipPropSprites);
+    } else {
+      uCtx.fillStyle = 'rgba(0,0,0,0.36)';
+      rRect(uCtx, -26, -8, 54, 34, 6);
+      uCtx.fill();
+      uCtx.fillStyle = '#475569';
+      rRect(uCtx, -28, -10, 56, 32, 6);
+      uCtx.fill();
+      uCtx.fillStyle = '#cbd5e1';
+      rRect(uCtx, -25, -20, 50, 30, 5);
+      uCtx.fill();
+      uCtx.strokeStyle = '#334155';
+      uCtx.lineWidth = 1.8;
+      uCtx.stroke();
+      uCtx.fillStyle = '#e2e8f0';
+      rRect(uCtx, -10, -36, 20, 22, 5);
+      uCtx.fill();
+      uCtx.fillStyle = '#f8fafc';
+      uCtx.beginPath();
+      uCtx.arc(0, -40, 8, 0, Math.PI * 2);
+      uCtx.fill();
+      uCtx.fillStyle = '#fbbf24';
+      uCtx.fillRect(-5, -47, 10, 3.5);
+    }
+    uCtx.fillStyle = '#0f172a';
+    rRect(uCtx, -23, 6, 46, 18, 5);
+    uCtx.fill();
+    if (pctS > 0.01) {
+      uCtx.fillStyle = 'rgba(56,189,248,0.48)';
+      rRect(uCtx, -22, 7, 44 * Math.min(1, pctS), 16, 4);
+      uCtx.fill();
+    }
+    uCtx.strokeStyle = '#fbbf24';
+    uCtx.lineWidth = 1.2;
+    rRect(uCtx, -23, 6, 46, 18, 5);
+    uCtx.stroke();
+    uCtx.fillStyle = '#fde047';
+    uCtx.font = '900 11.5px ' + FONT;
+    uCtx.textAlign = 'center';
+    uCtx.fillText('⚡ ' + Math.ceil(st.shrine), 0, 19);
+    uCtx.restore();
   } else if (ti === 6) {
     const shrines = st.heroShrines ?? [14, 16, 12];
     const maxes = st.heroShrineMax ?? [14, 16, 12];
@@ -1896,7 +1997,7 @@ export function drawUnderlayProps(
     }
     return;
   }
-  if (ti === 3 || ti === 4) {
+  if (ti === 3 || ti === 4 || ti === 5) {
     drawRope(uCtx, DIV4_2 + 3, DIV4_3 - 3, ROPE_Y, st.cRope, imgs?.rope);
   } else {
     if (ti !== 2) drawRope(uCtx, 56, DIV_L - 3, ROPE_Y, st.lRope, imgs?.rope);

@@ -882,7 +882,7 @@ export class BattleScene extends Phaser.Scene {
           this.addShake(3.8);
           break;
         }
-        const isFour = sp.ti === 3 || sp.ti === 4;
+        const isFour = sp.ti === 3 || sp.ti === 4 || sp.ti === 5;
         const hx = isFour
           ? this.cRope <= 0
             ? 248.5
@@ -1926,7 +1926,7 @@ export class BattleScene extends Phaser.Scene {
         const dx = o.x - cand.x;
         const dy = o.y - cand.y;
         if (dx * dx + dy * dy <= r2) {
-          clusterVal += o.isBoss ? 12 : o.isElite ? 7 : o.hp;
+          clusterVal += o.bossType === 'colossus' ? 28 : o.isBoss ? 12 : o.isElite ? 7 : o.hp;
         }
       }
       // Slightly avoid stacking directly onto another in-flight bomb target
@@ -1961,7 +1961,7 @@ export class BattleScene extends Phaser.Scene {
       meteor,
     });
     if (!meteor) {
-      const srcX = triple ? 325.5 : 94.5;
+      const srcX = triple && this.spec.ti !== 5 ? 325.5 : 94.5;
       if (this.tracers.length < 18) {
         this.tracers.push({ x1: srcX, y1: PROP_Y - 16, x2: target.x, y2: target.y, t: 0.24, maxT: 0.24 });
       }
@@ -2068,7 +2068,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private isLaneBlockedForRed(ti: number, x: number): boolean {
-    if (ti === 3 || ti === 4) {
+    if (ti === 3 || ti === 4 || ti === 5) {
       if (x < DIV4_1 + 3 || x > DIV4_3 - 4) return true;
       if (this.cRope > 0 && x >= DIV4_2 - 3 && x <= DIV4_3 + 3) return true;
       return false;
@@ -2080,7 +2080,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private enforceRedRopeBlock(ti: number, r: RedUnit): void {
-    if (ti === 3 || ti === 4) {
+    if (ti === 3 || ti === 4 || ti === 5) {
       if (r.y >= SEAL_TOP + 2) {
         if (r.x < DIV4_1 + RED_WALL_PAD) r.x = DIV4_1 + RED_WALL_PAD;
         if (r.x > DIV4_3 - RED_WALL_PAD) r.x = DIV4_3 - RED_WALL_PAD;
@@ -2099,7 +2099,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private getLaneSlot(ti: number, x: number): number {
-    if (ti === 3 || ti === 4) {
+    if (ti === 3 || ti === 4 || ti === 5) {
       return x < DIV4_1 ? 0 : x < DIV4_2 ? 1 : x < DIV4_3 ? 2 : 3;
     }
     return x < DIV_L ? 0 : x < DIV_R ? 1 : 2;
@@ -2107,7 +2107,7 @@ export class BattleScene extends Phaser.Scene {
 
   private enforceDividerWalls(oldX: number, u: { x: number; y: number }, ti: number, pad: number): void {
     if (u.y < DIV_TOP - 4 || u.y > DIV_BOT + 4) return;
-    if (ti === 3 || ti === 4) {
+    if (ti === 3 || ti === 4 || ti === 5) {
       if (oldX < DIV4_1) {
         if (u.x > DIV4_1 - pad) u.x = DIV4_1 - pad;
       } else {
@@ -2139,10 +2139,10 @@ export class BattleScene extends Phaser.Scene {
 
   private getBoostedLane(ti: number): Lane | null {
     if (ti === 6 || this.hasMut('gate_swap')) return null;
-    if (ti === 3 || ti === 4) {
+    if (ti === 3 || ti === 4 || ti === 5) {
       return this.boostLaneIdx % 2 === 0 ? 'B' : 'C';
     }
-    if (ti === 0 || ti === 5) {
+    if (ti === 0) {
       const idx = this.boostLaneIdx % 3;
       return idx === 0 ? 'LEFT' : idx === 1 ? 'CENTER' : 'RIGHT';
     }
@@ -2153,7 +2153,7 @@ export class BattleScene extends Phaser.Scene {
     if (ti === 6 || this.hasMut('gate_swap')) return null;
     const lane = this.getBoostedLane(ti);
     if (!lane) return null;
-    if (ti === 3 || ti === 4) {
+    if (ti === 3 || ti === 4 || ti === 5) {
       if (lane === 'B') return { x1: DIV4_1 + 4, x2: DIV4_2 - 4, y: GATE_SIDE_Y, lbl: '⚡x5' };
       return { x1: DIV4_2 + 4, x2: DIV4_3 - 4, y: GATE_MID_Y, lbl: '⚡x8' };
     }
@@ -2171,7 +2171,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private getRouteBannerSlots(ti: number): [number, number][] {
-    if (ti === 3 || ti === 4) {
+    if (ti === 3 || ti === 4 || ti === 5) {
       return [
         [58, DIV4_1 - 2],
         [DIV4_1 + 2, DIV4_2 - 2],
@@ -2198,7 +2198,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private getWindRouteSlots(ti: number): [number, number][] {
-    if (ti === 0 || ti === 5) {
+    if (ti === 0) {
       return [
         [58, DIV_L - 2],
         [DIV_L + 2, DIV_R - 2],
@@ -2218,7 +2218,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private getOpenHeroLaneX(ti: number): number {
-    if (ti === 3 || ti === 4) {
+    if (ti === 3 || ti === 4 || ti === 5) {
       return this.cRope <= 0 ? 248.5 : 171.5;
     }
     if (ti === 1 || ti === 2) {
@@ -2408,7 +2408,7 @@ export class BattleScene extends Phaser.Scene {
 
     if (demo) {
       const tx =
-        ti === 3 || ti === 4
+        ti === 3 || ti === 4 || ti === 5
           ? Math.sin(this.timeSec * 1.2) > 0.45
             ? 325
             : Math.sin(this.timeSec * 1.2) < -0.45
@@ -2757,7 +2757,7 @@ export class BattleScene extends Phaser.Scene {
         this.shotSeq++;
         const sx = Math.max(58, Math.min(362, this.canX + (c - (cnt - 1) * 0.5) * spreadStep));
         let ln: Lane;
-        if (ti === 3 || ti === 4) {
+        if (ti === 3 || ti === 4 || ti === 5) {
           ln = sx < DIV4_1 ? 'A' : sx < DIV4_2 ? 'B' : sx < DIV4_3 ? 'C' : 'D';
         } else {
           ln = sx < DIV_L ? 'LEFT' : sx > DIV_R ? 'RIGHT' : 'CENTER';
@@ -2959,7 +2959,7 @@ export class BattleScene extends Phaser.Scene {
     this.boostTimer -= dt;
     if (this.boostTimer <= 0) {
       this.boostTimer = 7;
-      const gateCnt = ti === 0 || ti === 5 ? 3 : 2;
+      const gateCnt = ti === 0 ? 3 : 2;
       this.boostLaneIdx = (this.boostLaneIdx + 1) % gateCnt;
     }
 
@@ -3366,7 +3366,7 @@ export class BattleScene extends Phaser.Scene {
     const nbP = wallBounds(ti, NECK_Y);
     const pMid = (nbP[0] + nbP[1]) * 0.5;
     const pHalf = (nbP[1] - nbP[0] - 16) * 0.5;
-    const isFourLane = ti === 3 || ti === 4;
+    const isFourLane = ti === 3 || ti === 4 || ti === 5;
 
     const blueCount = this.blue.length;
     for (let i = 0; i < blueCount; i++) {
@@ -3468,6 +3468,56 @@ export class BattleScene extends Phaser.Scene {
           (b.y <= PROP_Y + 20 && b.y >= SEAL_TOP + 2 && b.x >= DIV4_3))
       ) {
         this.hitRamProp(b, rDmg, sp);
+        continue;
+      }
+      if (
+        ti === 5 &&
+        ((b.originLane === 'A' && b.y <= PROP_Y + 24) ||
+          (b.y <= PROP_Y + 24 && b.y >= SEAL_TOP + 2 && b.x <= DIV4_1))
+      ) {
+        b.dead = true;
+        this.underlayDirty = true;
+        if (this.rings.length < 36) this.rings.push({ x: 94.5, y: PROP_Y, r: 4, max: 16, col: '#f43f5e' });
+        this.bombDHP = Math.max(0, this.bombDHP - rDmg * b.power);
+        if (this.bombDHP <= 0) {
+          this.bombDHP = sp.bombDHp;
+          this.bombDMax = sp.bombDHp;
+          const bombRad = Math.round(sp.bombRadius * 1.35);
+          this.launchBomb(sp.bombDmg, bombRad, true);
+          this.pendingBombs.push(
+            { delay: 0.38, dmg: sp.bombDmg, radius: bombRad, triple: true, seq: 2 },
+            { delay: 0.76, dmg: sp.bombDmg, radius: bombRad, triple: true, seq: 3 },
+          );
+          this.addPop(94.5, PROP_Y - 28, '💥 3연발 폭격 개시!', '#fda4af');
+          if (!demo) {
+            sfx.ropeBreak();
+            this.addShake(3.6);
+          }
+        }
+        continue;
+      }
+      if (
+        ti === 5 &&
+        ((b.originLane === 'D' && b.y <= PROP_Y + 24) ||
+          (b.y <= PROP_Y + 24 && b.y >= SEAL_TOP + 2 && b.x >= DIV4_3))
+      ) {
+        b.dead = true;
+        this.underlayDirty = true;
+        if (this.rings.length < 36) this.rings.push({ x: 325.5, y: PROP_Y - 8, r: 4, max: 18, col: '#93c5fd' });
+        this.shrine = Math.max(0, this.shrine - rDmg * b.power);
+        if (this.shrine <= 0) {
+          this.shrine = sp.shrineMax;
+          const hx = this.getOpenHeroLaneX(5);
+          this.spawnEquippedHero(sp, hx, CAN_Y - 16, false, '');
+          if (!demo) {
+            sfx.heroSpawn();
+            this.addShake(3.8);
+          }
+        }
+        continue;
+      }
+      if (ti === 5 && (b.originLane === 'A' || b.originLane === 'D') && b.y < SEAL_TOP + 4) {
+        b.dead = true;
         continue;
       }
 
@@ -3814,7 +3864,7 @@ export class BattleScene extends Phaser.Scene {
           baseM = boostLane === 'CENTER' ? rawM + 2 : rawM;
           baseLbl = boostLane === 'CENTER' ? `⚡x${baseM}!` : 'x' + baseM;
           baseCol = boostLane === 'CENTER' ? '#fde047' : rawM >= 6 ? '#c084fc' : '#38bdf8';
-        } else if (b.originLane === 'RIGHT' && (ti === 0 || ti === 5) && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
+        } else if (b.originLane === 'RIGHT' && (ti === 0) && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
           b.tier1Used = true;
           const rawM = swapActive ? this.getSwappedLaneMult(ti, 'RIGHT') : 2;
           baseM = boostLane === 'RIGHT' ? rawM + 2 : rawM;
@@ -3873,7 +3923,7 @@ export class BattleScene extends Phaser.Scene {
       : this.canX < DIV_L
         ? 0
         : this.canX > DIV_R
-          ? ti === 0 || ti === 5
+          ? ti === 0
             ? 2
             : 1
           : 1;
@@ -3906,7 +3956,7 @@ export class BattleScene extends Phaser.Scene {
       blueUpperY /= blueUpperCnt;
     }
 
-    const cs = isFourLane ? [171.5, 248.5, 248.5] : ti === 0 || ti === 5 ? [104, 210, 316] : [104, 210, 210];
+    const cs = isFourLane ? [171.5, 248.5, 248.5] : ti === 0 ? [104, 210, 316] : [104, 210, 210];
     const sps = isFourLane ? [26, 26, 26] : [34, 44, 36];
     const openLanes: number[] = [];
     if (isFourLane) {
@@ -3915,8 +3965,8 @@ export class BattleScene extends Phaser.Scene {
     } else {
       if (this.lRope <= 0) openLanes.push(0);
       if (this.cRope <= 0) openLanes.push(1);
-      if (ti === 0 || ti === 5) openLanes.push(2);
-      if (openLanes.length === 0) openLanes.push(ti === 0 || ti === 5 ? 2 : 0);
+      if (ti === 0) openLanes.push(2);
+      if (openLanes.length === 0) openLanes.push(ti === 0 ? 2 : 0);
     }
 
     let weakLane = openLanes[0];
@@ -4882,7 +4932,7 @@ export class BattleScene extends Phaser.Scene {
       }
 
       // Follow regular soldiers' open route; hero cannot bypass intact ropes (skip ropes/dividers in Hero Arena)
-      const isFourH = ti === 3 || ti === 4;
+      const isFourH = ti === 3 || ti === 4 || ti === 5;
       const openHeroLaneX = this.getOpenHeroLaneX(ti);
       const hitCenterRope =
         !sp.isHeroStage &&
@@ -5640,7 +5690,7 @@ export class BattleScene extends Phaser.Scene {
       if ((ti === 1 || ti === 2) && u.y >= SEAL_TOP + 4) {
         if (u.originLane === 'CENTER') u.x = Math.max(DIV_L + 5, Math.min(DIV_R - 5, u.x));
         else if (u.originLane === 'RIGHT') u.x = Math.max(DIV_R + 5, Math.min(362, u.x));
-      } else if ((ti === 3 || ti === 4) && u.y >= SEAL_TOP + 4) {
+      } else if ((ti === 3 || ti === 4 || ti === 5) && u.y >= SEAL_TOP + 4) {
         if (u.originLane === 'A') u.x = Math.max(58, Math.min(DIV4_1 - 5, u.x));
         else if (u.originLane === 'B') u.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, u.x));
         else if (u.originLane === 'C') u.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, u.x));
@@ -5847,6 +5897,13 @@ export class BattleScene extends Phaser.Scene {
       this.syncPropSprite(this.propLeftImg, 'prop-catapult', 94.5, -18, 66, 74);
       this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
       this.syncPropSprite(this.propRightImg, 'prop-ram-workshop', 325.5, -18, 68, 72);
+    } else if (ti === 5) {
+      this.syncPropSprite(this.propLeftImg, 'prop-bomb-triple', 94.5, -18, 66, 72);
+      this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
+      const eqHero = this.cb.getSave().equippedHero;
+      const shrineKey =
+        eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage') ? 'prop-shrine-archmage' : 'prop-shrine';
+      this.syncPropSprite(this.propRightImg, shrineKey, 325.5, -24, 80, 74);
     } else if (ti === 6) {
       this.syncPropSprite(this.propLeftImg, 'prop-shrine', 104, -22, 74, 72, HERO_SHRINE_Y);
       this.syncPropSprite(this.propCenterImg, 'prop-shrine-archmage', 210, -22, 74, 72, HERO_SHRINE_Y);
@@ -5888,7 +5945,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private getSwappedLaneMult(ti: number, lane: Lane): number {
-    if (ti === 0 || ti === 5) {
+    if (ti === 0) {
       const vals = [4, 6, 2];
       const idx = lane === 'LEFT' ? 0 : lane === 'CENTER' ? 1 : 2;
       return vals[(idx + this.gateSwapShift) % 3];
@@ -5901,7 +5958,7 @@ export class BattleScene extends Phaser.Scene {
     if (ti === 2) {
       return this.gateSwapShift % 2 === 1 ? 3 : 6;
     }
-    // ti === 3 || ti === 4 (4-lane: B=3, C=6)
+    // ti === 3 || ti === 4 || ti === 5 (4-lane: B=3, C=6)
     const vals = [3, 6];
     const idx = lane === 'B' ? 0 : 1;
     return vals[(idx + this.gateSwapShift) % 2];
@@ -6008,7 +6065,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
     const entries: Array<{ wx: number; wy: number; lbl: string }> = [];
-    if (ti === 0 || ti === 5) {
+    if (ti === 0) {
       entries.push(
         { wx: 104, wy: GATE_SIDE_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(ti, 'LEFT')}` },
         { wx: 210, wy: GATE_MID_Y - 12, lbl: `🔀 x${this.getSwappedLaneMult(ti, 'CENTER')}` },
@@ -6372,6 +6429,7 @@ export class BattleScene extends Phaser.Scene {
         turHP: this.turHP,
         turMax: this.turMax,
         shrine: this.shrine,
+        shrineMax: this.spec.shrineMax,
         bombAHP: this.bombAHP,
         bombAMax: this.bombAMax,
         bombDHP: this.bombDHP,
