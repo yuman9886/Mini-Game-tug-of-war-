@@ -344,6 +344,46 @@ export function getHeroDesc(id: HeroKey, rawLv: number): string {
   return `체력 ${hpPct}% · 휩쓸기 반경 ${Math.round(st.radius)}px · 추가 피해 +${st.dmgAdd.toFixed(1)}`;
 }
 
+export function getAvgHeroLv(s: SaveData): number {
+  const owned = s.heroes && s.heroes.length > 0 ? s.heroes : (['paladin'] as HeroKey[]);
+  let sum = 0;
+  for (let i = 0; i < owned.length; i++) {
+    sum += Math.max(1, Math.min(HERO_MAX_LV, Math.floor(s.heroLv?.[owned[i]] ?? 1)));
+  }
+  return Math.max(1, Math.min(HERO_MAX_LV, Math.round(sum / owned.length)));
+}
+
+export interface LancerStats {
+  hpMult: number;
+  dmgAdd: number;
+  chargeSpd: number;
+  chargeHalfW: number;
+  awkChargeHalfW: number;
+  impactRadius: number;
+  bossDmgMult: number;
+  thrustRange: number;
+  thrustCd: number;
+  reChargeCd: number;
+  awkReChargeCd: number;
+}
+
+export function getLancerStats(rawLv: number): LancerStats {
+  const b = Math.max(1, Math.min(HERO_MAX_LV, Math.floor(rawLv || 1))) - 1;
+  return {
+    hpMult: 0.88 + b * 0.08,
+    dmgAdd: 1.0 + b * 0.45,
+    chargeSpd: 145,
+    chargeHalfW: 14,
+    awkChargeHalfW: 18,
+    impactRadius: 44,
+    bossDmgMult: 1.5,
+    thrustRange: 62,
+    thrustCd: 0.75,
+    reChargeCd: 3.8,
+    awkReChargeCd: 2.8,
+  };
+}
+
 function normalizeHeroKey(v: unknown): HeroKey | null {
   if (v === 'paladin' || v === 'archmage' || v === 'bannerman') return v;
   return null;
@@ -425,10 +465,26 @@ export function isRaidStage(st: number): boolean {
   return safeSt % 7 === 0;
 }
 
+export function isHeroStage(st: number): boolean {
+  const safeSt = Math.max(1, Math.floor(st));
+  if (safeSt < 8 || safeSt % 5 === 0 || isRaidStage(safeSt)) return false;
+  const base = Math.floor(safeSt / 8) * 8;
+  if (base < 8) return false;
+  let target = base;
+  while (target % 5 === 0 || isRaidStage(target)) target++;
+  return safeSt === target;
+}
+
 export function getStageGimmicks(st: number): StageGimmicks {
   const safeSt = Math.max(1, Math.floor(st));
   const none: StageGimmicks = { movingBanner: false, cursedBanner: false, goldGoblin: false, windZone: false };
   if (isRaidStage(safeSt)) return none;
+  if (isHeroStage(safeSt)) {
+    if (safeSt >= 16 && getStageMutators(safeSt)[0] !== 'gold_frenzy') {
+      return { movingBanner: false, cursedBanner: false, goldGoblin: true, windZone: false };
+    }
+    return none;
+  }
   if (safeSt <= 5) return none;
   if (safeSt <= 10) return { movingBanner: true, cursedBanner: false, goldGoblin: false, windZone: false };
   if (safeSt <= 15) return { movingBanner: true, cursedBanner: true, goldGoblin: false, windZone: false };
@@ -602,12 +658,16 @@ export function getStageMutators(st: number): MutatorKey[] {
     const raidOrder: MutatorKey[] = ['overdrive', 'iron_front', 'gold_frenzy'];
     return [raidOrder[Math.floor((safeSt - 31) / 7) % raidOrder.length]];
   }
+  if (isHeroStage(safeSt)) {
+    const heroOrder: MutatorKey[] = ['overdrive', 'plague_split', 'iron_front', 'gold_frenzy'];
+    return [heroOrder[Math.floor((safeSt - 31) / 8) % heroOrder.length]];
+  }
   return [order[(safeSt - 31) % 6]];
 }
 
 export function getTwinBossPair(st: number): [FinalBossType, FinalBossType] | null {
   const safeSt = Math.max(1, Math.floor(st));
-  if (isRaidStage(safeSt) || safeSt < 35 || safeSt % 5 !== 0) return null;
+  if (isRaidStage(safeSt) || isHeroStage(safeSt) || safeSt < 35 || safeSt % 5 !== 0) return null;
   const rot = Math.floor((safeSt - 35) / 5) % 3;
   if (rot === 0) return ['behemoth', 'summoner'];
   if (rot === 1) return ['overlord', 'behemoth'];
@@ -628,6 +688,10 @@ export interface StageSpec {
   twinBossPair: [FinalBossType, FinalBossType] | null;
   isSiege: boolean;
   isRaid: boolean;
+  isHeroStage: boolean;
+  heroShrineLeft: number;
+  heroShrineMid: number;
+  heroShrineRight: number;
   raidBossHp: number;
   castleMaxHp: number;
   catapultHp: number;
@@ -692,6 +756,11 @@ export const THEMES: ThemeInfo[] = [
     name: '심연의 왕좌: 거신 토벌전',
     badge: '거신 토벌전 · 제한시간 내 거신 처치 · 약점 ×1.5',
     tip: '<b>심연의 수호 거신</b> 처치 시 승리 · <b>내려찍기 후 약점 ×1.5</b>',
+  },
+  {
+    name: '왕실 영웅단 결전',
+    badge: '영웅전 · 좌 🛡️성기사 · 중 ⚡대마법사 · 우 🔱질풍 랜서',
+    tip: '병사로 <b>3성소 충전</b> → <b>영웅단(최대 8기)</b> 직접 지휘 · 방벽 방어',
   },
 ];
 
@@ -1041,6 +1110,13 @@ export function getThemeCopy(sp: StageSpec): ThemeInfo {
       tip: `<b>수호 거신(${sp.raidBossHp})</b> 처치 시 승리 · <b>내려찍기 후 약점 ×1.5</b>`,
     };
   }
+  if (sp.ti === 6) {
+    return {
+      name: THEMES[6].name,
+      badge: `영웅전 · 좌 🛡️성기사(${sp.heroShrineLeft}) · 중 ⚡대마법사(${sp.heroShrineMid}) · 우 🔱랜서(${sp.heroShrineRight})`,
+      tip: '대포 병사로 <b>3성소 충전</b> · 8기 상한 시 <b>HP 35% 회복+4초 광폭</b>',
+    };
+  }
   return {
     name: THEMES[0].name,
     badge: `병목 x3 · 좌측 x4(HP ${sp.lHP}) · 중앙 x6(HP ${sp.cHP}) · 우측 x2`,
@@ -1052,7 +1128,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const safeSt = Number.isFinite(st) ? Math.max(1, Math.floor(st)) : 1;
   const safeGoldLv = Number.isFinite(goldUpgLv) ? Math.max(1, Math.floor(goldUpgLv)) : 1;
   const isRaid = isRaidStage(safeSt);
-  const ti = isRaid ? 5 : (safeSt - 1) % 5;
+  const isHero = !isRaid && isHeroStage(safeSt);
+  const ti = isRaid ? 5 : isHero ? 6 : (safeSt - 1) % 5;
   const cycle = Math.floor((safeSt - 1) / 5);
   const post10 = Math.max(0, safeSt - 10);
   const effVolSt = Math.min(safeSt, 10);
@@ -1063,11 +1140,12 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     Math.pow(1.13, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.14) * (hard ? 1.14 : 1.0);
   const shrineScale =
     Math.pow(1.16, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.22) * (hard ? 1.18 : 1.0);
+  const heroShrineScale = (1 + Math.min(safeSt - 1, 9) * 0.16 + post10 * 0.1) * (hard ? 1.12 : 1.0);
   const bombScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const ramPowerScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
   const heroHpScale = (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
   const isStage1Theme = ti === 0;
-  const isSiege = !isRaid && ti === 4;
+  const isSiege = !isRaid && !isHero && ti === 4;
   const midRopeBoost = safeSt >= 6 ? 1.1 : 1.0;
   const catapultLateScale = safeSt <= 5 ? 1.0 : Math.pow(1.028, safeSt - 5);
   const bombLateScale =
@@ -1079,13 +1157,24 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1));
   const raidBossHp = Math.round((560 + safeSt * 115) * (hard ? 1.32 : 1) * (1 + post10 * 0.14) * (cardEra ? 1.35 : 1));
   const earlyBossBoost = 1 + 1.8 * Math.pow(Math.max(0, 1 - (safeSt - 1) / 29), 1.6);
+  const baseEliteInterval =
+    safeSt < 4
+      ? 0
+      : safeSt < 10
+        ? Math.max(8.0, 12.5 - (safeSt - 4) * 0.75)
+        : Math.max(3.5, 5.6 - post10 * 0.25);
   return {
     ti,
     neck: 3,
-    van: Math.round((isRaid ? 4 : ti === 4 ? 22 : 28) * volScale),
-    baseRate: Math.round((isRaid ? 2.2 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : ti === 3 ? 11.0 : 10.0) * volScale),
-    peakRate: Math.round((isRaid ? 5.6 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : ti === 3 ? 34 : 30) * volScale),
-    duration: isRaid ? 45 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
+    van: Math.round((isRaid ? 4 : isHero ? 18 : ti === 4 ? 22 : 28) * volScale),
+    baseRate: Math.round(
+      (isRaid ? 2.2 : isHero ? 6.8 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : ti === 3 ? 11.0 : 10.0) *
+        volScale,
+    ),
+    peakRate: Math.round(
+      (isRaid ? 5.6 : isHero ? 19 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : ti === 3 ? 34 : 30) * volScale,
+    ),
+    duration: isRaid ? 45 : isHero ? 34 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
     hard,
     hasOverlord: isRaid ? false : hard || safeSt >= 10,
     hasTier4: safeSt >= 10,
@@ -1093,6 +1182,10 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     twinBossPair: getTwinBossPair(safeSt),
     isSiege,
     isRaid,
+    isHeroStage: isHero,
+    heroShrineLeft: Math.round(14 * heroShrineScale),
+    heroShrineMid: Math.round(16 * heroShrineScale),
+    heroShrineRight: Math.round(12 * heroShrineScale),
     raidBossHp,
     castleMaxHp,
     catapultHp: Math.max(10, Math.round(13 * bombScale * 0.85 * catapultLateScale)),
@@ -1100,12 +1193,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     ramChargeMax: Math.round(16 * shrineScale),
     ramHp: Math.round(52 * ramPowerScale),
     ramCastleDmg: Math.max(60, Math.round(castleMaxHp * 0.16)),
-    eliteInterval:
-      safeSt < 4
-        ? 0
-        : safeSt < 10
-          ? Math.max(8.0, 12.5 - (safeSt - 4) * 0.75)
-          : Math.max(3.5, 5.6 - post10 * 0.25),
+    eliteInterval: isHero && baseEliteInterval > 0 ? Math.max(2.8, baseEliteInterval * 0.78) : baseEliteInterval,
     eliteHp: Math.round((8 + safeSt * 1.6) * (hard ? 1.25 : 1) * (1 + post10 * 0.22) * (cardEra ? 1.32 : 1)),
     eliteCleaveMax: Math.min(10, 4 + Math.floor(safeSt / 4)),
     enemyHpMult: (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0),
@@ -1125,7 +1213,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
         earlyBossBoost,
     ),
     finalBossType: safeSt % 3 === 1 ? 'behemoth' : safeSt % 3 === 2 ? 'summoner' : 'overlord',
-    cHP: Math.round(baseCenterHp * topRopeScale * midRopeBoost),
+    cHP: isHero ? 0 : Math.round(baseCenterHp * topRopeScale * midRopeBoost),
     lHP: ti === 0 || ti === 5 ? Math.round(14 * propScale * midRopeBoost) : 0,
     turHP: Math.round(26 * propScale),
     turReinforce: 6 + cycle * 2 + (hard ? 1 : 0),
@@ -1157,7 +1245,7 @@ export function getEnemySpawnRate(sp: StageSpec, timeSec: number): number {
 export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.random()): number {
   if (!Number.isFinite(timeSec) || timeSec <= 0) return 1;
   const rampDur = Math.max(1, sp.duration);
-  const p = Math.min(1, timeSec / rampDur + sp.rampShift * 0.5);
+  const p = Math.min(1, timeSec / rampDur + sp.rampShift * 0.5 + (sp.isHeroStage ? 0.14 : 0));
   if (sp.hasTier4) {
     let baseHp = 1;
     if (p < 0.25) baseHp = 1;
@@ -1186,6 +1274,13 @@ export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.ran
 }
 
 export function wallBounds(ti: number, y: number): [number, number] {
+  if (ti === 6) {
+    if (y <= 460) {
+      const t = Math.max(0, Math.min(1, (y - 122) / (460 - 122)));
+      return [68 - 10 * t, 352 + 10 * t];
+    }
+    return [58, 362];
+  }
   if (ti === 3 || ti === 4) {
     const funnelStart = NECK_Y - 94;
     const expandEnd = NECK_Y + 26;

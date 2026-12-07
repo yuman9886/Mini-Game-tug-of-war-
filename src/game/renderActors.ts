@@ -56,6 +56,7 @@ export interface DynamicOverlayState {
     paladin?: boolean;
     archmage?: boolean;
     bannerman?: boolean;
+    lancer?: boolean;
     ram?: boolean;
   };
   bannerMovingImg?: HTMLImageElement | null;
@@ -713,6 +714,31 @@ export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, tim
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 1.6;
     ctx.strokeRect(10, -50, 16, 14);
+  } else if (hr.heroType === 'lancer') {
+    // Fallback Gale Lancer emerald-silver armor + long charging spear
+    ctx.fillStyle = '#065f46';
+    rRect(ctx, -10, -24, 20, 24, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#6ee7b7';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(0, -30, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(10, 4);
+    ctx.lineTo(13, -52);
+    ctx.stroke();
+    ctx.fillStyle = '#a7f3d0';
+    ctx.beginPath();
+    ctx.moveTo(13, -60);
+    ctx.lineTo(17, -48);
+    ctx.lineTo(9, -48);
+    ctx.closePath();
+    ctx.fill();
   } else {
   // 3D Plumed Paladin Helmet
   const helmGrad = ctx.createRadialGradient(-2.5, -33, 1.2, 0, -30, 9.5);
@@ -747,10 +773,20 @@ export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, tim
     g.addColorStop(0.55, '#f59e0b');
     g.addColorStop(1, '#fef08a');
     ctx.fillStyle = g;
+  } else if (hr.heroType === 'lancer') {
+    const g = ctx.createLinearGradient(p.x - barW * 0.5, hy, p.x + barW * 0.5, hy);
+    g.addColorStop(0, '#10b981');
+    g.addColorStop(1, '#6ee7b7');
+    ctx.fillStyle = g;
   } else {
     ctx.fillStyle = '#facc15';
   }
   ctx.fillRect(p.x - barW * 0.5, hy, barW * ratio, 4);
+  if (hr.furyTimer && hr.furyTimer > 0) {
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(p.x - barW * 0.5 - 1.5, hy - 1.5, barW + 3, 7);
+  }
 }
 
 
@@ -1412,7 +1448,9 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
           ? !!skipActorBody?.archmage
           : a.hero.heroType === 'bannerman'
             ? !!skipActorBody?.bannerman
-            : !!skipActorBody?.paladin;
+            : a.hero.heroType === 'lancer'
+              ? !!skipActorBody?.lancer
+              : !!skipActorBody?.paladin;
       drawPaladinHero(ctx, a.hero, st.timeSec, skipH);
     } else if (a.kind === 'ram' && a.ram) {
       drawBatteringRam(ctx, a.ram, st.timeSec, !!skipActorBody?.ram);

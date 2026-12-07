@@ -74,15 +74,23 @@ export interface LightningArcFx {
   awk: boolean;
 }
 
+export type UnitHeroType = HeroKey | 'lancer';
+
 export interface HeroUnit {
   x: number;
   y: number;
   hp: number;
   max: number;
   awk: boolean;
-  heroType?: HeroKey;
+  heroType?: UnitHeroType;
   auraT?: number;
   cloneCd?: number;
+  furyTimer?: number;
+  lancerState?: 'charge' | 'fight';
+  lancerChargeCd?: number;
+  lancerTx?: number;
+  lancerTy?: number;
+  lancerHitIds?: Set<number>;
   cd: number;
   sw: number;
   dead: boolean;
@@ -187,6 +195,7 @@ export interface BattleResult {
   win: boolean;
   isSiege?: boolean;
   isRaid?: boolean;
+  isHeroStage?: boolean;
   raidTimeout?: boolean;
   timeSec: number;
   stars: number;
@@ -200,6 +209,7 @@ export interface BriefingInfo {
   hard: boolean;
   isSiege: boolean;
   isRaid?: boolean;
+  isHeroStage?: boolean;
   raidBossHp?: number;
   duration: number;
   castleMaxHp: number;
@@ -242,6 +252,9 @@ export const HERO_CLEAVE_DIST = (48 + (RED_HIT_RAD - BLUE_HIT_RAD)) * 1.3 * 0.8;
 export const HERO_BODY_RAD = 17;
 export const HERO_COLLIDE_DIST = HERO_BODY_RAD + RED_HIT_RAD;
 export const HERO_MIN_Y = 210;
+export const HERO_WALL_Y = 460;
+export const HERO_SHRINE_Y = 532;
+export const MAX_ARENA_HEROES = 8;
 export const SIEGE_GATE_Y = 194;
 export const MOVING_BANNER_Y = 594;
 export const GOBLIN_Y = 626;
