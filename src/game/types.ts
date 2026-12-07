@@ -233,6 +233,7 @@ export interface BattleCallbacks {
   onSynergy?: (syn: SynergyDef) => void;
   onMutatorsChange?: (muts: MutatorKey[]) => void;
   onBriefing?: (info: BriefingInfo) => void;
+  onGemPendingArm?: () => void;
 }
 
 export const CELL = 12;

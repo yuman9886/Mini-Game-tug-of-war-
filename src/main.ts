@@ -56,6 +56,18 @@ import {
 import type { SaveData, UpgradeKey, SkillKey, CannonKey, HeroKey, MutatorKey, AchieveTrackId } from './game/stages';
 import { TACTICAL_CARDS, CARD_SYNERGIES, CARD_MAP } from './game/cards';
 import { CODEX_BOSSES, CODEX_MODES, CODEX_GIMMICKS } from './game/codex';
+import {
+  MAX_POWER_GEMS,
+  GEM_REFILL_MS,
+  GEM_PENDING_SEC,
+  AD_REWARD_ENABLED,
+  syncPowerGems,
+  consumePowerGem,
+  refillPowerGemsFull,
+  formatGemTimer,
+  requestRewardedAd,
+} from './game/powerGem';
+import type { PowerGemSyncResult } from './game/powerGem';
 import { BattleScene } from './game/BattleScene';
 import type {
   HudSnapshot,
@@ -106,6 +118,8 @@ const setText = (id: string, text: string): void => {
   if (el) el.textContent = text;
 };
 
+const isDevGemFree = (): boolean => isDevUrlFlag() || isDevSandbox();
+
 let S: SaveData = loadSave();
 sfx.setMuted(S.muted);
 const RESET_BTN_LABEL = '🔄 강화 초기화';
@@ -122,6 +136,19 @@ let tutActive = false;
 
 function save(): void {
   writeSave(S);
+}
+
+const initGemSync = syncPowerGems(S);
+let f5GemDeducted = false;
+if (S.gemPending) {
+  S.gemPending = false;
+  if (!isDevGemFree()) {
+    consumePowerGem(S);
+    f5GemDeducted = true;
+  }
+  save();
+} else if (initGemSync.changed) {
+  save();
 }
 
 function clearTimers(): void {
@@ -473,7 +500,110 @@ function showIconPopover(el: HTMLElement): void {
   arrowEl.style.left = `${Math.round(arrowLeft)}px`;
 }
 
+function renderGemIcon(full: boolean, cls = 'gem-ic-img'): string {
+  const file = full ? 'icon-gem-full.webp' : 'icon-gem-empty.webp';
+  const fb = full ? '<span class="gem-fb hidden">💎</span>' : '<span class="gem-fb gem-fb-empty hidden">◇</span>';
+  return `<img class="${cls}" src="${uiAssetUrl(file)}" alt="" onerror="this.style.display='none';this.nextElementSibling?.classList.remove('hidden')" />${fb}`;
+}
+
+function renderGemModal(st: PowerGemSyncResult): void {
+  const slotsEl = $id('gemModalSlots');
+  if (slotsEl) {
+    const pct =
+      st.gems >= MAX_POWER_GEMS
+        ? 100
+        : Math.max(0, Math.min(100, Math.round(((GEM_REFILL_MS - st.nextMs) / GEM_REFILL_MS) * 100)));
+    const html: string[] = [];
+    for (let i = 0; i < MAX_POWER_GEMS; i++) {
+      const full = i < st.gems;
+      const progHtml =
+        !full && i === st.gems
+          ? `<div class="gem-slot-prog"><div class="gem-slot-prog-fill" style="width:${pct}%"></div></div>`
+          : '';
+      html.push(
+        `<div class="gem-slot ${full ? 'is-full' : 'is-empty'}">${renderGemIcon(full, 'gem-ic-lg')}${progHtml}</div>`,
+      );
+    }
+    slotsEl.innerHTML = html.join('');
+  }
+  setText(
+    'gemModalTimer',
+    st.gems >= MAX_POWER_GEMS
+      ? `✅ 파워젬 가득 참 (${MAX_POWER_GEMS}/${MAX_POWER_GEMS})`
+      : `⏱️ 다음 충전 ${formatGemTimer(st.nextMs)} · 전체 충전 ${formatGemTimer(st.fullMs)}`,
+  );
+  const adBtn = $id('btnAdRefillGem') as HTMLButtonElement | null;
+  const soonTag = $id('gemAdSoonTag');
+  if (adBtn) {
+    const isFull = st.gems >= MAX_POWER_GEMS;
+    const labelSpan = adBtn.firstElementChild as HTMLElement | null;
+    if (labelSpan) {
+      labelSpan.textContent = isFull
+        ? '✅ 이미 가득 찼습니다'
+        : `📺 광고 보고 풀충전 (${MAX_POWER_GEMS}/${MAX_POWER_GEMS})`;
+    }
+    adBtn.className = isFull ? 'b-off gem-ad-btn' : 'b-emerald gem-ad-btn';
+    adBtn.disabled = isFull;
+  }
+  if (soonTag) {
+    const showSoon = !AD_REWARD_ENABLED && !isDevGemFree() && st.gems < MAX_POWER_GEMS;
+    soonTag.classList.toggle('hidden', !showSoon);
+  }
+}
+
+function syncGemUI(): void {
+  const st = syncPowerGems(S);
+  if (st.changed) save();
+
+  const barEl = $id('gemBar');
+  const iconsEl = $id('gemBarIcons');
+  if (iconsEl) {
+    let html = '';
+    for (let i = 0; i < MAX_POWER_GEMS; i++) {
+      html += renderGemIcon(i < st.gems, 'gem-ic-img');
+    }
+    if (iconsEl.dataset.gems !== String(st.gems)) {
+      iconsEl.dataset.gems = String(st.gems);
+      iconsEl.innerHTML = html;
+    }
+  }
+  setText('gemBarTimer', st.gems >= MAX_POWER_GEMS ? 'MAX' : formatGemTimer(st.nextMs));
+  setText('gemBarPlus', st.gems <= 0 ? '충전' : '+');
+  barEl?.classList.toggle('is-empty', st.gems <= 0);
+
+  const startBtn = $id('btnStartGame');
+  if (startBtn) {
+    if (!isDevGemFree() && st.gems <= 0) {
+      startBtn.textContent = `💎 파워젬 부족 (${formatGemTimer(st.nextMs)}) · 충전`;
+      startBtn.className = 'b-red';
+    } else {
+      startBtn.textContent = '⚔️ 전투 시작';
+      startBtn.className = 'b-gold';
+    }
+  }
+
+  const resModal = $id('resultModal');
+  if (resModal && !resModal.classList.contains('hidden') && !lastWin) {
+    const resMain = $id('btnResMain');
+    if (resMain) {
+      if (!isDevGemFree() && st.gems <= 0) {
+        resMain.textContent = `💎 파워젬 충전 (${formatGemTimer(st.nextMs)})`;
+        resMain.className = 'b-red';
+      } else {
+        resMain.textContent = '⚔️ 다시 도전';
+        resMain.className = 'b-gold';
+      }
+    }
+  }
+
+  const gemModal = $id('gemModal');
+  if (gemModal && !gemModal.classList.contains('hidden')) {
+    renderGemModal(st);
+  }
+}
+
 function syncUI(): void {
+  syncGemUI();
   const sp = getSpec(S.stage, S.hard, S.upg.gold);
   const th = getThemeCopy(sp);
   setText('lobbyGold', formatGold(S.gold));
@@ -934,12 +1064,20 @@ function handleFinish(res: BattleResult): void {
   $id('cardModal')?.classList.add('hidden');
   $id('achieveModal')?.classList.add('hidden');
   $id('codexModal')?.classList.add('hidden');
+  $id('gemModal')?.classList.add('hidden');
   $id('skillDock')?.classList.add('hidden');
   resetHudCards();
   lastWin = res.win;
   $id('game-root')?.classList.add('locked');
   sfx.setBgmDucked(false);
   sfx.setBgmTrack('lobby');
+
+  S.gemPending = false;
+  syncPowerGems(S);
+  const devFree = isDevGemFree();
+  if (!res.win && !devFree) {
+    consumePowerGem(S);
+  }
 
   let cBonus = 0;
   if (res.win) {
@@ -1013,7 +1151,23 @@ function handleFinish(res: BattleResult): void {
           ? '하단 3성소로 영웅단을 빠르게 소환해 방벽을 사수하세요!'
           : '열린 공격로 방어와 배수/기물 공략을 조합해 재도전하세요!',
   );
-  setText('btnResMain', res.win ? '다음 스테이지 ▶' : '⚔️ 다시 도전');
+  const resGemBadge = $id('resGemBadge');
+  if (resGemBadge) {
+    if (res.win) {
+      resGemBadge.textContent = `💎 승리 보너스 · 파워젬 보존 (${S.powerGems}/${MAX_POWER_GEMS})`;
+      resGemBadge.className = 'res-gem-badge is-safe';
+    } else {
+      resGemBadge.textContent = devFree
+        ? `🛠️ 테스트 모드 · 파워젬 차감 면제 (${S.powerGems}/${MAX_POWER_GEMS})`
+        : `💎 파워젬 -1 (남은 ${S.powerGems}/${MAX_POWER_GEMS})`;
+      resGemBadge.className = devFree ? 'res-gem-badge is-safe' : 'res-gem-badge is-loss';
+    }
+  }
+  const resMainBtn = $id('btnResMain');
+  if (resMainBtn) {
+    resMainBtn.className = 'b-gold';
+    resMainBtn.textContent = res.win ? '다음 스테이지 ▶' : '⚔️ 다시 도전';
+  }
 
   setText('rcTime', `${res.timeSec.toFixed(1)}초`);
   setText('rcKills', `${res.kills.toLocaleString()}명`);
@@ -1021,6 +1175,7 @@ function handleFinish(res: BattleResult): void {
   setText('rcClearGold', `+${formatGold(cBonus)}`);
   setText('rcTotal', `+${formatGold(res.killGold + cBonus)} 🪙`);
   $id('resultModal')?.classList.remove('hidden');
+  syncGemUI();
 }
 
 const battleScene = new BattleScene({
@@ -1037,6 +1192,12 @@ const battleScene = new BattleScene({
   },
   onMutatorsChange: renderHudMutatorChips,
   onBriefing: showBriefModal,
+  onGemPendingArm: () => {
+    if (!isDevGemFree() && !S.gemPending) {
+      S.gemPending = true;
+      save();
+    }
+  },
   onPlayerMove: () => {
     if (tutActive) {
       if (tutTimer !== null) window.clearTimeout(tutTimer);
@@ -1798,6 +1959,7 @@ function launchBattleNow(): void {
   $id('leaderboardModal')?.classList.add('hidden');
   $id('achieveModal')?.classList.add('hidden');
   $id('codexModal')?.classList.add('hidden');
+  $id('gemModal')?.classList.add('hidden');
   $id('resultModal')?.classList.add('hidden');
   $id('pauseModal')?.classList.add('hidden');
   $id('briefModal')?.classList.add('hidden');
@@ -1821,6 +1983,8 @@ function launchBattleNow(): void {
     $id('tutOverlay')?.classList.add('hidden');
   }
 }
+
+let adRefillBusy = false;
 
 const actions: Record<string, () => void> = {
   tabPortal: () => showPortal(),
@@ -1848,6 +2012,61 @@ const actions: Record<string, () => void> = {
   },
   closeCodex: () => {
     $id('codexModal')?.classList.add('hidden');
+  },
+  openGemModal: () => {
+    disarmUpgradeReset();
+    hideIconPopover();
+    const st = syncPowerGems(S);
+    if (st.changed) save();
+    renderGemModal(st);
+    $id('gemModal')?.classList.remove('hidden');
+  },
+  closeGemModal: () => {
+    $id('gemModal')?.classList.add('hidden');
+  },
+  adRefillGems: () => {
+    if (adRefillBusy) return;
+    const st = syncPowerGems(S);
+    if (st.changed) save();
+    if (st.gems >= MAX_POWER_GEMS) {
+      renderGemModal(st);
+      return;
+    }
+    adRefillBusy = true;
+    void requestRewardedAd('gem_refill', isDevGemFree())
+      .then((res) => {
+        if (res.rewarded) {
+          refillPowerGemsFull(S);
+          save();
+          syncUI();
+          sfx.goblinKill();
+          showToast('💎 파워젬이 가득 충전되었습니다! (3/3)');
+        } else if (res.reason === 'unavailable') {
+          showToast('📺 광고 충전 기능은 곧 오픈됩니다! (5분마다 1개 자동 충전)');
+        }
+      })
+      .finally(() => {
+        adRefillBusy = false;
+      });
+  },
+  devGemFull: () => {
+    enterDevSandbox(S);
+    refillPowerGemsFull(S);
+    S.gemPending = false;
+    save();
+    syncUI();
+    syncDevUI();
+    showToast('💎 파워젬 풀충전 (3/3)');
+  },
+  devGemZero: () => {
+    enterDevSandbox(S);
+    S.powerGems = 0;
+    S.gemUpdatedAt = Date.now();
+    S.gemPending = false;
+    save();
+    syncUI();
+    syncDevUI();
+    showToast('💎 파워젬 0으로 설정 (5분 타이머 시작)');
   },
   codexTabBoss: () => {
     codexTab = 'boss';
@@ -2000,6 +2219,21 @@ const actions: Record<string, () => void> = {
     const next = !battleScene.isPaused();
     battleScene.setPaused(next);
     setText('btnPause', next ? '▶️' : '⏸️');
+    if (next) {
+      const note = $id('pauseGemNote');
+      if (note) {
+        if (isDevGemFree()) {
+          note.textContent = '🛠️ 테스트 모드 · 후퇴 시 파워젬 무차감';
+          note.className = 'pause-gem-note is-safe';
+        } else if (battleScene.getBattleTimeSec() > GEM_PENDING_SEC) {
+          note.textContent = '⚠️ 3초 이후 후퇴 시 파워젬 1개 소모';
+          note.className = 'pause-gem-note is-warn';
+        } else {
+          note.textContent = '✅ 3초 이내 후퇴는 파워젬 무소모';
+          note.className = 'pause-gem-note is-safe';
+        }
+      }
+    }
     $id('pauseModal')?.classList.toggle('hidden', !next);
   },
   pauseResume: () => {
@@ -2061,6 +2295,12 @@ const actions: Record<string, () => void> = {
     showToast(`🔄 강화 초기화 완료! +${formatGold(refunded)}🪙 전액 환급!`);
   },
   startGame: () => {
+    const gemSt = syncPowerGems(S);
+    if (gemSt.changed) save();
+    if (!isDevGemFree() && gemSt.gems <= 0) {
+      actions.openGemModal();
+      return;
+    }
     const gm = getStageGimmicks(S.stage);
     const activeKeys: GimmickTipKey[] = [];
     if (isHeroStage(S.stage)) activeKeys.push('heroStage');
@@ -2135,6 +2375,12 @@ const actions: Record<string, () => void> = {
     $id('gimmickModal')?.classList.remove('hidden');
   },
   retreat: () => {
+    const elapsedBattle = battleScene.getBattleTimeSec();
+    S.gemPending = false;
+    if (!isDevGemFree() && elapsedBattle > GEM_PENDING_SEC) {
+      consumePowerGem(S);
+      showToast('💎 중도 후퇴로 파워젬 1개가 소모되었습니다.');
+    }
     clearTimers();
     hideBanner();
     sfx.setBgmDucked(false);
@@ -2153,6 +2399,7 @@ const actions: Record<string, () => void> = {
     $id('leaderboardModal')?.classList.add('hidden');
     $id('achieveModal')?.classList.add('hidden');
     $id('codexModal')?.classList.add('hidden');
+    $id('gemModal')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
     $id('briefModal')?.classList.add('hidden');
     $id('cardModal')?.classList.add('hidden');
@@ -2160,10 +2407,19 @@ const actions: Record<string, () => void> = {
     $id('shareModal')?.classList.add('hidden');
     $id('mainShell')?.classList.remove('hidden');
     battleScene.startDemo(S.stage);
+    syncUI();
     showStageSelect(false);
   },
   modalPrimary: () => {
     const won = lastWin;
+    if (!won) {
+      const st = syncPowerGems(S);
+      if (st.changed) save();
+      if (!isDevGemFree() && st.gems <= 0) {
+        actions.openGemModal();
+        return;
+      }
+    }
     lastWin = false;
     if (won) S.stage = Math.min(S.unlocked, S.stage + 1);
     save();
@@ -2440,6 +2696,10 @@ document.addEventListener('click', (e) => {
     actions.closeCodex();
     return;
   }
+  if (target && target.id === 'gemModal') {
+    actions.closeGemModal();
+    return;
+  }
   const claimBtn = target?.closest?.('button[data-claim-ach]') as HTMLButtonElement | null;
   if (claimBtn) {
     const achId = claimBtn.getAttribute('data-claim-ach');
@@ -2509,12 +2769,17 @@ window.addEventListener('scroll', hideIconPopover, true);
 window.addEventListener('blur', hideIconPopover);
 document.addEventListener('visibilitychange', () => {
   sfx.setBgmPausedByVisibility(document.hidden);
+  if (!document.hidden) syncGemUI();
 });
 window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
 
 showPortal();
 syncUI();
 syncDevUI();
+window.setInterval(syncGemUI, 1000);
+if (f5GemDeducted) {
+  showToast('💎 이전 전투 비정상 종료로 파워젬 1개가 차감되었습니다.');
+}
 
 void fetchRemoteResetEpoch().then((remoteEpoch) => {
   if (remoteEpoch !== null && remoteEpoch > getLocalResetEpoch()) {

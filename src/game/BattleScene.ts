@@ -151,6 +151,7 @@ export class BattleScene extends Phaser.Scene {
   private twinBossKills = 0;
   private nextEliteSec = 99999;
   private waveEliteCd = 0;
+  private gemPendingFired = false;
   private deepestRedY = 122;
 
   private spec: StageSpec;
@@ -1183,6 +1184,7 @@ export class BattleScene extends Phaser.Scene {
     this.skillCDs = { freeze: 0, poison: 0, meteor: 0 };
     this.freezeTimer = 0;
     this.waveEliteCd = 0;
+    this.gemPendingFired = false;
     this.draftPaused = false;
     this.briefingPaused = !demo;
     this.draftsOffered = 0;
@@ -2442,6 +2444,10 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  public getBattleTimeSec(): number {
+    return this.mode === 'PLAYING' ? this.timeSec : 0;
+  }
+
   private stepSim(dt: number, runSeparate = true): void {
     const s = this.cb.getSave();
     const sp = this.spec;
@@ -2450,6 +2456,10 @@ export class BattleScene extends Phaser.Scene {
     this.timeSec += dt;
     this.castleFlash = Math.max(0, this.castleFlash - dt * 3.5);
     if (this.waveEliteCd > 0) this.waveEliteCd = Math.max(0, this.waveEliteCd - dt);
+    if (!demo && !this.gemPendingFired && this.timeSec >= 3.0) {
+      this.gemPendingFired = true;
+      this.cb.onGemPendingArm?.();
+    }
 
     if (demo) {
       const tx =

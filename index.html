@@ -86,6 +86,14 @@
         </div>
       </div>
 
+      <div class="gem-bar-row">
+        <button type="button" id="gemBar" data-act="openGemModal" class="gem-bar" title="파워젬 충전소">
+          <span id="gemBarIcons" class="gem-bar-icons"></span>
+          <span id="gemBarTimer" class="gem-bar-timer">MAX</span>
+          <span id="gemBarPlus" class="gem-bar-plus">+</span>
+        </button>
+      </div>
+
       <!-- Main Portal Home Screen -->
       <div id="screenMainHome" class="screen home-hub">
         <div class="home-logo-wrap">
@@ -154,7 +162,7 @@
             <div class="well" style="padding:5px 2px"><div style="font-size:9.5px;color:#d6b28d">전리품</div><div id="statGold" style="font-size:11.5px;font-weight:800;color:#fef3c7">100%</div></div>
           </div>
         </div>
-        <button type="button" data-act="startGame" class="b-gold" style="width:100%;padding:14px;font-size:18px;border-radius:16px">⚔️ 전투 시작</button>
+        <button type="button" id="btnStartGame" data-act="startGame" class="b-gold" style="width:100%;padding:14px;font-size:18px;border-radius:16px">⚔️ 전투 시작</button>
       </div>
 
       <div id="screenUpgrade" class="screen hidden">
@@ -339,6 +347,7 @@
           <button type="button" data-act="pauseRestart" class="b-blue" style="padding:9px;font-size:12px">🔄 다시 시작</button>
           <button type="button" data-act="retreat" class="b-wood" style="padding:9px;font-size:12px">🏰 사령부</button>
         </div>
+        <div id="pauseGemNote" class="pause-gem-note"></div>
       </div>
     </div>
 
@@ -393,6 +402,7 @@
         <div id="resSign" class="ribbon">🏆 전투 승리!</div>
         <div id="resStars" style="font-size:24px;letter-spacing:4px;margin:-2px 0 4px;color:#fbbf24;text-shadow:0 2px 0 #261409">★★★</div>
         <div id="resSub" style="font-size:12px;color:#fef3c7;font-weight:700;margin-bottom:8px">적 군단을 완벽히 섬멸했습니다!</div>
+        <div id="resGemBadge" class="res-gem-badge hidden"></div>
         <div class="well" style="padding:10px 12px;margin-bottom:11px">
           <div class="rc-row"><span>전투 시간</span><span id="rcTime">0.0초</span></div>
           <div class="rc-row"><span>처치 적군</span><span id="rcKills">0명</span></div>
@@ -473,6 +483,25 @@
       </div>
     </div>
 
+    <!-- Power Gem Refill Modal -->
+    <div id="gemModal" class="modal-bg hidden" style="z-index:59">
+      <div class="wood modal-box gem-modal-box">
+        <div class="ribbon">💎 왕실 파워젬</div>
+        <div id="gemModalSlots" class="gem-slots"></div>
+        <div id="gemModalTimer" class="gem-modal-timer">✅ 파워젬 가득 참 (3/3)</div>
+        <div class="gem-rules">
+          <span class="eff-chip is-buff">🏆 클리어 시 무소모</span>
+          <span class="eff-chip is-warn">💀 패배 시 -1</span>
+          <span class="eff-chip is-gold">⏱️ 5분마다 +1</span>
+        </div>
+        <button type="button" id="btnAdRefillGem" data-act="adRefillGems" class="b-emerald gem-ad-btn">
+          <span>📺 광고 보고 풀충전 (3/3)</span>
+          <span id="gemAdSoonTag" class="gem-soon-tag">준비중</span>
+        </button>
+        <button type="button" data-act="closeGemModal" class="b-wood" style="width:100%;padding:9px;font-size:12px;margin-top:7px">닫기</button>
+      </div>
+    </div>
+
     <!-- Developer Test Mode Modal -->
     <div id="devModal" class="modal-bg hidden" style="z-index:65">
       <div class="wood modal-box dev-modal-box">
@@ -503,6 +532,12 @@
         <div class="dev-grid cols2">
           <button type="button" data-act="devAllMax" class="b-gold">🔥 올 MAX 풀강</button>
           <button type="button" data-act="devMaxStars" class="b-blue">⭐ 전 스테이지 3별</button>
+        </div>
+
+        <div class="dev-sec-title">💎 파워젬</div>
+        <div class="dev-grid cols2">
+          <button type="button" data-act="devGemFull" class="b-emerald">💎 젬 풀충전(3/3)</button>
+          <button type="button" data-act="devGemZero" class="b-red">💎 젬 0으로 설정</button>
         </div>
 
         <div class="dev-sec-title">⚔️ 전투 치트</div>

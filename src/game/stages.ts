@@ -433,6 +433,9 @@ export interface SaveData {
   soldierHpLv: number;
   achieveTiers: Record<AchieveTrackId, number>;
   stats: SaveStats;
+  powerGems: number;
+  gemUpdatedAt: number;
+  gemPending: boolean;
 }
 
 export interface ThemeInfo {
@@ -817,6 +820,9 @@ export function defaultSave(): SaveData {
     soldierHpLv: 1,
     achieveTiers: { stage: 0, star: 0, kills: 0, boss: 0, siege: 0, raid: 0, hero: 0 },
     stats: { totalKills: 0, bossKills: 0, siegeClears: 0, raidClears: 0, heroClears: 0 },
+    powerGems: 3,
+    gemUpdatedAt: 0,
+    gemPending: false,
   };
 }
 
@@ -1101,6 +1107,11 @@ export function loadSave(): SaveData {
           heroClears: cleanInt(raw.stats.heroClears),
         };
       }
+      const rawGems = Number(raw.powerGems);
+      s.powerGems = Number.isFinite(rawGems) ? Math.max(0, Math.min(3, Math.floor(rawGems))) : 3;
+      const rawGemTs = Number(raw.gemUpdatedAt);
+      s.gemUpdatedAt = Number.isFinite(rawGemTs) && rawGemTs >= 0 ? Math.floor(rawGemTs) : 0;
+      s.gemPending = Boolean(raw.gemPending);
     }
   } catch {
     // ignore corrupted save
