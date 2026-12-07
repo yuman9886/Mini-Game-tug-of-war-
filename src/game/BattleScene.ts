@@ -1854,7 +1854,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     if (bossType === 'summoner') {
-      const hp = forcedHp !== undefined ? forcedHp : Math.round(sp.overlordHp * 1.1 * hpScale);
+      const hp = forcedHp !== undefined ? forcedHp : Math.round(sp.overlordHp * 1.4 * hpScale);
       this.red.push({
         x: bx,
         y: by,
@@ -1870,7 +1870,8 @@ export class BattleScene extends Phaser.Scene {
         bossType: 'summoner',
         bossPhase: 'walk',
         bossPhaseT: 0,
-        bossSkillCD: 2.4,
+        bossSkillCD: sp.isHeroStage ? 2.4 : 1.6,
+        bossCastCount: 0,
         animPhase: 0,
         dead: false,
       });
@@ -4470,22 +4471,24 @@ export class BattleScene extends Phaser.Scene {
       if (r.isBoss && r.bossType === 'summoner' && !r.dead) {
         const phaseDt = !demo && this.freezeTimer > 0 ? dt * 0.35 : dt;
         const ph = r.bossPhase ?? 'walk';
+        const maxSummoned = sp.isHeroStage ? 4 : 6;
+        const castYLimit = sp.isHeroStage ? HERO_WALL_Y - 70 : NECK_Y - 12;
         if (ph === 'walk') {
-          r.bossSkillCD = (r.bossSkillCD ?? 2.4) - dt;
-          if (r.bossSkillCD <= 0 && r.y < (sp.isHeroStage ? HERO_WALL_Y - 70 : NECK_Y - 28)) {
+          r.bossSkillCD = (r.bossSkillCD ?? (sp.isHeroStage ? 2.4 : 1.6)) - dt;
+          if (r.bossSkillCD <= 0 && r.y < castYLimit) {
             let livingSummonedElites = 0;
             for (let si = 0; si < this.red.length; si++) {
               const sr = this.red[si];
               if (!sr.dead && sr.summonedByBoss && sr.isElite) livingSummonedElites++;
             }
-            if (livingSummonedElites < 4) {
+            if (livingSummonedElites < maxSummoned) {
               const ty = sp.isHeroStage
                 ? Math.min(HERO_WALL_Y - 40, 240 + Math.random() * 90)
                 : NECK_Y - 30 + Math.random() * 34;
               const wbT = wallBounds(ti, ty);
               const tx = wbT[0] + 22 + Math.random() * Math.max(10, wbT[1] - wbT[0] - 44);
               r.bossPhase = 'cast';
-              r.bossPhaseT = 0.95;
+              r.bossPhaseT = sp.isHeroStage ? 0.95 : 0.75;
               r.bossTargetX = tx;
               r.bossTargetY = ty;
               if (!demo) sfx.summonerCast();
@@ -4495,18 +4498,56 @@ export class BattleScene extends Phaser.Scene {
         } else if (ph === 'cast') {
           r.bossPhaseT = (r.bossPhaseT ?? 0) - phaseDt;
           if (r.bossPhaseT <= 0) {
-            this.voidOrbs.push({
-              x: r.x,
-              y: r.y - 16,
-              sx: r.x,
-              sy: r.y - 16,
-              tx: r.bossTargetX ?? W * 0.5,
-              ty: r.bossTargetY ?? NECK_Y - 12,
-              t: 0,
-              dur: 0.65,
-            });
+            r.bossCastCount = (r.bossCastCount ?? 0) + 1;
+            let livingNow = 0;
+            for (let si = 0; si < this.red.length; si++) {
+              const sr = this.red[si];
+              if (!sr.dead && sr.summonedByBoss && sr.isElite) livingNow++;
+            }
+            const baseTx = r.bossTargetX ?? W * 0.5;
+            const baseTy = r.bossTargetY ?? NECK_Y - 12;
+            const dualCast = !sp.isHeroStage && r.bossCastCount % 2 === 0 && livingNow <= 4;
+            if (dualCast) {
+              const wbD = wallBounds(ti, baseTy);
+              this.voidOrbs.push(
+                {
+                  x: r.x,
+                  y: r.y - 16,
+                  sx: r.x,
+                  sy: r.y - 16,
+                  tx: Math.max(wbD[0] + 18, Math.min(wbD[1] - 18, baseTx - 24)),
+                  ty: baseTy,
+                  t: 0,
+                  dur: 0.65,
+                  isSecondary: false,
+                },
+                {
+                  x: r.x,
+                  y: r.y - 16,
+                  sx: r.x,
+                  sy: r.y - 16,
+                  tx: Math.max(wbD[0] + 18, Math.min(wbD[1] - 18, baseTx + 24)),
+                  ty: baseTy,
+                  t: 0,
+                  dur: 0.68,
+                  isSecondary: true,
+                },
+              );
+            } else {
+              this.voidOrbs.push({
+                x: r.x,
+                y: r.y - 16,
+                sx: r.x,
+                sy: r.y - 16,
+                tx: baseTx,
+                ty: baseTy,
+                t: 0,
+                dur: 0.65,
+                isSecondary: false,
+              });
+            }
             r.bossPhase = 'walk';
-            r.bossSkillCD = 6.2;
+            r.bossSkillCD = sp.isHeroStage ? 6.2 : 4.1;
           }
         }
       }
@@ -4643,11 +4684,14 @@ export class BattleScene extends Phaser.Scene {
         if (this.activeStage >= 10) {
           const escHp = Math.max(1, Math.round(sp.enemyHpMult));
           const offsets = [
-            [-14, 6],
-            [14, 6],
+            [-16, 6],
+            [16, 6],
             [0, -10],
+            [-12, -8],
+            [12, -8],
           ];
-          for (let ei = 0; ei < offsets.length; ei++) {
+          const escCnt = sp.isHeroStage ? 3 : orb.isSecondary ? 2 : this.activeStage >= 20 ? 5 : 4;
+          for (let ei = 0; ei < escCnt; ei++) {
             if (this.red.length >= MAX_RED_UNITS) break;
             const ey = orb.ty + offsets[ei][1];
             const wbE = wallBounds(ti, ey);
@@ -4657,7 +4701,7 @@ export class BattleScene extends Phaser.Scene {
               y: ey,
               prevY: ey,
               slot: (Math.random() - 0.5) * 1.4,
-              flank: ei === 0 ? -1 : ei === 1 ? 1 : 0,
+              flank: ei % 2 === 0 ? -1 : 1,
               vx: 0,
               vy: 24,
               hp: escHp,

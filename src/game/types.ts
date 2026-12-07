@@ -41,6 +41,7 @@ export interface RedUnit {
   bossPhase?: 'idle' | 'walk' | 'windup1' | 'windup2' | 'slam' | 'recover' | 'cast';
   bossPhaseT?: number;
   bossSkillCD?: number;
+  bossCastCount?: number;
   bossTargetX?: number;
   bossTargetY?: number;
   summonedByBoss?: boolean;
@@ -65,6 +66,7 @@ export interface VoidOrbFx {
   ty: number;
   t: number;
   dur: number;
+  isSecondary?: boolean;
 }
 
 export interface LightningArcFx {

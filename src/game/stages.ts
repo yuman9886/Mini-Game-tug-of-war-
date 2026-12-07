@@ -1406,13 +1406,16 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     (1 + Math.max(0, safeSt - 15) * 0.14) *
     (hard ? 1.15 : 1.0);
   const bombScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
-  const ramPowerScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
+  const ramPowerScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.28) * (hard ? 1.12 : 1);
   const heroHpScale = (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
   const isStage1Theme = ti === 0;
   const isSiege = !isRaid && !isHero && ti === 4;
   const midRopeBoost = safeSt >= 6 ? 1.1 : 1.0;
-  const catapultScale = (1 + Math.min(safeSt - 1, 9) * 0.2 + post10 * 0.11) * (hard ? 1.15 : 1);
-  const catapultDmgPct = Math.min(0.13, 0.07 + Math.max(0, safeSt - 5) * 0.002);
+  const siegePropScale =
+    Math.pow(1.13, Math.min(safeSt - 1, 14)) *
+    (1 + Math.max(0, safeSt - 15) * 0.16) *
+    (hard ? 1.15 : 1.0);
+  const catapultDmgPct = Math.min(0.105, 0.075 + Math.max(0, safeSt - 5) * 0.001);
   const bombLateScale =
     safeSt <= 4
       ? 1.0
@@ -1424,6 +1427,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     (480 + safeSt * 100 + Math.max(0, safeSt - 10) * 115 + Math.max(0, safeSt - 25) * 90) * (hard ? 1.25 : 1.0),
   );
   const earlyBossBoost = 1 + 1.8 * Math.pow(Math.max(0, 1 - (safeSt - 1) / 29), 1.6);
+  const normalBossBoost = !isRaid && !isHero && safeSt >= 10 ? 1 + (safeSt - 9) * 0.2 : 1.0;
   const baseEliteInterval =
     safeSt < 4
       ? 0
@@ -1455,11 +1459,11 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     heroShrineRight: Math.round(17 * heroShrineScale),
     raidBossHp,
     castleMaxHp,
-    catapultHp: Math.round(17 * catapultScale),
+    catapultHp: Math.round(17 * siegePropScale),
     catapultCastleDmg: Math.max(30, Math.round(castleMaxHp * catapultDmgPct)),
-    ramChargeMax: Math.round(16 * shrineScale),
+    ramChargeMax: Math.round(23 * siegePropScale),
     ramHp: Math.round(52 * ramPowerScale),
-    ramCastleDmg: Math.max(60, Math.round(castleMaxHp * 0.16)),
+    ramCastleDmg: Math.max(60, Math.round(castleMaxHp * 0.18)),
     eliteInterval: isHero && baseEliteInterval > 0 ? Math.max(2.8, baseEliteInterval * 0.78) : baseEliteInterval,
     eliteHp: Math.round((8 + safeSt * 1.6) * (hard ? 1.25 : 1) * (1 + post10 * 0.22) * (cardEra ? 1.32 : 1)),
     eliteCleaveMax: Math.min(10, 4 + Math.floor(safeSt / 4)),
@@ -1470,14 +1474,16 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
         (hard ? 1.25 : 1) *
         (1 + post10 * 0.18) *
         (cardEra ? 1.32 : 1) *
-        earlyBossBoost,
+        earlyBossBoost *
+        normalBossBoost,
     ),
     overlordHp: Math.round(
       (20 + safeSt * 6) *
         (hard ? 1.35 : 1.05) *
         (1 + post10 * 0.2) *
         (cardEra ? 1.32 : 1) *
-        earlyBossBoost,
+        earlyBossBoost *
+        normalBossBoost,
     ),
     finalBossType: safeSt % 3 === 1 ? 'behemoth' : safeSt % 3 === 2 ? 'summoner' : 'overlord',
     cHP: isHero ? 0 : Math.round(baseCenterHp * topRopeScale * midRopeBoost),
