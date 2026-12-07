@@ -1626,15 +1626,6 @@ const actions: Record<string, () => void> = {
     $id('achieveModal')?.classList.add('hidden');
   },
   claimAllAchieve: () => claimAllAchieve(),
-  resetGimmickTips: () => {
-    memHiddenGimmicks = [];
-    try {
-      localStorage.removeItem(HIDE_GIMMICK_KEY);
-    } catch {
-      // ignore storage errors
-    }
-    showToast('💡 숨긴 기믹 안내가 모두 복원되었습니다!');
-  },
   dummyShop: () => showToast('💎 상점(패키지·보석)은 곧 오픈됩니다!'),
   openLeaderboard: () => {
     resetArm = false;
@@ -1669,8 +1660,7 @@ const actions: Record<string, () => void> = {
     void submitScore(S.unlocked, totalStars(S), 0).then(() => renderLeaderboard());
   },
   gimmickStart: () => {
-    const chk = $id('chkGimmickNever') as HTMLInputElement | null;
-    if (chk?.checked && pendingGimmickKeys.length > 0) {
+    if (pendingGimmickKeys.length > 0) {
       const hidden = loadHiddenGimmicks();
       for (const k of pendingGimmickKeys) hidden.add(k);
       saveHiddenGimmicks(hidden);
@@ -1870,8 +1860,6 @@ const actions: Record<string, () => void> = {
     }
     pendingGimmickKeys = pending;
     hideIconPopover();
-    const neverChk = $id('chkGimmickNever') as HTMLInputElement | null;
-    if (neverChk) neverChk.checked = false;
 
     setText('gmModalTitle', `STAGE ${S.stage} · 전장 기믹 안내`);
     $id('gmModalNew')?.classList.toggle('hidden', !newMilestone);

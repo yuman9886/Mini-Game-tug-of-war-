@@ -1801,26 +1801,6 @@ button:active {
   color: #f3e8ff;
 }
 
-.gm-never-chk {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 2px;
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #cbd5e1;
-  cursor: pointer;
-  user-select: none;
-}
-
-.gm-never-chk input {
-  width: 15px;
-  height: 15px;
-  accent-color: #f59e0b;
-  cursor: pointer;
-}
-
 /* Compact 3-Tier #briefModal */
 .brief-modal-box {
   max-width: 356px;
