@@ -399,7 +399,88 @@ button:active {
 .top-bar-icons {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+}
+
+.lb-top-btn {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  min-width: 44px;
+  height: 42px;
+  padding: 2px 6px;
+  border-radius: 12px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 48%, #b45309 100%);
+  border: 2px solid #fef08a;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 251, 235, 0.85),
+    0 3px 0 #78350f,
+    0 0 10px rgba(250, 204, 21, 0.55);
+  animation: lbPulseGlow 2.6s ease-in-out infinite;
+}
+
+.lb-top-btn::after {
+  content: '';
+  position: absolute;
+  top: -40%;
+  left: -75%;
+  width: 52%;
+  height: 180%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0));
+  transform: skewX(-24deg);
+  pointer-events: none;
+  z-index: 1;
+  animation: lbShimmer 3.4s ease-in-out infinite;
+}
+
+.lb-top-ic {
+  font-size: 16px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+  position: relative;
+  z-index: 2;
+}
+
+.lb-top-lbl {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #fffbeb;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 2px #451a03;
+  position: relative;
+  z-index: 2;
+}
+
+@keyframes lbPulseGlow {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 251, 235, 0.85),
+      0 3px 0 #78350f,
+      0 0 8px rgba(250, 204, 21, 0.45);
+  }
+  50% {
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 251, 235, 0.85),
+      0 3px 0 #78350f,
+      0 0 16px rgba(250, 204, 21, 0.78);
+  }
+}
+
+@keyframes lbShimmer {
+  0%,
+  58% {
+    left: -75%;
+  }
+  100% {
+    left: 145%;
+  }
 }
 
 .portal-stars {
@@ -485,6 +566,16 @@ button:active {
   margin-bottom: 12px;
 }
 
+.home-cta-pills {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  position: relative;
+  z-index: 8;
+}
+
 .home-cta-frame {
   position: relative;
   width: 92%;
@@ -523,6 +614,34 @@ button:active {
   text-shadow: 0 1.5px 2px #090e1a;
   box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.42), 0 -2px 8px rgba(0, 0, 0, 0.5);
   white-space: nowrap;
+}
+
+.home-cta-pills .home-stage-pill {
+  position: static;
+  transform: none;
+  padding: 4px 13px;
+  border: 2px solid #b45309;
+  border-radius: 999px;
+}
+
+.home-rank-chip {
+  background: linear-gradient(180deg, #92400e 0%, #5c2808 55%, #3b1704 100%);
+  border: 2px solid #fbbf24;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 1.5px 2px #1c0a02;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.45),
+    0 0 12px rgba(245, 158, 11, 0.38),
+    0 2px 5px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+}
+
+.home-rank-chip:active {
+  transform: scale(0.95) !important;
 }
 
 .home-cta-btn {

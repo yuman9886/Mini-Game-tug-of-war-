@@ -1678,15 +1678,22 @@ export class BattleScene extends Phaser.Scene {
     return false;
   }
 
+  private propPowerScale(power: number): number {
+    return 1 + Math.max(0, power - 1) * 0.45;
+  }
+
   private damageCastle(dmg: number, hx: number, hy: number, demo: boolean): void {
     if (!this.spec.isSiege || this.castleHP <= 0) return;
     const sv = this.cb.getSave();
     const canSt = getCannonStats(sv.equippedCannon, sv.cannonLv?.[sv.equippedCannon] ?? 1);
-    let bannerCastleBonus = 0;
+    let bannerCastleBonus = sv.equippedHero === 'bannerman' ? 0.15 : 0;
     for (let hi = 0; hi < this.heroes.length; hi++) {
       const hr = this.heroes[hi];
       if (!hr.dead && hr.heroType === 'bannerman') {
-        bannerCastleBonus = getHeroStats('bannerman', sv.heroLv?.bannerman ?? 1).propAuraBonus;
+        bannerCastleBonus = Math.max(
+          bannerCastleBonus,
+          getHeroStats('bannerman', sv.heroLv?.bannerman ?? 1).propAuraBonus,
+        );
         break;
       }
     }
@@ -2001,7 +2008,7 @@ export class BattleScene extends Phaser.Scene {
     b.dead = true;
     this.underlayDirty = true;
     this.rings.push({ x: 94.5, y: PROP_Y, r: 4, max: 16, col: '#fb923c' });
-    this.bombAHP = Math.max(0, this.bombAHP - rDmg * b.power);
+    this.bombAHP = Math.max(0, this.bombAHP - rDmg * this.propPowerScale(b.power));
     if (this.bombAHP <= 0) {
       // Infinite refill!
       this.bombAHP = sp.bombAHp;
@@ -2020,7 +2027,7 @@ export class BattleScene extends Phaser.Scene {
     b.dead = true;
     this.underlayDirty = true;
     this.rings.push({ x: 325.5, y: PROP_Y, r: 4, max: 16, col: '#f43f5e' });
-    this.bombDHP = Math.max(0, this.bombDHP - rDmg * b.power);
+    this.bombDHP = Math.max(0, this.bombDHP - rDmg * this.propPowerScale(b.power));
     if (this.bombDHP <= 0) {
       // Infinite refill + 3 staggered bombs (0s, 0.38s, 0.76s)
       this.bombDHP = sp.bombDHp;
@@ -2043,7 +2050,7 @@ export class BattleScene extends Phaser.Scene {
     b.dead = true;
     this.underlayDirty = true;
     this.rings.push({ x: 94.5, y: PROP_Y, r: 4, max: 16, col: '#f59e0b' });
-    this.catapultHP = Math.max(0, this.catapultHP - rDmg * b.power);
+    this.catapultHP = Math.max(0, this.catapultHP - rDmg * this.propPowerScale(b.power));
     if (this.catapultHP <= 0) {
       this.catapultHP = sp.catapultHp;
       this.catapultMax = sp.catapultHp;
@@ -2075,7 +2082,7 @@ export class BattleScene extends Phaser.Scene {
     b.dead = true;
     this.underlayDirty = true;
     this.rings.push({ x: 325.5, y: PROP_Y, r: 4, max: 16, col: '#60a5fa' });
-    this.ramCharge = Math.max(0, this.ramCharge - rDmg * b.power);
+    this.ramCharge = Math.max(0, this.ramCharge - rDmg * this.propPowerScale(b.power));
     if (this.ramCharge <= 0) {
       this.ramCharge = sp.ramChargeMax;
       this.ramChargeMax = sp.ramChargeMax;
@@ -3377,11 +3384,14 @@ export class BattleScene extends Phaser.Scene {
       lkY = vanY;
     }
 
-    let bannerPropBonus = 0;
+    let bannerPropBonus = s.equippedHero === 'bannerman' ? 0.15 : 0;
     for (let hi = 0; hi < this.heroes.length; hi++) {
       const hr = this.heroes[hi];
       if (!hr.dead && hr.heroType === 'bannerman') {
-        bannerPropBonus = getHeroStats('bannerman', s.heroLv?.bannerman ?? 1).propAuraBonus;
+        bannerPropBonus = Math.max(
+          bannerPropBonus,
+          getHeroStats('bannerman', s.heroLv?.bannerman ?? 1).propAuraBonus,
+        );
         break;
       }
     }
@@ -3403,7 +3413,7 @@ export class BattleScene extends Phaser.Scene {
       if (b.dead) continue;
       b.prevY = b.y;
       if (b.originLane === 'LEFT' && this.lRope > 0 && b.y <= ROPE_Y + 6 && b.prevY >= ROPE_Y - 6) {
-        this.lRope = Math.max(0, this.lRope - rDmg * b.power);
+        this.lRope = Math.max(0, this.lRope - rDmg * this.propPowerScale(b.power));
         this.underlayDirty = true;
         b.dead = true;
         this.rings.push({ x: b.x, y: ROPE_Y, r: 3, max: 14, col: '#fde047' });
@@ -3422,7 +3432,7 @@ export class BattleScene extends Phaser.Scene {
         b.y <= ROPE_Y + 6 &&
         b.prevY >= ROPE_Y - 6
       ) {
-        this.cRope = Math.max(0, this.cRope - rDmg * b.power);
+        this.cRope = Math.max(0, this.cRope - rDmg * this.propPowerScale(b.power));
         this.underlayDirty = true;
         b.dead = true;
         this.rings.push({ x: b.x, y: ROPE_Y, r: 3, max: 15, col: '#fde047' });
@@ -3443,7 +3453,7 @@ export class BattleScene extends Phaser.Scene {
         b.dead = true;
         this.rings.push({ x: 318, y: PROP_Y, r: 4, max: 16, col: '#fde047' });
         if (this.turHP > 0) {
-          this.turHP = Math.max(0, this.turHP - rDmg * b.power);
+          this.turHP = Math.max(0, this.turHP - rDmg * this.propPowerScale(b.power));
           this.underlayDirty = true;
           if (this.turHP <= 0) {
             this.addPop(318, PROP_Y - 30, '⚡ 황금 화포 점령!', '#fde047');
@@ -3454,8 +3464,8 @@ export class BattleScene extends Phaser.Scene {
           }
         } else {
           // Overcharge captured turret slightly when shooting the sealed turret bay
-          this.turCD = Math.max(0, this.turCD - 0.06 * b.power);
-          this.turShellCD = Math.max(0, this.turShellCD - 0.08 * b.power);
+          this.turCD = Math.max(0, this.turCD - 0.06 * this.propPowerScale(b.power));
+          this.turShellCD = Math.max(0, this.turShellCD - 0.08 * this.propPowerScale(b.power));
         }
         continue;
       }
@@ -3464,7 +3474,7 @@ export class BattleScene extends Phaser.Scene {
         ((b.originLane === 'RIGHT' && b.y <= PROP_Y + 18) ||
           (b.y <= PROP_Y + 18 && b.y >= SEAL_TOP + 2 && b.x >= DIV_R))
       ) {
-        this.consumeShrineSoldier(b, rDmg * b.power, sp);
+        this.consumeShrineSoldier(b, rDmg * this.propPowerScale(b.power), sp);
         continue;
       }
       if (
@@ -3507,7 +3517,7 @@ export class BattleScene extends Phaser.Scene {
         b.dead = true;
         this.underlayDirty = true;
         if (this.rings.length < 36) this.rings.push({ x: 94.5, y: PROP_Y, r: 4, max: 16, col: '#f43f5e' });
-        this.bombDHP = Math.max(0, this.bombDHP - rDmg * b.power);
+        this.bombDHP = Math.max(0, this.bombDHP - rDmg * this.propPowerScale(b.power));
         if (this.bombDHP <= 0) {
           this.bombDHP = sp.bombDHp;
           this.bombDMax = sp.bombDHp;
@@ -3533,7 +3543,7 @@ export class BattleScene extends Phaser.Scene {
         b.dead = true;
         this.underlayDirty = true;
         if (this.rings.length < 36) this.rings.push({ x: 325.5, y: PROP_Y - 8, r: 4, max: 18, col: '#93c5fd' });
-        this.shrine = Math.max(0, this.shrine - rDmg * b.power);
+        this.shrine = Math.max(0, this.shrine - rDmg * this.propPowerScale(b.power));
         if (this.shrine <= 0) {
           this.shrine = sp.shrineMax;
           const hx = this.getOpenHeroLaneX(5);
@@ -3706,7 +3716,7 @@ export class BattleScene extends Phaser.Scene {
         if (b.y <= HERO_SHRINE_Y + 18) {
           b.dead = true;
           const si = b.originLane === 'LEFT' ? 0 : b.originLane === 'CENTER' ? 1 : 2;
-          this.heroShrines[si] = Math.max(0, this.heroShrines[si] - Math.max(0.5, rDmg * b.power));
+          this.heroShrines[si] = Math.max(0, this.heroShrines[si] - Math.max(0.5, rDmg * this.propPowerScale(b.power)));
           this.underlayDirty = true;
           const sx = si === 0 ? 104 : si === 1 ? 210 : 316;
           if (this.rings.length < 36 && Math.random() < 0.35) {
@@ -3742,7 +3752,7 @@ export class BattleScene extends Phaser.Scene {
         ) {
           b.dead = true;
           this.cursedIdleTimer = 0;
-          this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - rDmg * b.power);
+          this.bannerPurifyHp = Math.max(0, this.bannerPurifyHp - rDmg * this.propPowerScale(b.power));
           if (this.rings.length < 36) {
             this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 16, col: '#f43f5e' });
           }
@@ -5224,11 +5234,14 @@ export class BattleScene extends Phaser.Scene {
             const dyR = r2.y - hr.y;
             if (dxR * dxR + dyR * dyR <= auraR2) {
               hits++;
+              r2.slowTimer = Math.max(r2.slowTimer ?? 0, 1.2);
+              r2.slowStrength = Math.max(r2.slowStrength ?? 0, 0.35);
+              const hitDmg = Math.max(1, Math.round(warcryDmg * (r2.isBoss || r2.isElite ? 1.4 : 1.0)));
               if (r2.bossType === 'colossus') {
-                this.damageColossus(r2, warcryDmg, demo);
+                this.damageColossus(r2, hitDmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
-                r2.hp -= warcryDmg;
+                r2.hp -= hitDmg;
                 if (r2.hp <= 0) {
                   r2.dead = true;
                   kl++;

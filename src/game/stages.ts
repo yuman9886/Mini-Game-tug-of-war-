@@ -263,7 +263,7 @@ export const HEROES: HeroDef[] = [
     id: 'bannerman',
     icon: '🚩',
     name: '왕실 군기수',
-    cost: 55000,
+    cost: 38000,
     desc: '주기적 x2 복제 오라(이속+20%) · 함성 넉백 · 기물/성채 강화',
   },
 ];
@@ -319,7 +319,7 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
       bossDmgMult: 1,
       auraPulseCd: Math.max(1.0, 1.6 - b * 0.067),
       cloneInterval: Math.max(2.0, 2.8 - b * 0.089),
-      cloneCount: 6 + Math.floor(b / 2),
+      cloneCount: 7 + Math.floor(b / 2),
       auraRadius: 76 + b * 2.0,
       propAuraBonus: 0.35 + b * 0.03,
     };
@@ -347,7 +347,7 @@ export function getHeroDesc(id: HeroKey, rawLv: number): string {
     return `체력 ${hpPct}% · 연쇄 ${st.chainCount}체(각성+3) · 피해 +${st.dmgAdd.toFixed(1)} · 보스/정예 ×${st.bossDmgMult.toFixed(1)}`;
   }
   if (id === 'bannerman') {
-    return `${st.auraPulseCd.toFixed(2)}초마다 최대 ${st.cloneCount}명 x2 복제(반경 ${Math.round(st.auraRadius)}px) · ${st.cloneInterval.toFixed(2)}초 함성 · 기물/성채 +${Math.round(st.propAuraBonus * 100)}%`;
+    return `장착 시 기물·성채 상시 +15%(출격 +${Math.round(st.propAuraBonus * 100)}%) · ${st.auraPulseCd.toFixed(2)}초마다 ${st.cloneCount}명 x2 복제 · 함성 둔화·넉백`;
   }
   return `체력 ${hpPct}% · 휩쓸기 반경 ${Math.round(st.radius)}px · 추가 피해 +${st.dmgAdd.toFixed(1)}`;
 }
@@ -828,8 +828,9 @@ export function totalStars(s: SaveData): number {
 
 export const ACHIEVE_MAX_TIER = 999;
 
-function round100(v: number): number {
-  return Math.round(v / 100) * 100;
+function roundAchieveGold(v: number): number {
+  const step = v < 1000 ? 50 : 100;
+  return Math.round(v / step) * step;
 }
 
 export interface AchieveTrackDef {
@@ -849,7 +850,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '스테이지 정복',
     getCur: (s) => Math.max(0, s.unlocked - 1),
     getTarget: (t) => (t + 1) * 5,
-    getReward: (t) => round100(500 * Math.pow(t + 1, 1.75) + 100),
+    getReward: (t) => roundAchieveGold(200 * Math.pow(t + 1, 2.05)),
     formatDesc: (target) => `STAGE ${target} 클리어`,
   },
   {
@@ -858,7 +859,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '별빛 수확자',
     getCur: (s) => totalStars(s),
     getTarget: (t) => (t + 1) * 10,
-    getReward: (t) => round100(800 * Math.pow(t + 1, 1.65) + 200),
+    getReward: (t) => roundAchieveGold(300 * Math.pow(t + 1, 2)),
     formatDesc: (target) => `누적 별점 ${target.toLocaleString()}개 달성`,
   },
   {
@@ -867,7 +868,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '적군 섬멸',
     getCur: (s) => s.stats?.totalKills ?? 0,
     getTarget: (t) => 1000 + 1250 * t + 250 * t * t,
-    getReward: (t) => round100(800 + 900 * t + 250 * t * t),
+    getReward: (t) => roundAchieveGold(200 + 350 * t + 220 * t * t),
     formatDesc: (target) => `누적 적군 ${target.toLocaleString()}명 격파`,
   },
   {
@@ -876,7 +877,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '보스 슬레이어',
     getCur: (s) => s.stats?.bossKills ?? 0,
     getTarget: (t) => (5 * (t + 1) * (t + 2)) / 2,
-    getReward: (t) => round100(900 + 1100 * t + 300 * t * t),
+    getReward: (t) => roundAchieveGold(250 + 450 * t + 250 * t * t),
     formatDesc: (target) => `누적 보스급 ${target.toLocaleString()}기 토벌`,
   },
   {
@@ -885,7 +886,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '공성 파괴자',
     getCur: (s) => s.stats?.siegeClears ?? 0,
     getTarget: (t) => ((t + 1) * (t + 2)) / 2,
-    getReward: (t) => round100(800 + 1200 * t + 350 * t * t),
+    getReward: (t) => roundAchieveGold(250 + 500 * t + 280 * t * t),
     formatDesc: (target) => `황제 성채 공성전 ${target.toLocaleString()}회 승리`,
   },
   {
@@ -894,7 +895,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '거신 사냥꾼',
     getCur: (s) => s.stats?.raidClears ?? 0,
     getTarget: (t) => ((t + 1) * (t + 2)) / 2,
-    getReward: (t) => round100(1200 + 1400 * t + 400 * t * t),
+    getReward: (t) => roundAchieveGold(350 + 600 * t + 320 * t * t),
     formatDesc: (target) => `심연의 수호 거신 레이드 ${target.toLocaleString()}회 승리`,
   },
   {
@@ -903,7 +904,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '영웅단 사령관',
     getCur: (s) => s.stats?.heroClears ?? 0,
     getTarget: (t) => ((t + 1) * (t + 2)) / 2,
-    getReward: (t) => round100(1500 + 1600 * t + 450 * t * t),
+    getReward: (t) => roundAchieveGold(450 + 700 * t + 360 * t * t),
     formatDesc: (target) => `왕실 영웅단 결전 ${target.toLocaleString()}회 승리`,
   },
 ];
@@ -1148,8 +1149,8 @@ export function cannonUpgCost(s: SaveData, id: CannonKey): number {
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
-const HERO_UPG_BASE: Record<HeroKey, number> = { paladin: 900, archmage: 1600, bannerman: 2200 };
-const HERO_UPG_MULT: Record<HeroKey, number> = { paladin: 1.48, archmage: 1.52, bannerman: 1.55 };
+const HERO_UPG_BASE: Record<HeroKey, number> = { paladin: 900, archmage: 1600, bannerman: 1900 };
+const HERO_UPG_MULT: Record<HeroKey, number> = { paladin: 1.48, archmage: 1.52, bannerman: 1.53 };
 
 export function heroUpgCost(s: SaveData, id: HeroKey): number {
   const lv = Math.max(1, Math.min(HERO_MAX_LV, Math.floor(s.heroLv?.[id] || 1)));
@@ -1159,7 +1160,7 @@ export function heroUpgCost(s: SaveData, id: HeroKey): number {
 
 export function soldierHpUpgCost(s: SaveData): number {
   const lv = getSoldierHp(s.soldierHpLv);
-  const rounded = Math.round(15000 * Math.pow(2.25, Math.max(0, lv - 1)));
+  const rounded = Math.round(22000 * Math.pow(2.15, Math.max(0, lv - 1)));
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
