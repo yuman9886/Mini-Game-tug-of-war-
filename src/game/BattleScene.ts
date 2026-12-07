@@ -2438,25 +2438,26 @@ export class BattleScene extends Phaser.Scene {
 
     // Hero Arena dedicated 5-boss rush timeline (5s / 11s / 17s / 23s / 29s)
     if (!demo && sp.isHeroStage) {
+      const heroArenaBossScale = 1 / (1 + Math.max(0, this.activeStage - 16) * 0.018);
       if (this.heroBossStage === 0 && this.timeSec >= 5) {
         this.heroBossStage = 1;
-        this.spawnBoss(sp, 140, Math.round(sp.bossHp * 0.72));
+        this.spawnBoss(sp, 140, Math.round(sp.bossHp * 0.72 * heroArenaBossScale));
         this.cb.onBanner?.('👹 [1/5] 공성 거인 좌측 출격!');
       } else if (this.heroBossStage === 1 && this.timeSec >= 11) {
         this.heroBossStage = 2;
-        this.spawnBoss(sp, 280, Math.round(sp.bossHp * 0.8));
+        this.spawnBoss(sp, 280, Math.round(sp.bossHp * 0.8 * heroArenaBossScale));
         this.cb.onBanner?.('👹 [2/5] 공성 거인 우측 협공!');
       } else if (this.heroBossStage === 2 && this.timeSec >= 17) {
         this.heroBossStage = 3;
-        this.spawnOverlordBoss(sp, 'overlord', 1, false, false, 210, Math.round(sp.overlordHp * 0.7));
+        this.spawnOverlordBoss(sp, 'overlord', 1, false, false, 210, Math.round(sp.overlordHp * 0.7 * heroArenaBossScale));
         this.cb.onBanner?.('👑 [3/5] 심연의 패왕 강림!');
       } else if (this.heroBossStage === 3 && this.timeSec >= 23) {
         this.heroBossStage = 4;
-        this.spawnOverlordBoss(sp, 'summoner', 1, false, false, 210, Math.round(sp.overlordHp * 0.72));
+        this.spawnOverlordBoss(sp, 'summoner', 1, false, false, 210, Math.round(sp.overlordHp * 0.72 * heroArenaBossScale));
         this.cb.onBanner?.('🔮 [4/5] 공허의 소환군주 출현!');
       } else if (this.heroBossStage === 4 && this.timeSec >= 29) {
         this.heroBossStage = 5;
-        this.spawnOverlordBoss(sp, 'behemoth', 1, false, false, 210, Math.round(sp.overlordHp * 1.15));
+        this.spawnOverlordBoss(sp, 'behemoth', 1, false, false, 210, Math.round(sp.overlordHp * 1.15 * heroArenaBossScale));
         this.cb.onBanner?.('🌋 [5/5] 최종 보스 용암 거수 강림!');
       }
     }
@@ -3944,7 +3945,7 @@ export class BattleScene extends Phaser.Scene {
             const dxH = hr.x - r.x;
             const dyH = hr.y - r.y;
             if (dxH * dxH + dyH * dyH <= 62 * 62) {
-              hr.hp -= Math.max(4, hr.max * 0.08) * dt;
+              hr.hp -= Math.max(2.5, hr.max * 0.04) * dt;
               if (hr.hp <= 0) {
                 hr.hp = 0;
                 hr.dead = true;
@@ -4003,7 +4004,7 @@ export class BattleScene extends Phaser.Scene {
               const dxH = hr.x - slamX;
               const dyH = hr.y - slamY;
               if (dxH * dxH + dyH * dyH <= slamR2) {
-                const hDmg = Math.max(enraged ? 32 : 24, Math.round(hr.max * (enraged ? 0.85 : 0.65)));
+                const hDmg = Math.max(enraged ? 24 : 18, Math.round(hr.max * (enraged ? 0.62 : 0.48)));
                 hr.hp -= hDmg;
                 hr.y = Math.min(CAN_Y - 36, hr.y + 44);
                 if (hr.hp <= 0) {

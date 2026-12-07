@@ -1229,7 +1229,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 ? 30 : 32;
   const heroHp = Math.round(65 * 0.8 * heroHpScale);
   const castleMaxHp = Math.round((420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1));
-  const raidBossHp = Math.round((560 + safeSt * 115) * (hard ? 1.32 : 1) * (1 + post10 * 0.14) * (cardEra ? 1.35 : 1));
+  const raidBossHp = Math.round(
+    (480 + safeSt * 100 + Math.max(0, safeSt - 10) * 115 + Math.max(0, safeSt - 25) * 90) * (hard ? 1.25 : 1.0),
+  );
   const earlyBossBoost = 1 + 1.8 * Math.pow(Math.max(0, 1 - (safeSt - 1) / 29), 1.6);
   const baseEliteInterval =
     safeSt < 4
@@ -1298,7 +1300,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     heroHp,
     heroAwkHp: Math.round(heroHp * 1.45),
     heroCleave: 16 + cycle * 4,
-    heroDmg: 2 + (cycle >= 1 ? 1 : 0),
+    heroDmg: 2 + Math.floor(safeSt / 5) + Math.floor(Math.max(0, safeSt - 10) * 0.35),
     bombAHp: Math.round(10 * bombScale * bombLateScale),
     bombDHp: Math.round(22 * bombScale * bombLateScale),
     bombDmg: 3 + cycle,
