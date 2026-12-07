@@ -787,7 +787,6 @@ export const THEMES: ThemeInfo[] = [
 const SAVE_KEY = 'top_lords_timber_v7';
 const mem: Record<string, string> = {};
 const UPG_BASE: Record<UpgradeKey, number> = { march: 90, multi: 95, rope: 95, gold: 90 };
-const SKILL_UPG_BASE: Record<SkillKey, number> = { poison: 90, freeze: 110, meteor: 130 };
 
 export function defaultSave(): SaveData {
   return {
@@ -1131,14 +1130,12 @@ export function upgCost(s: SaveData, k: UpgradeKey): number {
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
+const SKILL_UPG_BASE: Record<SkillKey, number> = { poison: 350, freeze: 750, meteor: 1200 };
+const SKILL_UPG_MULT: Record<SkillKey, number> = { poison: 1.48, freeze: 1.52, meteor: 1.56 };
+
 export function skillUpgCost(s: SaveData, k: SkillKey): number {
   const lv = Math.max(1, Math.min(SKILL_MAX_LV, Math.floor(s.skillLv[k] || 1)));
-  let cost = SKILL_UPG_BASE[k];
-  for (let i = 1; i < lv; i++) {
-    const mult = Math.min(2.05, 1.32 + (i - 1) * 0.045);
-    cost *= mult;
-  }
-  const rounded = Math.round(cost);
+  const rounded = Math.round(SKILL_UPG_BASE[k] * Math.pow(SKILL_UPG_MULT[k], lv - 1));
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
