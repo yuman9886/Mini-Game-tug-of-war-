@@ -2026,7 +2026,7 @@ export class BattleScene extends Phaser.Scene {
         ty,
         t: 0,
         dur: 0.48,
-        dmg: Math.round(sp.bombDmg * 1.06),
+        dmg: Math.max(2, Math.round(sp.bombDmg * (0.8 + Math.max(0, this.activeStage - 5) * 0.04))),
         radius: 56,
         triple: false,
         siegeCastleDmg: sp.isSiege ? sp.catapultCastleDmg : 0,

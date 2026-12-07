@@ -1397,14 +1397,18 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     Math.pow(1.13, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.14) * (hard ? 1.14 : 1.0);
   const shrineScale =
     Math.pow(1.16, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.22) * (hard ? 1.18 : 1.0);
-  const heroShrineScale = (1 + Math.min(safeSt - 1, 9) * 0.16 + post10 * 0.1) * (hard ? 1.12 : 1.0);
+  const heroShrineScale =
+    Math.pow(1.12, Math.min(safeSt - 1, 14)) *
+    (1 + Math.max(0, safeSt - 15) * 0.14) *
+    (hard ? 1.15 : 1.0);
   const bombScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const ramPowerScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.22) * (hard ? 1.12 : 1);
   const heroHpScale = (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
   const isStage1Theme = ti === 0;
   const isSiege = !isRaid && !isHero && ti === 4;
   const midRopeBoost = safeSt >= 6 ? 1.1 : 1.0;
-  const catapultLateScale = safeSt <= 5 ? 1.0 : Math.pow(1.028, safeSt - 5);
+  const catapultScale = (1 + Math.min(safeSt - 1, 9) * 0.2 + post10 * 0.11) * (hard ? 1.15 : 1);
+  const catapultDmgPct = Math.min(0.13, 0.07 + Math.max(0, safeSt - 5) * 0.002);
   const bombLateScale =
     safeSt <= 4
       ? 1.0
@@ -1442,13 +1446,13 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     isSiege,
     isRaid,
     isHeroStage: isHero,
-    heroShrineLeft: Math.round(14 * heroShrineScale),
-    heroShrineMid: Math.round(16 * heroShrineScale),
-    heroShrineRight: Math.round(12 * heroShrineScale),
+    heroShrineLeft: Math.round(20 * heroShrineScale),
+    heroShrineMid: Math.round(23 * heroShrineScale),
+    heroShrineRight: Math.round(17 * heroShrineScale),
     raidBossHp,
     castleMaxHp,
-    catapultHp: Math.max(10, Math.round(13 * bombScale * 0.85 * catapultLateScale)),
-    catapultCastleDmg: Math.max(33, Math.round(castleMaxHp * 0.095)),
+    catapultHp: Math.round(17 * catapultScale),
+    catapultCastleDmg: Math.max(30, Math.round(castleMaxHp * catapultDmgPct)),
     ramChargeMax: Math.round(16 * shrineScale),
     ramHp: Math.round(52 * ramPowerScale),
     ramCastleDmg: Math.max(60, Math.round(castleMaxHp * 0.16)),
