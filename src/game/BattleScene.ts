@@ -141,6 +141,7 @@ export class BattleScene extends Phaser.Scene {
   private speedMult = 1;
   private shakeAmt = 0;
   private bossCount = 0;
+  private heroBossStage = 0;
   private nextBossSec = 99999;
   private overlordSec = 99999;
   private overlordSpawned = false;
@@ -770,14 +771,14 @@ export class BattleScene extends Phaser.Scene {
       if (targets.length === 0) targets = this.heroes.filter((h) => !h.dead);
       for (let i = 0; i < targets.length; i++) {
         const t = targets[i];
-        t.hp = Math.min(t.max, t.hp + Math.round(t.max * 0.35));
-        t.furyTimer = Math.max(t.furyTimer ?? 0, 4.0);
+        t.hp = Math.min(t.max, t.hp + Math.round(t.max * 0.22));
+        t.furyTimer = Math.max(t.furyTimer ?? 0, 3.2);
       }
       if (this.rings.length < 36) {
         this.rings.push({ x, y, r: 10, max: 62, col: '#fde047' });
         this.rings.push({ x, y, r: 6, max: 44, col: '#34d399' });
       }
-      this.addPop(x, y - 22, `🔥 ${classLabel} 전원 회복+4초 광폭!`, '#fde047');
+      this.addPop(x, y - 22, `🔥 ${classLabel} 전원 회복+3.2초 광폭!`, '#fde047');
       if (!demo) sfx.bannerRally();
       return;
     }
@@ -1124,17 +1125,14 @@ export class BattleScene extends Phaser.Scene {
     this.redSpawnSeq = 0;
     this.shotSeq = 0;
     this.bossCount = 0;
+    this.heroBossStage = 0;
     this.nextBossSec =
-      sp.isSiege || sp.isRaid
+      sp.isSiege || sp.isRaid || sp.isHeroStage
         ? 999999
-        : sp.isHeroStage
-          ? Math.round(sp.duration * 0.58)
-          : Math.round(sp.duration * (sp.hasOverlord ? 0.64 : 0.7));
+        : Math.round(sp.duration * (sp.hasOverlord ? 0.64 : 0.7));
     this.overlordSec =
-      !sp.isSiege && !sp.isRaid && sp.hasOverlord
-        ? sp.isHeroStage
-          ? Math.round(sp.duration * 0.86)
-          : Math.max(sp.duration - 2.5, sp.duration * 0.9)
+      !sp.isSiege && !sp.isRaid && !sp.isHeroStage && sp.hasOverlord
+        ? Math.max(sp.duration - 2.5, sp.duration * 0.9)
         : 999999;
     this.overlordSpawned = false;
     this.twinBossPendingType = null;
@@ -1549,8 +1547,9 @@ export class BattleScene extends Phaser.Scene {
   private awardSpecialKill(rr: RedUnit, demo: boolean, prefix: string): void {
     const hMult = this.spec.hard ? 1.5 : 1;
     if (rr.isBoss) {
+      const heroBossMult = this.spec.isHeroStage ? 0.65 : 1.0;
       if (rr.bossType === 'behemoth') {
-        const reward = Math.round(36 * hMult);
+        const reward = Math.round(36 * hMult * heroBossMult);
         this.goldAcc += reward;
         this.addPop(rr.x, rr.y - 18, `🌋 ${prefix}용암 거수 격파! +${reward}🪙`, '#fdba74');
         if (!demo) {
@@ -1561,7 +1560,7 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
       if (rr.bossType === 'summoner') {
-        const reward = Math.round(32 * hMult);
+        const reward = Math.round(32 * hMult * heroBossMult);
         this.goldAcc += reward;
         this.addPop(rr.x, rr.y - 18, `🔮 ${prefix}소환군주 격파! +${reward}🪙`, '#e9d5ff');
         let weakened = 0;
@@ -1585,7 +1584,7 @@ export class BattleScene extends Phaser.Scene {
         return;
       }
       const isOverlord = rr.bossType === 'overlord';
-      const reward = Math.round((isOverlord ? 30 : 15) * hMult);
+      const reward = Math.round((isOverlord ? 30 : 15) * hMult * heroBossMult);
       this.goldAcc += reward;
       this.addPop(
         rr.x,
@@ -1718,13 +1717,13 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private spawnBoss(sp: StageSpec): void {
+  private spawnBoss(sp: StageSpec, forcedX?: number, forcedHp?: number): void {
     this.bossCount++;
-    const hp = sp.bossHp;
+    const hp = forcedHp ?? sp.bossHp;
     const isSiegeMap = sp.ti === 4;
     const by = isSiegeMap ? SIEGE_GATE_Y + 6 : 136;
     const wb = wallBounds(sp.ti, by);
-    const bx = isSiegeMap ? W * 0.5 + (Math.random() - 0.5) * 44 : (wb[0] + wb[1]) * 0.5;
+    const bx = forcedX ?? (isSiegeMap ? W * 0.5 + (Math.random() - 0.5) * 44 : (wb[0] + wb[1]) * 0.5);
     this.red.push({
       x: bx,
       y: by,
@@ -1745,7 +1744,9 @@ export class BattleScene extends Phaser.Scene {
     if (this.mode === 'PLAYING') {
       sfx.bossWarn();
       this.addShake(5.5);
-      this.cb.onBanner?.('⚠️ 경고! 공성 거인 돌격!');
+      if (forcedX === undefined) {
+        this.cb.onBanner?.('⚠️ 경고! 공성 거인 돌격!');
+      }
     }
   }
 
@@ -1755,16 +1756,18 @@ export class BattleScene extends Phaser.Scene {
     hpScale = 1,
     isTwin = false,
     isSecondTwin = false,
+    forcedX?: number,
+    forcedHp?: number,
   ): void {
     this.bossCount++;
     const bossType: FinalBossType = forcedType ?? sp.finalBossType;
     const isSiegeMap = sp.ti === 4;
     const by = isSiegeMap ? SIEGE_GATE_Y + 6 : 136;
     const wb = wallBounds(sp.ti, by);
-    const bx = isSiegeMap ? W * 0.5 + (Math.random() - 0.5) * 44 : (wb[0] + wb[1]) * 0.5;
+    const bx = forcedX ?? (isSiegeMap ? W * 0.5 + (Math.random() - 0.5) * 44 : (wb[0] + wb[1]) * 0.5);
 
     if (bossType === 'behemoth') {
-      const hp = Math.round(sp.overlordHp * 1.65 * hpScale);
+      const hp = forcedHp !== undefined ? forcedHp : Math.round(sp.overlordHp * 1.65 * hpScale);
       this.red.push({
         x: bx,
         y: by,
@@ -1791,7 +1794,9 @@ export class BattleScene extends Phaser.Scene {
         if (!isTwin) {
           sfx.overlordWarn();
           this.addShake(5.5);
-          this.cb.onBanner?.('🌋 초거대 보스 [용암 거수] 출현! 대지 강타를 조심하세요!');
+          if (forcedHp === undefined) {
+            this.cb.onBanner?.('🌋 초거대 보스 [용암 거수] 출현! 대지 강타를 조심하세요!');
+          }
         } else if (isSecondTwin) {
           sfx.overlordWarn();
           this.addShake(5.5);
@@ -1802,7 +1807,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     if (bossType === 'summoner') {
-      const hp = Math.round(sp.overlordHp * 1.1 * hpScale);
+      const hp = forcedHp !== undefined ? forcedHp : Math.round(sp.overlordHp * 1.1 * hpScale);
       this.red.push({
         x: bx,
         y: by,
@@ -1829,7 +1834,9 @@ export class BattleScene extends Phaser.Scene {
         if (!isTwin) {
           sfx.overlordWarn();
           this.addShake(4.2);
-          this.cb.onBanner?.('🔮 어둠의 보스 [공허의 소환군주] 출현! 병목 정예 투척 주의!');
+          if (forcedHp === undefined) {
+            this.cb.onBanner?.('🔮 어둠의 보스 [공허의 소환군주] 출현! 병목 정예 투척 주의!');
+          }
         } else if (isSecondTwin) {
           sfx.overlordWarn();
           this.addShake(4.2);
@@ -1839,7 +1846,7 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
 
-    const hp = Math.round(sp.overlordHp * hpScale);
+    const hp = forcedHp !== undefined ? forcedHp : Math.round(sp.overlordHp * hpScale);
     this.red.push({
       x: bx,
       y: by,
@@ -1863,7 +1870,9 @@ export class BattleScene extends Phaser.Scene {
       if (!isTwin) {
         sfx.overlordWarn();
         this.addShake(7.0);
-        this.cb.onBanner?.('🔥 최종 보스 강림! 심연의 패왕 출현!');
+        if (forcedHp === undefined) {
+          this.cb.onBanner?.('🔥 최종 보스 강림! 심연의 패왕 출현!');
+        }
       } else if (isSecondTwin) {
         sfx.overlordWarn();
         this.addShake(6.0);
@@ -2424,6 +2433,31 @@ export class BattleScene extends Phaser.Scene {
         this.canX = Math.max(66, Math.min(354, this.canX + mv * 230 * dt));
         this.wheelRot += mv * 18 * dt;
         this.cb.onPlayerMove?.();
+      }
+    }
+
+    // Hero Arena dedicated 5-boss rush timeline (5s / 11s / 17s / 23s / 29s)
+    if (!demo && sp.isHeroStage) {
+      if (this.heroBossStage === 0 && this.timeSec >= 5) {
+        this.heroBossStage = 1;
+        this.spawnBoss(sp, 140, Math.round(sp.bossHp * 0.72));
+        this.cb.onBanner?.('👹 [1/5] 공성 거인 좌측 출격!');
+      } else if (this.heroBossStage === 1 && this.timeSec >= 11) {
+        this.heroBossStage = 2;
+        this.spawnBoss(sp, 280, Math.round(sp.bossHp * 0.8));
+        this.cb.onBanner?.('👹 [2/5] 공성 거인 우측 협공!');
+      } else if (this.heroBossStage === 2 && this.timeSec >= 17) {
+        this.heroBossStage = 3;
+        this.spawnOverlordBoss(sp, 'overlord', 1, false, false, 210, Math.round(sp.overlordHp * 0.7));
+        this.cb.onBanner?.('👑 [3/5] 심연의 패왕 강림!');
+      } else if (this.heroBossStage === 3 && this.timeSec >= 23) {
+        this.heroBossStage = 4;
+        this.spawnOverlordBoss(sp, 'summoner', 1, false, false, 210, Math.round(sp.overlordHp * 0.72));
+        this.cb.onBanner?.('🔮 [4/5] 공허의 소환군주 출현!');
+      } else if (this.heroBossStage === 4 && this.timeSec >= 29) {
+        this.heroBossStage = 5;
+        this.spawnOverlordBoss(sp, 'behemoth', 1, false, false, 210, Math.round(sp.overlordHp * 1.15));
+        this.cb.onBanner?.('🌋 [5/5] 최종 보스 용암 거수 강림!');
       }
     }
 
@@ -4291,12 +4325,17 @@ export class BattleScene extends Phaser.Scene {
               const dxH = hr.x - slamX;
               const dyH = hr.y - slamY;
               if (dxH * dxH + dyH * dyH <= slamR2) {
-                hr.hp -= Math.max(8, Math.round(hr.max * 0.35));
-                hr.y = Math.min(CAN_Y - 36, hr.y + 34);
+                const hDmg = sp.isHeroStage ? Math.max(18, Math.round(hr.max * 0.45)) : Math.max(8, Math.round(hr.max * 0.35));
+                hr.hp -= hDmg;
+                hr.y = Math.min(sp.isHeroStage ? HERO_WALL_Y - 14 : CAN_Y - 36, hr.y + 34);
                 if (hr.hp <= 0) {
                   hr.hp = 0;
                   hr.dead = true;
-                  this.addPop(hr.x, hr.y - 20, '🛡️ 성기사 전사!', '#fda4af');
+                  const hLabel =
+                    hr.heroType === 'lancer'
+                      ? '🔱 질풍 랜서'
+                      : `${(HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin).icon} ${(HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin).name}`;
+                  this.addPop(hr.x, hr.y - 20, `${hLabel} 전사!`, '#fda4af');
                 }
               }
             }
@@ -4331,14 +4370,16 @@ export class BattleScene extends Phaser.Scene {
         const ph = r.bossPhase ?? 'walk';
         if (ph === 'walk') {
           r.bossSkillCD = (r.bossSkillCD ?? 2.4) - dt;
-          if (r.bossSkillCD <= 0 && r.y < NECK_Y - 28) {
+          if (r.bossSkillCD <= 0 && r.y < (sp.isHeroStage ? HERO_WALL_Y - 70 : NECK_Y - 28)) {
             let livingSummonedElites = 0;
             for (let si = 0; si < this.red.length; si++) {
               const sr = this.red[si];
               if (!sr.dead && sr.summonedByBoss && sr.isElite) livingSummonedElites++;
             }
             if (livingSummonedElites < 4) {
-              const ty = NECK_Y - 30 + Math.random() * 34;
+              const ty = sp.isHeroStage
+                ? Math.min(HERO_WALL_Y - 40, 240 + Math.random() * 90)
+                : NECK_Y - 30 + Math.random() * 34;
               const wbT = wallBounds(ti, ty);
               const tx = wbT[0] + 22 + Math.random() * Math.max(10, wbT[1] - wbT[0] - 44);
               r.bossPhase = 'cast';
@@ -4665,6 +4706,7 @@ export class BattleScene extends Phaser.Scene {
         } else {
           // Fight state: approach to 48px spear range, line thrust 62x24, periodic re-charge
           let contactCnt = 0;
+          let contactWeight = 0;
           let nearIdx = -1;
           let nearD2 = Number.POSITIVE_INFINITY;
           const colD2 = HERO_COLLIDE_DIST * HERO_COLLIDE_DIST;
@@ -4674,14 +4716,17 @@ export class BattleScene extends Phaser.Scene {
             const rdx = r2.x - hr.x;
             const rdy = r2.y - hr.y;
             const d2 = rdx * rdx + rdy * rdy;
-            if (d2 < colD2) contactCnt++;
+            if (d2 < colD2) {
+              contactCnt++;
+              contactWeight += sp.isHeroStage ? (r2.isBoss ? 4.5 : r2.isElite ? 2.2 : 1.0) : 1.0;
+            }
             if (d2 < nearD2) {
               nearD2 = d2;
               nearIdx = j;
             }
           }
           if (contactCnt > 0) {
-            hr.hp -= Math.min(13, contactCnt * 1.6) * dt;
+            hr.hp -= Math.min(sp.isHeroStage ? 28 : 13, contactWeight * 1.6) * dt;
             if (hr.hp <= 0) {
               hr.hp = 0;
               hr.dead = true;
@@ -4795,6 +4840,7 @@ export class BattleScene extends Phaser.Scene {
       // Physical collision detection + nearest forward enemy for archmage range-keeping
       let frontBlocked = 0;
       let contactCnt = 0;
+      let contactWeight = 0;
       let nearestFwdD2 = Number.POSITIVE_INFINITY;
       let arenaNearestX = 210;
       let arenaNearestD2 = Number.POSITIVE_INFINITY;
@@ -4811,6 +4857,7 @@ export class BattleScene extends Phaser.Scene {
         }
         if (d2H < colD2) {
           contactCnt++;
+          contactWeight += sp.isHeroStage ? (r2.isBoss ? 4.5 : r2.isElite ? 2.2 : 1.0) : 1.0;
         }
         if ((hType === 'archmage' || hType === 'bannerman') && r2.y <= hr.y + 18 && d2H < nearestFwdD2) {
           nearestFwdD2 = d2H;
@@ -4935,7 +4982,7 @@ export class BattleScene extends Phaser.Scene {
       hr.y = Math.max(heroMinY, Math.min(heroMaxY, hr.y));
 
       if (contactCnt > 0) {
-        hr.hp -= Math.min(13, contactCnt * 1.6) * dt;
+        hr.hp -= Math.min(sp.isHeroStage ? 28 : 13, contactWeight * 1.6) * dt;
         if (hr.hp <= 0) {
           hr.hp = 0;
           hr.dead = true;

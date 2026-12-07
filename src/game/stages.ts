@@ -760,7 +760,7 @@ export const THEMES: ThemeInfo[] = [
   {
     name: '왕실 영웅단 결전',
     badge: '영웅전 · 좌 🛡️성기사 · 중 ⚡대마법사 · 우 🔱질풍 랜서',
-    tip: '병사로 <b>3성소 충전</b> → <b>영웅단(최대 8기)</b> 직접 지휘 · 방벽 방어',
+    tip: '3성소 영웅단(최대 8기) 지휘 · <b>적 5보스 러시</b> 격파 · 상한 시 HP 22% 회복+3.2초 광폭',
   },
 ];
 
@@ -1114,7 +1114,7 @@ export function getThemeCopy(sp: StageSpec): ThemeInfo {
     return {
       name: THEMES[6].name,
       badge: `영웅전 · 좌 🛡️성기사(${sp.heroShrineLeft}) · 중 ⚡대마법사(${sp.heroShrineMid}) · 우 🔱랜서(${sp.heroShrineRight})`,
-      tip: '대포 병사로 <b>3성소 충전</b> · 8기 상한 시 <b>HP 35% 회복+4초 광폭</b>',
+      tip: '3성소 영웅단(최대 8기) 지휘 · <b>적 5보스 러시</b> 격파 · 상한 시 HP 22% 회복+3.2초 광폭',
     };
   }
   return {
@@ -1166,15 +1166,15 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   return {
     ti,
     neck: 3,
-    van: Math.round((isRaid ? 4 : isHero ? 18 : ti === 4 ? 22 : 28) * volScale),
+    van: Math.round((isRaid ? 4 : isHero ? 12 : ti === 4 ? 22 : 28) * volScale),
     baseRate: Math.round(
-      (isRaid ? 2.2 : isHero ? 6.8 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : ti === 3 ? 11.0 : 10.0) *
+      (isRaid ? 2.2 : isHero ? 4.6 : isStage1Theme ? 9 : ti === 1 ? 9.5 : ti === 2 ? 11.5 : ti === 3 ? 11.0 : 10.0) *
         volScale,
     ),
     peakRate: Math.round(
-      (isRaid ? 5.6 : isHero ? 19 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : ti === 3 ? 34 : 30) * volScale,
+      (isRaid ? 5.6 : isHero ? 12.5 : isStage1Theme ? 28 : ti === 1 ? 27 : ti === 2 ? 33 : ti === 3 ? 34 : 30) * volScale,
     ),
-    duration: isRaid ? 45 : isHero ? 34 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
+    duration: isRaid ? 45 : isHero ? 36 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
     hard,
     hasOverlord: isRaid ? false : hard || safeSt >= 10,
     hasTier4: safeSt >= 10,
