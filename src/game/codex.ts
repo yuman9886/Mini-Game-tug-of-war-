@@ -102,7 +102,7 @@ export const CODEX_BOSSES: CodexBossDef[] = [
     colossusTint: true,
     chips: [
       { text: '고정 왕좌 보스', tone: 'is-mut' },
-      { text: '강타 후 2.6초 약점 ×1.5', tone: 'is-gold' },
+      { text: '강타 후 5초 약점 ×1.5', tone: 'is-gold' },
       { text: 'A 3연폭탄·D 영웅성소', tone: 'is-buff' },
     ],
   },

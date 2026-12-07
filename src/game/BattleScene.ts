@@ -4133,14 +4133,14 @@ export class BattleScene extends Phaser.Scene {
           r.bossPhaseT = (r.bossPhaseT ?? 0) - dt;
           if (r.bossPhaseT <= 0) {
             r.bossPhase = 'recover';
-            r.bossPhaseT = 2.6;
-            this.addPop(210, 195, '⚡ 약점 노출! 피해 ×1.5', '#fef08a');
+            r.bossPhaseT = 5.0;
+            this.addPop(210, 195, '⚡ 5초 약점 노출! 피해 ×1.5', '#fef08a');
           }
         } else if (ph === 'recover') {
           r.bossPhaseT = (r.bossPhaseT ?? 0) - dt;
           if (r.bossPhaseT <= 0) {
             r.bossPhase = 'idle';
-            r.bossPhaseT = enraged ? 3.5 : 4.5;
+            r.bossPhaseT = enraged ? 1.1 : 2.1;
           }
         }
         continue;

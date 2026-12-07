@@ -468,7 +468,7 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
       : Math.max(102, p.y - (isSummoner ? 74 : 62) * s);
   const title = isColossus
     ? bs.bossPhase === 'recover'
-      ? '⚡ 약점 노출! 피해 ×1.5'
+      ? `⚡ 약점 노출 ${Math.max(0, bs.bossPhaseT ?? 0).toFixed(1)}s · 피해 ×1.5`
       : '👁️ 심연의 수호 거신'
     : isBehemoth
       ? bs.bossPhase === 'recover'
