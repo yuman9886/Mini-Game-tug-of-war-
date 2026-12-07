@@ -46,6 +46,30 @@ export const CODEX_BOSSES: CodexBossDef[] = [
     ],
   },
   {
+    id: 'bomber',
+    file: 'red-bomber.webp',
+    name: '💣 영웅 저격 자폭병',
+    unlockStage: 18,
+    stageLabel: 'ST 18+',
+    chips: [
+      { text: '영웅 최우선 고속 돌진', tone: 'is-warn' },
+      { text: '점화 중 처치 시 불발', tone: 'is-buff' },
+      { text: '노업글 영웅 HP 50% 자폭', tone: 'is-mut' },
+    ],
+  },
+  {
+    id: 'werewolf',
+    file: 'red-werewolf.webp',
+    name: '🐺 늑대인간 (T5 야수)',
+    unlockStage: 40,
+    stageLabel: 'ST 40+ / HP 100+',
+    chips: [
+      { text: 'HP 100+ 달성 시 변신', tone: 'is-mut' },
+      { text: '이동속도 +12% 고속 탱커', tone: 'is-warn' },
+      { text: '처치 골드 1.5배', tone: 'is-gold' },
+    ],
+  },
+  {
     id: 'giant',
     file: 'boss-giant.webp',
     name: '👹 공성 거인',

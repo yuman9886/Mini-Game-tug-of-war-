@@ -760,6 +760,8 @@ export interface StageSpec {
   eliteMaxActive: number;
   eliteHp: number;
   eliteCleaveMax: number;
+  bomberInterval: number;
+  bomberHp: number;
   enemyHpMult: number;
   rampShift: number;
   bossHp: number;
@@ -1492,6 +1494,14 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
         : safeSt <= 18
           ? Math.max(3.5, 5.6 - post10 * 0.25)
           : Math.max(2.0, 3.5 - (safeSt - 18) * 0.045);
+  const eliteHp = Math.round((8 + safeSt * 1.6) * (hard ? 1.25 : 1) * (1 + post10 * 0.22) * (cardEra ? 1.32 : 1));
+  const bomberInterval =
+    isRaid || safeSt < 18
+      ? 0
+      : isHero
+        ? Math.max(5.5, 9.0 - (safeSt - 18) * 0.16)
+        : Math.max(6.5, 11.5 - (safeSt - 18) * 0.22);
+  const bomberHp = isRaid || safeSt < 18 ? 0 : Math.max(5, Math.round(eliteHp * 0.28));
   return {
     ti,
     neck: 3,
@@ -1529,8 +1539,10 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     eliteMaxActive: isHero
       ? Math.min(6, 3 + Math.floor(Math.max(0, safeSt - 8) / 12))
       : Math.min(8, 3 + Math.floor(Math.max(0, safeSt - 5) / 10)),
-    eliteHp: Math.round((8 + safeSt * 1.6) * (hard ? 1.25 : 1) * (1 + post10 * 0.22) * (cardEra ? 1.32 : 1)),
+    eliteHp,
     eliteCleaveMax: Math.min(10, 4 + Math.floor(safeSt / 4)),
+    bomberInterval,
+    bomberHp,
     enemyHpMult: (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0),
     rampShift: Math.min(0.16, (safeSt - 1) * 0.018),
     bossHp: Math.round(

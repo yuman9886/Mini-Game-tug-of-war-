@@ -629,6 +629,11 @@ class SoundFX {
     this.tone(920, 180, 0.12, 'sawtooth', 0.095, 0);
   }
 
+  public bomberFuseWarn(): void {
+    if (!this.canPlay('bomberFuseWarn', 220)) return;
+    this.tone(880, 1320, 0.09, 'square', 0.075, 0);
+  }
+
   public lose(): void {
     if (!this.canPlay('lose', 400)) return;
     this.tone(330, 294, 0.16, 'sawtooth', 0.09, 0);

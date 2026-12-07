@@ -49,6 +49,8 @@ export interface RedUnit {
   splitChild?: boolean;
   isElite?: boolean;
   isWerewolf?: boolean;
+  isBomber?: boolean;
+  bomberFuse?: number;
   isRaidGuard?: boolean;
   cleaveCd?: number;
   cleaveSw?: number;

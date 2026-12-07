@@ -151,6 +151,7 @@ export class BattleScene extends Phaser.Scene {
   private twinBoss2Sec = 999999;
   private twinBossKills = 0;
   private nextEliteSec = 99999;
+  private nextBomberSec = 999999;
   private waveEliteCd = 0;
   private gemPendingFired = false;
   private deepestRedY = 122;
@@ -1166,6 +1167,7 @@ export class BattleScene extends Phaser.Scene {
       !sp.isRaid && sp.eliteInterval > 0
         ? Math.max(4.5, sp.eliteInterval * 0.9 * (this.hasMut('overdrive') ? 0.8 : 1))
         : 999999;
+    this.nextBomberSec = sp.bomberInterval > 0 ? Math.max(4.5, sp.bomberInterval * 0.7) : 999999;
     this.deepestRedY = 122;
     this.shakeAmt = 0;
     this.canX = demo ? 295 : 210;
@@ -2597,6 +2599,45 @@ export class BattleScene extends Phaser.Scene {
     ) {
       this.spawnElite(sp);
       this.nextEliteSec += sp.eliteInterval * (this.hasMut('overdrive') ? 0.8 : 1);
+    }
+
+    // Periodic Hero-Sniper Bomber (ST 18+, non-raid, max 2 active)
+    if (
+      !demo &&
+      sp.bomberInterval > 0 &&
+      this.timeSec >= this.nextBomberSec &&
+      (sp.isSiege || this.timeSec < sp.duration - 3)
+    ) {
+      let activeBombers = 0;
+      for (let bi = 0; bi < this.red.length; bi++) {
+        if (!this.red[bi].dead && this.red[bi].isBomber) activeBombers++;
+      }
+      if (activeBombers < 2) {
+        const bY = ti === 4 ? SIEGE_GATE_Y + 4 : 118;
+        const wbB = wallBounds(ti, bY);
+        const bX = wbB[0] + 24 + Math.random() * Math.max(20, wbB[1] - wbB[0] - 48);
+        const bHp = Math.max(5, Math.round(sp.bomberHp * (this.hasMut('iron_front') ? 1.25 : 1)));
+        this.red.push({
+          x: bX,
+          y: bY,
+          prevY: bY,
+          slot: 0,
+          flank: 0,
+          vx: 0,
+          vy: 26,
+          hp: bHp,
+          maxHp: bHp,
+          isBomber: true,
+          bomberFuse: 0,
+          animPhase: Math.random() * Math.PI * 2,
+          dead: false,
+        });
+        if (this.rings.length < 36) {
+          this.rings.push({ x: bX, y: bY, r: 6, max: 26, col: '#f97316' });
+        }
+        this.addPop(bX, bY + 14, '💣 자폭병 돌진!', '#fb923c');
+      }
+      this.nextBomberSec += sp.bomberInterval * (this.hasMut('overdrive') ? 0.85 : 1);
     }
 
     const rate = getEnemySpawnRate(sp, this.timeSec) * (this.hasMut('gold_frenzy') ? 1.18 : 1);
@@ -4401,6 +4442,141 @@ export class BattleScene extends Phaser.Scene {
         continue;
       }
       r.prevY = r.y;
+
+      if (r.isBomber) {
+        if ((r.bomberFuse ?? 0) > 0) {
+          r.vx = 0;
+          r.vy = 0;
+          r.bomberFuse = (r.bomberFuse ?? 0) - dt;
+          if (r.bomberFuse <= 0) {
+            r.dead = true;
+            const rExp2 = 52 * 52;
+            const heroDmg = Math.round(sp.heroHp * 0.5);
+            for (let hi = 0; hi < this.heroes.length; hi++) {
+              const hr = this.heroes[hi];
+              if (hr.dead) continue;
+              const dx = hr.x - r.x;
+              const dy = hr.y - r.y;
+              if (dx * dx + dy * dy <= rExp2) {
+                hr.hp -= heroDmg;
+                if (hr.hp <= 0) {
+                  hr.dead = true;
+                  const hLabel =
+                    hr.heroType === 'lancer'
+                      ? '🔱 질풍 랜서'
+                      : `${(HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin).icon} ${(HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin).name}`;
+                  this.addPop(hr.x, hr.y - 20, `${hLabel} 전사!`, '#fda4af');
+                }
+              }
+            }
+            let crowdBudget = Math.round(10 + this.activeStage * 0.5);
+            for (let bi = 0; bi < this.blue.length && crowdBudget > 0; bi++) {
+              const bu = this.blue[bi];
+              if (bu.dead || bu.power <= 0) continue;
+              const dx = bu.x - r.x;
+              const dy = bu.y - r.y;
+              if (dx * dx + dy * dy <= rExp2) {
+                const take = Math.min(3, bu.power, crowdBudget);
+                bu.power -= take;
+                crowdBudget -= take;
+                if (bu.power <= 0) {
+                  bu.dead = true;
+                  if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
+                }
+              }
+            }
+            for (let ri = 0; ri < this.rams.length; ri++) {
+              const ram = this.rams[ri];
+              if (ram.dead) continue;
+              const dx = ram.x - r.x;
+              const dy = ram.y - r.y;
+              if (dx * dx + dy * dy <= rExp2) {
+                ram.hp -= heroDmg;
+                if (ram.hp <= 0) {
+                  ram.dead = true;
+                  this.addPop(ram.x, ram.y - 10, '💥 공성추 파괴!', '#fca5a5');
+                }
+              }
+            }
+            if (this.rings.length < 36) {
+              this.rings.push({ x: r.x, y: r.y, r: 8, max: 52, col: '#ef4444' });
+              this.rings.push({ x: r.x, y: r.y, r: 6, max: 34, col: '#fde047' });
+            }
+            if (!demo) {
+              sfx.artillery();
+              this.addShake(5.0);
+            }
+            this.addPop(r.x, r.y - 14, '💥 자폭 폭발!', '#fca5a5');
+          }
+          continue;
+        }
+
+        // Priority 1: nearest living hero; Priority 2: upper-zone ally crowd center; fallback: straight down
+        let tx = r.x;
+        let ty = BREACH_Y;
+        let hasTarget = false;
+        let bestHeroD2 = 1e12;
+        for (let hi = 0; hi < this.heroes.length; hi++) {
+          const hr = this.heroes[hi];
+          if (hr.dead) continue;
+          const dx = hr.x - r.x;
+          const dy = hr.y - r.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestHeroD2) {
+            bestHeroD2 = d2;
+            tx = hr.x;
+            ty = hr.y;
+            hasTarget = true;
+          }
+        }
+        if (!hasTarget && blueUpperCnt > 0) {
+          tx = blueUpperX;
+          ty = blueUpperY;
+          hasTarget = true;
+        }
+
+        const dx = tx - r.x;
+        const dy = ty - r.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (hasTarget && dist <= 28) {
+          r.bomberFuse = 0.35;
+          r.vx = 0;
+          r.vy = 0;
+          if (!demo) sfx.bomberFuseWarn();
+          continue;
+        }
+
+        const bSpd = 28.5 * 1.55 * slow;
+        r.vx = (dx / dist) * bSpd;
+        r.vy = (dy / dist) * bSpd;
+        const freezeSlow = !demo && this.freezeTimer > 0 ? 1 - getSkillStats('freeze', s.skillLv.freeze).freezeSlow : 1.0;
+        const cardSlow = !demo ? 1 - this.cardEnemySlow : 1.0;
+        r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
+        if (r.slowTimer <= 0) r.slowStrength = 0;
+        const unitSlow = r.slowTimer > 0 ? 1 - (r.slowStrength ?? 0.4) : 1.0;
+        const mutRedSpd = (this.hasMut('overdrive') ? 1.22 : 1.0) * (this.hasMut('iron_front') ? 0.88 : 1.0);
+        r.prevX = r.x;
+        r.x += r.vx * freezeSlow * cardSlow * unitSlow * mutRedSpd * dt;
+        r.y += r.vy * freezeSlow * cardSlow * unitSlow * mutRedSpd * dt;
+        const wbB = wallBounds(ti, r.y);
+        r.x = Math.max(wbB[0] + RED_WALL_PAD, Math.min(wbB[1] - RED_WALL_PAD, r.x));
+        if (!sp.isHeroStage) this.enforceDividerWalls(r.prevX, r, ti, 9);
+        r.y = Math.max(topMinY, r.y);
+        if (!sp.isHeroStage) this.enforceRedRopeBlock(ti, r);
+        const breachY = sp.isHeroStage ? HERO_WALL_Y : BREACH_Y;
+        if (!demo && r.y > this.deepestRedY) this.deepestRedY = r.y;
+        if (!demo && r.y >= breachY) {
+          if (this.devGodMode) {
+            r.dead = true;
+            continue;
+          }
+          this.finishBattle(false);
+          return;
+        }
+        if (demo && r.y >= breachY) r.dead = true;
+        continue;
+      }
+
       const rcx = (r.x / AI_CELL) | 0;
       const rcy = (r.y / AI_CELL) | 0;
       let nB = -1;
@@ -6050,6 +6226,9 @@ export class BattleScene extends Phaser.Scene {
       if (deadRed.dead) {
         if (!demo && deadRed.isWerewolf && deadRed.hp <= 0) {
           this.goldAcc += this.redKillGold(deadRed) - sp.goldPerKill * this.effGoldMult();
+        } else if (!demo && deadRed.isBomber && deadRed.hp <= 0) {
+          this.goldAcc += 6;
+          this.addPop(deadRed.x, deadRed.y - 12, '💣 자폭 저지! +6🪙', '#fde047');
         }
         swapPop(this.red, i);
       }
@@ -6858,6 +7037,22 @@ export class BattleScene extends Phaser.Scene {
         ag.strokePath();
       }
     }
+
+    // Fusing bomber explosion warning ring (r = 52px)
+    for (let bi = 0; bi < this.red.length; bi++) {
+      const bm = this.red[bi];
+      if (bm.dead || !bm.isBomber || (bm.bomberFuse ?? 0) <= 0) continue;
+      const prog = Math.max(0, Math.min(1, 1 - (bm.bomberFuse ?? 0) / 0.35));
+      const pt = projectPoint(bm.x, bm.y);
+      const rx = Math.max(18, Math.abs(projectPoint(bm.x + 52, bm.y).x - pt.x));
+      const ry = rx * 0.54;
+      fg.fillStyle(0xef4444, 0.16 + 0.24 * prog);
+      fg.fillEllipse(pt.x, pt.y, rx * 2 * (0.35 + 0.65 * prog), ry * 2 * (0.35 + 0.65 * prog));
+      fg.lineStyle(2.2, 0xf43f5e, 0.72 + 0.25 * prog);
+      fg.strokeEllipse(pt.x, pt.y, rx * 2, ry * 2);
+      fg.lineStyle(1.4, 0xfef08a, 0.85);
+      fg.strokeEllipse(pt.x, pt.y, rx * 1.15, ry * 1.15);
+    }
   }
 
   private renderFrame(): void {
@@ -6909,7 +7104,7 @@ export class BattleScene extends Phaser.Scene {
       const spr = this.redPool[i];
       if (i < rLen) {
         const ru = this.red[i];
-        if (ru.isBoss || ru.isElite) {
+        if (ru.isBoss || ru.isElite || ru.isBomber) {
           if (spr.visible) spr.setVisible(false);
         } else {
           const hasWerewolfTex = ru.isWerewolf && hasCustomAsset('unit-werewolf');
@@ -6927,8 +7122,8 @@ export class BattleScene extends Phaser.Scene {
           const isCustomRed = hasCustomAsset(texKey);
           const tierScale = ru.isWerewolf
             ? hasWerewolfTex
-              ? 1.18
-              : 1.28
+              ? 1.08
+              : 1.24
             : isCustomRed
               ? ru.hp >= 4
                 ? 1.04
@@ -6954,8 +7149,6 @@ export class BattleScene extends Phaser.Scene {
           spr.setScale(tierScale * texScale * us).setPosition(p.x, p.y - bob);
           if ((ru.slowTimer ?? 0) > 0 || (this.mode === 'PLAYING' && this.freezeTimer > 0)) {
             spr.setTint(0x7dd3fc);
-          } else if (ru.isWerewolf && !hasWerewolfTex) {
-            spr.setTint(0xf43f5e);
           } else {
             spr.clearTint();
           }
@@ -7045,6 +7238,7 @@ export class BattleScene extends Phaser.Scene {
       if (ru.dead) continue;
       if (ru.isBoss) actors.push({ y: ru.y, kind: 'boss', boss: ru });
       else if (ru.isElite) actors.push({ y: ru.y, kind: 'elite', boss: ru });
+      else if (ru.isBomber) actors.push({ y: ru.y, kind: 'bomber', boss: ru });
     }
     for (let h = 0; h < this.heroes.length; h++) {
       const hr = this.heroes[h];
@@ -7062,6 +7256,7 @@ export class BattleScene extends Phaser.Scene {
       summoner: hasCustomAsset('actor-summoner-walk'),
       colossus: hasCustomAsset('actor-behemoth-walk'),
       elite: hasCustomAsset('actor-elite'),
+      bomber: hasCustomAsset('actor-bomber'),
       paladin: hasCustomAsset('actor-paladin'),
       archmage: hasCustomAsset('actor-archmage'),
       bannerman: hasCustomAsset('actor-bannerman'),
@@ -7173,6 +7368,17 @@ export class BattleScene extends Phaser.Scene {
         bobFreq = 8.5;
         bobAmp = 1.8;
         if (a.boss.summonedByBoss) tintColor = 0xd8b4fe;
+      } else if (a.kind === 'bomber' && a.boss && skipActorBody.bomber) {
+        aKey = 'actor-bomber';
+        ax = a.boss.x;
+        ay = a.boss.y;
+        const fusing = (a.boss.bomberFuse ?? 0) > 0;
+        bobFreq = fusing ? 0 : 14.0;
+        bobAmp = fusing ? 0 : 2.2;
+        scaleMult = 1.15;
+        if (fusing) {
+          tintColor = Math.floor(this.timeSec * 24) % 2 === 0 ? 0xfef08a : 0xf43f5e;
+        }
       } else if (a.kind === 'hero' && a.hero) {
         const ht = a.hero.heroType ?? 'paladin';
         if (ht === 'archmage' && skipActorBody.archmage) {
@@ -7226,7 +7432,7 @@ export class BattleScene extends Phaser.Scene {
       const us = unitPerspScale(p.s);
       const bob = bobAmp > 0 ? Math.abs(Math.sin(this.timeSec * bobFreq)) * bobAmp * us : 0;
       const depth = 10 + ((ay * 0.2) | 0) * 0.01 + 0.005;
-      const isEnemyActor = a.kind === 'boss' || a.kind === 'elite';
+      const isEnemyActor = a.kind === 'boss' || a.kind === 'elite' || a.kind === 'bomber';
       const fade = isEnemyActor && ti !== 4 && ti !== 5 && ay < 172 ? Math.max(0.06, Math.min(1, (ay - 116) / 54)) : 1;
       if (
         tintColor === null &&

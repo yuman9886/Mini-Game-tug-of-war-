@@ -27,7 +27,7 @@ export interface CastleRenderState {
 
 export interface OverlayActor {
   y: number;
-  kind: 'boss' | 'elite' | 'hero' | 'ram';
+  kind: 'boss' | 'elite' | 'bomber' | 'hero' | 'ram';
   boss?: RedUnit;
   hero?: HeroUnit;
   ram?: RamUnit;
@@ -54,6 +54,7 @@ export interface DynamicOverlayState {
     summoner?: boolean;
     colossus?: boolean;
     elite?: boolean;
+    bomber?: boolean;
     paladin?: boolean;
     archmage?: boolean;
     bannerman?: boolean;
@@ -1073,6 +1074,57 @@ export function drawCleaveElite(ctx: CanvasRenderingContext2D, el: RedUnit, time
   ctx.fillRect(p.x - barW * 0.5, by, barW * Math.max(0, Math.min(1, el.hp / Math.max(1, el.maxHp))), 3);
 }
 
+export function drawBomberUnit(ctx: CanvasRenderingContext2D, bm: RedUnit, timeSec: number, skipBody = false): void {
+  const p = projectPoint(bm.x, bm.y);
+  const s = unitPerspScale(p.s);
+  const fusing = (bm.bomberFuse ?? 0) > 0;
+  const flash = fusing && Math.floor(timeSec * 22) % 2 === 0;
+
+  if (!skipBody) {
+    const bob = fusing ? 0 : Math.abs(Math.sin(timeSec * 14 + bm.animPhase)) * 2.2;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(s, s);
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.beginPath();
+    ctx.ellipse(0, 1.5, 11, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(0, -bob);
+    // Red powder-keg silhouette
+    ctx.fillStyle = flash ? '#fef08a' : '#dc2626';
+    rRect(ctx, -9, -22, 18, 20, 6);
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#ef4444' : '#7f1d1d';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // Metal barrel bands
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-9, -16, 18, 2.5);
+    ctx.fillRect(-9, -8, 18, 2.5);
+    // Sparking fuse
+    ctx.strokeStyle = '#fb923c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -22);
+    ctx.quadraticCurveTo(4, -28, 7, -26);
+    ctx.stroke();
+    ctx.fillStyle = flash ? '#ffffff' : '#fde047';
+    ctx.beginPath();
+    ctx.arc(7, -26, fusing ? 3.8 : 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Mini HP bar
+  const barW = 24 * s;
+  const by = Math.max(96, p.y - 34 * s);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(p.x - barW * 0.5 - 1, by - 1, barW + 2, 4.8);
+  ctx.fillStyle = fusing ? (flash ? '#fef08a' : '#f97316') : '#fb923c';
+  ctx.fillRect(p.x - barW * 0.5, by, barW * Math.max(0, Math.min(1, bm.hp / Math.max(1, bm.maxHp))), 2.8);
+}
+
 
 export function drawBatteringRam(ctx: CanvasRenderingContext2D, ram: RamUnit, timeSec: number, skipBody = false): void {
   const p = projectPoint(ram.x, ram.y);
@@ -1450,6 +1502,8 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
       else drawSiegeBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.giant);
     } else if (a.kind === 'elite' && a.boss) {
       drawCleaveElite(ctx, a.boss, st.timeSec, !!skipActorBody?.elite);
+    } else if (a.kind === 'bomber' && a.boss) {
+      drawBomberUnit(ctx, a.boss, st.timeSec, !!skipActorBody?.bomber);
     } else if (a.kind === 'hero' && a.hero) {
       const skipH =
         a.hero.heroType === 'archmage'

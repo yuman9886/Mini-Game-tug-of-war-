@@ -16,6 +16,7 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'unit-red-2', path: 'assets/units/red-2.webp', displayH: 31 },
   { key: 'unit-red-3', path: 'assets/units/red-3.webp', displayH: 32 },
   { key: 'unit-red-4', path: 'assets/units/red-4.webp', displayH: 34 },
+  { key: 'unit-werewolf', path: 'assets/units/red-werewolf.webp', displayH: 46 },
   // Large actors (5)
   { key: 'actor-paladin', path: 'assets/units/paladin.webp', displayH: 52 },
   { key: 'actor-archmage', path: 'assets/units/hero-archmage.webp', displayH: 58 },
@@ -23,6 +24,7 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'actor-lancer', path: 'assets/units/hero-lancer.webp', displayH: 58 },
   { key: 'actor-ram', path: 'assets/units/ram.webp', displayH: 54 },
   { key: 'actor-elite', path: 'assets/units/elite.webp', displayH: 46 },
+  { key: 'actor-bomber', path: 'assets/units/red-bomber.webp', displayH: 42 },
   { key: 'actor-giant', path: 'assets/units/boss-giant.webp', displayH: 64 },
   { key: 'actor-overlord', path: 'assets/units/boss-overlord.webp', displayH: 76 },
   { key: 'actor-behemoth-walk', path: 'assets/units/boss-behemoth-walk.webp', displayH: 153 },

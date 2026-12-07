@@ -1445,7 +1445,7 @@ function showUpgrade(): void {
   syncUI();
 }
 
-type GimmickTipKey = 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator' | 'raid' | 'heroStage';
+type GimmickTipKey = 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator' | 'raid' | 'heroStage' | 'bomber' | 'werewolf';
 const HIDE_GIMMICK_KEY = 'cannon_rush_hidden_gimmicks_v1';
 let memHiddenGimmicks: GimmickTipKey[] = [];
 let pendingGimmickKeys: GimmickTipKey[] = [];
@@ -1464,7 +1464,9 @@ function loadHiddenGimmicks(): Set<GimmickTipKey> {
             k === 'wind' ||
             k === 'mutator' ||
             k === 'raid' ||
-            k === 'heroStage',
+            k === 'heroStage' ||
+            k === 'bomber' ||
+            k === 'werewolf',
         );
         memHiddenGimmicks = valid;
         return new Set(valid);
@@ -1571,6 +1573,28 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     chips: [
       { text: '3성소 최대 8기', tone: 'is-buff' },
       { text: '적 5보스 러시', tone: 'is-warn' },
+    ],
+  },
+  bomber: {
+    file: 'icon-gm-moving.webp',
+    fallback: '💣',
+    head: '💣 영웅 저격 자폭병',
+    tipTitle: '💣 영웅 저격 자폭병 (ST 18+)',
+    tipBody: '영웅에게 고속 돌진 · 0.35초 점화 중 처치하면 자폭 불발!',
+    chips: [
+      { text: '영웅 최우선 돌진', tone: 'is-warn' },
+      { text: '점화 중 처치 시 불발', tone: 'is-buff' },
+    ],
+  },
+  werewolf: {
+    file: 'icon-gm-mutator.webp',
+    fallback: '🐺',
+    head: '🐺 늑대인간 변신',
+    tipTitle: '🐺 늑대인간 (ST 40+ · HP 100+)',
+    tipBody: 'HP 100 이상 적군이 야수로 변신 · 이속 +12% · 골드 1.5배',
+    chips: [
+      { text: 'HP 100+ 야수 변신', tone: 'is-mut' },
+      { text: '이속 +12% · 골드 1.5배', tone: 'is-gold' },
     ],
   },
 };
@@ -2366,6 +2390,8 @@ const actions: Record<string, () => void> = {
     if (gm.goldGoblin) activeKeys.push('goblin');
     if (gm.windZone) activeKeys.push('wind');
     if (getStageMutators(S.stage).length > 0) activeKeys.push('mutator');
+    if (S.stage >= 18 && !isRaidStage(S.stage)) activeKeys.push('bomber');
+    if (S.stage >= 40) activeKeys.push('werewolf');
 
     const hiddenSet = loadHiddenGimmicks();
     const pending = activeKeys.filter((k) => !hiddenSet.has(k));
@@ -2381,9 +2407,11 @@ const actions: Record<string, () => void> = {
       S.stage === 8 ||
       S.stage === 11 ||
       S.stage === 16 ||
+      S.stage === 18 ||
       S.stage === 21 ||
       S.stage === 31 ||
-      S.stage === 35;
+      S.stage === 35 ||
+      S.stage === 40;
     const newKey: GimmickTipKey | null = newMilestone
       ? S.stage === 6
         ? 'moving'
@@ -2395,9 +2423,13 @@ const actions: Record<string, () => void> = {
               ? 'cursed'
               : S.stage === 16
                 ? 'goblin'
-                : S.stage === 21
-                  ? 'wind'
-                  : 'mutator'
+                : S.stage === 18
+                  ? 'bomber'
+                  : S.stage === 21
+                    ? 'wind'
+                    : S.stage === 40
+                      ? 'werewolf'
+                      : 'mutator'
       : null;
     if (newKey) {
       pending.sort((a, b) => (a === newKey ? -1 : b === newKey ? 1 : 0));
