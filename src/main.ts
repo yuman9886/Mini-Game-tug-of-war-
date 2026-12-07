@@ -714,7 +714,7 @@ function showBriefModal(info: BriefingInfo): void {
   } else if (gm.movingBanner) {
     gmItems.push({
       key: 'moving',
-      html: '<div class="brief-gimmick-item"><span class="gm-title">✨ 이동 배너</span> — 입구 왕복 · 통과 아군 <b>x2 증폭</b></div>',
+      html: '<div class="brief-gimmick-item"><span class="gm-title">⚠️ 이동 -1 배너</span> — 입구 왕복 · 통과 아군 <b>병력 -1</b> (피해서 사격)</div>',
     });
   }
   if (gm.goldGoblin) {
@@ -1156,8 +1156,8 @@ function saveHiddenGimmicks(set: Set<GimmickTipKey>): void {
 
 const GIMMICK_TIP_META: Record<GimmickTipKey, { head: string; body: string }> = {
   moving: {
-    head: '✨ 이동 x2 배너',
-    body: '공격로 입구 왕복 · 통과 아군 <b>x2 증폭</b>',
+    head: '⚠️ 이동 -1 배너',
+    body: '공격로 입구 왕복 · 통과 아군 <b>병력 -1</b> (피해서 사격)',
   },
   cursed: {
     head: '💀 저주 정화 배너',

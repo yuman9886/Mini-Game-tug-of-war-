@@ -3413,8 +3413,18 @@ export class BattleScene extends Phaser.Scene {
         b.y < MOVING_BANNER_Y &&
         Math.abs(b.x - this.bannerX) <= this.bannerHalfW
       ) {
-        b.bannerUsed = true;
-        this.multBlue(b, 2, '✨x2', '#fde047', undefined, true);
+        if (!this.gimmicks.cursedBanner) {
+          b.bannerUsed = true;
+          b.power -= 1;
+          if (b.power <= 0) b.dead = true;
+          if (this.rings.length < 36 && Math.random() < 0.35) {
+            this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 14, col: '#f43f5e' });
+          }
+          if (Math.random() < 0.22) this.addPop(b.x, MOVING_BANNER_Y - 10, '-1', '#fda4af');
+        } else if (this.bannerPurifiedTimer > 0) {
+          b.bannerUsed = true;
+          this.multBlue(b, 2, '✨x2', '#fde047', undefined, true);
+        }
       }
       if (b.dead) continue;
 
@@ -5497,7 +5507,8 @@ export class BattleScene extends Phaser.Scene {
     const midY = signY + signH * 0.5;
 
     const isCursed = this.gimmicks.cursedBanner && this.bannerPurifiedTimer <= 0;
-    const curtainCol = isCursed ? 0xf43f5e : 0xf59e0b;
+    const isMinus = !this.gimmicks.cursedBanner;
+    const curtainCol = isCursed || isMinus ? 0xf43f5e : 0xf59e0b;
 
     // Ground threshold shadow + translucent energy curtain
     g.fillStyle(0x000000, 0.25);
@@ -5532,24 +5543,24 @@ export class BattleScene extends Phaser.Scene {
         this.movingBannerSpr.setTexture('banner-moving');
       }
       this.movingBannerSpr.setPosition(midX, midY).setDisplaySize(imgW, imgH).setAlpha(blinkAlpha);
-      if (isCursed) this.movingBannerSpr.setTint(0xf43f5e);
+      if (isCursed || isMinus) this.movingBannerSpr.setTint(0xf43f5e);
       else this.movingBannerSpr.clearTint();
       if (!this.movingBannerSpr.visible) this.movingBannerSpr.setVisible(true);
     } else {
       if (this.movingBannerSpr.visible) this.movingBannerSpr.setVisible(false);
       g.fillStyle(0x0f172a, blinkAlpha);
       g.fillRoundedRect(gx1 + 1, signY + 2.5 * s, bw, signH, 4 * s);
-      g.fillStyle(isCursed ? 0xe11d48 : 0xf59e0b, blinkAlpha);
+      g.fillStyle(isCursed || isMinus ? 0xe11d48 : 0xf59e0b, blinkAlpha);
       g.fillRoundedRect(gx1 + 1, signY, bw, signH, 4 * s);
       g.lineStyle(1.4, 0xe2e8f0, blinkAlpha);
       g.strokeRoundedRect(gx1 + 1, signY, bw, signH, 4 * s);
     }
 
     const lbl = isCursed
-      ? `💀 정화 ${Math.ceil(this.bannerPurifyHp)}`
-      : this.gimmicks.cursedBanner && this.bannerPurifiedTimer > 0
+      ? `💀 ${Math.ceil(this.bannerPurifyHp)}`
+      : this.gimmicks.cursedBanner
         ? `✨x2 ${Math.ceil(this.bannerPurifiedTimer)}s`
-        : '✨ x2';
+        : '⚠️ -1';
     const fontPx = Math.max(10, Math.round(12.5 * s));
     this.movingBannerTxt.setPosition(midX, midY).setFontSize(fontPx).setAlpha(blinkAlpha);
     if (this.movingBannerTxt.text !== lbl) this.movingBannerTxt.setText(lbl);
