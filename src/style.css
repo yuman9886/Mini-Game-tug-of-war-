@@ -2044,3 +2044,30 @@ button:active {
   gap: 6px;
 }
 
+.ach-tier {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(125, 211, 252, 0.6);
+  color: #bae6fd;
+  font-size: 9.5px;
+  font-weight: 900;
+  vertical-align: middle;
+}
+
+.ach-row.is-claimable .ach-tier {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: #fde047;
+  color: #fef08a;
+}
+
+.ach-stack {
+  font-size: 9px;
+  font-weight: 900;
+  color: #6ee7b7;
+  white-space: nowrap;
+}
+
+

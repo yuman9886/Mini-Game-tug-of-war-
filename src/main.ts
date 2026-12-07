@@ -46,11 +46,13 @@ import {
   getThemeCopy,
   starKey,
   totalStars,
-  ACHIEVEMENTS,
-  getAchieveState,
+  ACHIEVE_TRACKS,
+  ACHIEVE_MAX_TIER,
+  getAchieveTrackState,
   countClaimableAchieves,
+  totalClaimedAchieves,
 } from './game/stages';
-import type { SaveData, UpgradeKey, SkillKey, CannonKey, HeroKey, MutatorKey } from './game/stages';
+import type { SaveData, UpgradeKey, SkillKey, CannonKey, HeroKey, MutatorKey, AchieveTrackId } from './game/stages';
 import { BattleScene } from './game/BattleScene';
 import type {
   HudSnapshot,
@@ -491,7 +493,7 @@ function syncUI(): void {
   const achBadgeEl = $id('achieveBadge');
   if (achBadgeEl) {
     const claimableCnt = countClaimableAchieves(S);
-    achBadgeEl.textContent = String(claimableCnt);
+    achBadgeEl.textContent = claimableCnt > 99 ? '99+' : String(claimableCnt);
     achBadgeEl.classList.toggle('hidden', claimableCnt <= 0);
   }
 
@@ -1481,37 +1483,44 @@ async function renderLeaderboard(): Promise<void> {
     .join('');
 }
 
+function ensureAchieveTiers(): Record<AchieveTrackId, number> {
+  if (!S.achieveTiers || typeof S.achieveTiers !== 'object') {
+    S.achieveTiers = { stage: 0, star: 0, kills: 0, boss: 0, siege: 0, raid: 0, hero: 0 };
+  }
+  return S.achieveTiers;
+}
+
 function renderAchievements(): void {
   const listEl = $id('achList');
   if (!listEl) return;
-  let doneCnt = 0;
-  let claimableCnt = 0;
-  const rows = ACHIEVEMENTS.map((def, idx) => {
-    const st = getAchieveState(S, def);
-    if (st.done) doneCnt++;
-    if (st.done && !st.claimed) claimableCnt++;
-    const order = st.done && !st.claimed ? 0 : !st.done ? 1 : 2;
-    return { def, st, order, idx };
+  let totalPending = 0;
+  const rows = ACHIEVE_TRACKS.map((def, idx) => {
+    const st = getAchieveTrackState(S, def);
+    totalPending += st.pendingSteps;
+    const pct = st.maxed ? 100 : Math.min(100, Math.round((st.cur / Math.max(1, st.target)) * 100));
+    const order = st.claimable ? 0 : st.maxed ? 2 : 1;
+    return { def, st, pct, order, idx };
   });
-  rows.sort((a, b) => a.order - b.order || a.idx - b.idx);
+  rows.sort((a, b) => a.order - b.order || (a.order === 1 ? b.pct - a.pct : 0) || a.idx - b.idx);
 
-  setText('achSummary', `달성 ${doneCnt} / ${ACHIEVEMENTS.length}`);
+  setText('achSummary', `누적 달성 ${totalClaimedAchieves(S).toLocaleString()}단계`);
   const allBtn = $id('btnClaimAllAch');
   if (allBtn) {
-    allBtn.className = claimableCnt > 0 ? 'b-gold' : 'b-off';
-    allBtn.textContent = claimableCnt > 0 ? `🪙 모두 수령 (${claimableCnt})` : '🪙 모두 수령';
+    allBtn.className = totalPending > 0 ? 'b-gold' : 'b-off';
+    const badgeStr = totalPending > 99 ? '99+' : String(totalPending);
+    allBtn.textContent = totalPending > 0 ? `🪙 모두 수령 (${badgeStr})` : '🪙 모두 수령';
   }
 
   listEl.innerHTML = rows
-    .map(({ def, st }) => {
-      const pct = Math.min(100, Math.round((Math.min(st.cur, st.target) / Math.max(1, st.target)) * 100));
-      const rowCls = st.claimed ? 'ach-row is-claimed' : st.done ? 'ach-row is-claimable' : 'ach-row';
-      const btnHtml = st.claimed
-        ? '<button type="button" class="b-off ach-btn" disabled>✅ 완료</button>'
-        : st.done
+    .map(({ def, st, pct }) => {
+      const rowCls = st.maxed ? 'ach-row is-claimed' : st.claimable ? 'ach-row is-claimable' : 'ach-row';
+      const stackHtml = st.pendingSteps >= 2 ? `<span class="ach-stack">+${st.pendingSteps}단계 대기</span>` : '';
+      const btnHtml = st.maxed
+        ? '<button type="button" class="b-off ach-btn" disabled>✅ MAX</button>'
+        : st.claimable
           ? `<button type="button" class="b-gold ach-btn" data-claim-ach="${escapeHtml(def.id)}">🪙 수령</button>`
           : '<button type="button" class="b-off ach-btn" disabled>진행중</button>';
-      return `<div class="${rowCls}"><div class="ach-ico">${def.icon}</div><div class="ach-body"><div class="ach-name">${escapeHtml(def.name)}</div><div class="ach-desc">${escapeHtml(def.desc)}</div><div class="ach-prog-row"><div class="ach-prog-track"><div class="ach-prog-fill" style="width:${pct}%"></div></div><span class="ach-prog-txt">${Math.min(st.cur, st.target).toLocaleString()} / ${st.target.toLocaleString()}</span></div></div><div class="ach-act"><span class="ach-rew">+${formatGold(def.reward)}🪙</span>${btnHtml}</div></div>`;
+      return `<div class="${rowCls}"><div class="ach-ico">${def.icon}</div><div class="ach-body"><div class="ach-name">${escapeHtml(def.name)}<span class="ach-tier">Lv.${st.lv}</span></div><div class="ach-desc">${escapeHtml(st.desc)}</div><div class="ach-prog-row"><div class="ach-prog-track"><div class="ach-prog-fill" style="width:${pct}%"></div></div><span class="ach-prog-txt">${st.cur.toLocaleString()} / ${st.target.toLocaleString()}</span></div></div><div class="ach-act"><span class="ach-rew">+${formatGold(st.reward)}🪙</span>${stackHtml}${btnHtml}</div></div>`;
     })
     .join('');
 }
@@ -1521,18 +1530,18 @@ function claimAchievement(id: string): void {
     showToast('🧪 테스트 모드에서는 업적 수령이 비활성화됩니다.');
     return;
   }
-  const def = ACHIEVEMENTS.find((a) => a.id === id);
+  const def = ACHIEVE_TRACKS.find((a) => a.id === id);
   if (!def) return;
-  const st = getAchieveState(S, def);
-  if (!st.done || st.claimed) return;
-  if (!Array.isArray(S.claimedAchieves)) S.claimedAchieves = [];
-  S.claimedAchieves.push(def.id);
-  S.gold += def.reward;
+  const st = getAchieveTrackState(S, def);
+  if (!st.claimable || st.maxed) return;
+  const tiers = ensureAchieveTiers();
+  tiers[def.id] = Math.min(ACHIEVE_MAX_TIER, st.tier + 1);
+  S.gold += st.reward;
   save();
   syncUI();
   renderAchievements();
   sfx.goblinKill();
-  showToast(`🏆 [${def.name}] 달성 보상 +${formatGold(def.reward)}🪙!`);
+  showToast(`🏆 [${def.name} Lv.${st.lv}] 수령! +${formatGold(st.reward)}🪙`);
 }
 
 function claimAllAchieve(): void {
@@ -1540,18 +1549,20 @@ function claimAllAchieve(): void {
     showToast('🧪 테스트 모드에서는 업적 수령이 비활성화됩니다.');
     return;
   }
-  if (!Array.isArray(S.claimedAchieves)) S.claimedAchieves = [];
+  const tiers = ensureAchieveTiers();
   let totalRew = 0;
-  let claimedCnt = 0;
-  for (const def of ACHIEVEMENTS) {
-    const st = getAchieveState(S, def);
-    if (st.done && !st.claimed) {
-      S.claimedAchieves.push(def.id);
-      totalRew += def.reward;
-      claimedCnt++;
+  let claimedSteps = 0;
+  for (const def of ACHIEVE_TRACKS) {
+    let tier = Math.max(0, Math.min(ACHIEVE_MAX_TIER, Math.floor(tiers[def.id] || 0)));
+    const cur = Math.max(0, Math.floor(def.getCur(S) || 0));
+    while (tier < ACHIEVE_MAX_TIER && cur >= def.getTarget(tier)) {
+      totalRew += def.getReward(tier);
+      tier++;
+      claimedSteps++;
     }
+    tiers[def.id] = tier;
   }
-  if (claimedCnt <= 0) {
+  if (claimedSteps <= 0) {
     showToast('수령할 업적 보상이 없습니다.');
     return;
   }
@@ -1560,7 +1571,7 @@ function claimAllAchieve(): void {
   syncUI();
   renderAchievements();
   sfx.goblinKill();
-  showToast(`🏆 업적 ${claimedCnt}종 일괄 수령! +${formatGold(totalRew)}🪙`);
+  showToast(`🏆 업적 ${claimedSteps}단계 일괄 수령! +${formatGold(totalRew)}🪙`);
 }
 
 function launchBattleNow(): void {

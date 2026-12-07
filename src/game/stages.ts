@@ -389,6 +389,8 @@ function normalizeHeroKey(v: unknown): HeroKey | null {
   return null;
 }
 
+export type AchieveTrackId = 'stage' | 'star' | 'kills' | 'boss' | 'siege' | 'raid' | 'hero';
+
 export interface SaveStats {
   totalKills: number;
   bossKills: number;
@@ -417,7 +419,7 @@ export interface SaveData {
   equippedHero: HeroKey;
   heroLv: Record<HeroKey, number>;
   soldierHpLv: number;
-  claimedAchieves: string[];
+  achieveTiers: Record<AchieveTrackId, number>;
   stats: SaveStats;
 }
 
@@ -800,7 +802,7 @@ export function defaultSave(): SaveData {
     equippedHero: 'paladin',
     heroLv: { paladin: 1, archmage: 1, bannerman: 1 },
     soldierHpLv: 1,
-    claimedAchieves: [],
+    achieveTiers: { stage: 0, star: 0, kills: 0, boss: 0, siege: 0, raid: 0, hero: 0 },
     stats: { totalKills: 0, bossKills: 0, siegeClears: 0, raidClears: 0, heroClears: 0 },
   };
 }
@@ -817,157 +819,145 @@ export function totalStars(s: SaveData): number {
   return sum;
 }
 
-export type AchieveCategory = 'stage' | 'star' | 'mode' | 'feat';
-export interface AchieveDef {
-  id: string;
-  cat: AchieveCategory;
-  icon: string;
-  name: string;
-  desc: string;
-  target: number;
-  reward: number;
-  getCur: (s: SaveData) => number;
+export const ACHIEVE_MAX_TIER = 999;
+
+function round100(v: number): number {
+  return Math.round(v / 100) * 100;
 }
 
-export const ACHIEVEMENTS: AchieveDef[] = [
+export interface AchieveTrackDef {
+  id: AchieveTrackId;
+  icon: string;
+  name: string;
+  getCur: (s: SaveData) => number;
+  getTarget: (tier: number) => number;
+  getReward: (tier: number) => number;
+  formatDesc: (target: number) => string;
+}
+
+export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
   {
-    id: 'st_5',
-    cat: 'stage',
+    id: 'stage',
     icon: '🏁',
-    name: '첫 관문 돌파',
-    desc: 'STAGE 5 클리어',
-    target: 5,
-    reward: 600,
+    name: '스테이지 정복',
     getCur: (s) => Math.max(0, s.unlocked - 1),
+    getTarget: (t) => (t + 1) * 5,
+    getReward: (t) => round100(500 * Math.pow(t + 1, 1.75) + 100),
+    formatDesc: (target) => `STAGE ${target} 클리어`,
   },
   {
-    id: 'st_15',
-    cat: 'stage',
-    icon: '⚔️',
-    name: '전술 지휘관',
-    desc: 'STAGE 15 클리어',
-    target: 15,
-    reward: 3000,
-    getCur: (s) => Math.max(0, s.unlocked - 1),
-  },
-  {
-    id: 'st_30',
-    cat: 'stage',
-    icon: '🔥',
-    name: '초월 전선 도달',
-    desc: 'STAGE 30 클리어',
-    target: 30,
-    reward: 10000,
-    getCur: (s) => Math.max(0, s.unlocked - 1),
-  },
-  {
-    id: 'star_10',
-    cat: 'star',
+    id: 'star',
     icon: '⭐',
-    name: '별빛 수확자 I',
-    desc: '누적 별점 10개 달성',
-    target: 10,
-    reward: 1200,
+    name: '별빛 수확자',
     getCur: (s) => totalStars(s),
+    getTarget: (t) => (t + 1) * 10,
+    getReward: (t) => round100(800 * Math.pow(t + 1, 1.65) + 200),
+    formatDesc: (target) => `누적 별점 ${target.toLocaleString()}개 달성`,
   },
   {
-    id: 'star_30',
-    cat: 'star',
-    icon: '🌟',
-    name: '별빛 수확자 II',
-    desc: '누적 별점 30개 달성',
-    target: 30,
-    reward: 5000,
-    getCur: (s) => totalStars(s),
-  },
-  {
-    id: 'star_60',
-    cat: 'star',
-    icon: '👑',
-    name: '왕실의 영광',
-    desc: '누적 별점 60개 달성',
-    target: 60,
-    reward: 15000,
-    getCur: (s) => totalStars(s),
-  },
-  {
-    id: 'mode_siege',
-    cat: 'mode',
-    icon: '🏰',
-    name: '공성 파괴자',
-    desc: '황제 성채 공성전 1회 승리',
-    target: 1,
-    reward: 800,
-    getCur: (s) => s.stats?.siegeClears ?? 0,
-  },
-  {
-    id: 'mode_raid',
-    cat: 'mode',
-    icon: '👑',
-    name: '거신 사냥꾼',
-    desc: '심연의 수호 거신 레이드 1회 승리',
-    target: 1,
-    reward: 1500,
-    getCur: (s) => s.stats?.raidClears ?? 0,
-  },
-  {
-    id: 'mode_hero',
-    cat: 'mode',
-    icon: '🔱',
-    name: '영웅단 사령관',
-    desc: '왕실 영웅단 결전 1회 승리',
-    target: 1,
-    reward: 2000,
-    getCur: (s) => s.stats?.heroClears ?? 0,
-  },
-  {
-    id: 'kill_1k',
-    cat: 'feat',
+    id: 'kills',
     icon: '💀',
-    name: '백전노장',
-    desc: '누적 적군 1,000명 격파',
-    target: 1000,
-    reward: 1000,
+    name: '적군 섬멸',
     getCur: (s) => s.stats?.totalKills ?? 0,
+    getTarget: (t) => 1000 + 1250 * t + 250 * t * t,
+    getReward: (t) => round100(800 + 900 * t + 250 * t * t),
+    formatDesc: (target) => `누적 적군 ${target.toLocaleString()}명 격파`,
   },
   {
-    id: 'kill_10k',
-    cat: 'feat',
-    icon: '☄️',
-    name: '전장의 지배자',
-    desc: '누적 적군 10,000명 격파',
-    target: 10000,
-    reward: 6000,
-    getCur: (s) => s.stats?.totalKills ?? 0,
-  },
-  {
-    id: 'boss_20',
-    cat: 'feat',
+    id: 'boss',
     icon: '👹',
     name: '보스 슬레이어',
-    desc: '누적 보스급 20기 토벌',
-    target: 20,
-    reward: 9000,
     getCur: (s) => s.stats?.bossKills ?? 0,
+    getTarget: (t) => (5 * (t + 1) * (t + 2)) / 2,
+    getReward: (t) => round100(900 + 1100 * t + 300 * t * t),
+    formatDesc: (target) => `누적 보스급 ${target.toLocaleString()}기 토벌`,
+  },
+  {
+    id: 'siege',
+    icon: '🏰',
+    name: '공성 파괴자',
+    getCur: (s) => s.stats?.siegeClears ?? 0,
+    getTarget: (t) => ((t + 1) * (t + 2)) / 2,
+    getReward: (t) => round100(800 + 1200 * t + 350 * t * t),
+    formatDesc: (target) => `황제 성채 공성전 ${target.toLocaleString()}회 승리`,
+  },
+  {
+    id: 'raid',
+    icon: '👑',
+    name: '거신 사냥꾼',
+    getCur: (s) => s.stats?.raidClears ?? 0,
+    getTarget: (t) => ((t + 1) * (t + 2)) / 2,
+    getReward: (t) => round100(1200 + 1400 * t + 400 * t * t),
+    formatDesc: (target) => `심연의 수호 거신 레이드 ${target.toLocaleString()}회 승리`,
+  },
+  {
+    id: 'hero',
+    icon: '🔱',
+    name: '영웅단 사령관',
+    getCur: (s) => s.stats?.heroClears ?? 0,
+    getTarget: (t) => ((t + 1) * (t + 2)) / 2,
+    getReward: (t) => round100(1500 + 1600 * t + 450 * t * t),
+    formatDesc: (target) => `왕실 영웅단 결전 ${target.toLocaleString()}회 승리`,
   },
 ];
 
-export function getAchieveState(
-  s: SaveData,
-  def: AchieveDef,
-): { cur: number; target: number; done: boolean; claimed: boolean } {
+export const ACHIEVE_TRACK_KEYS: AchieveTrackId[] = ACHIEVE_TRACKS.map((t) => t.id);
+
+export interface AchieveTrackState {
+  tier: number;
+  lv: number;
+  cur: number;
+  target: number;
+  reward: number;
+  desc: string;
+  claimable: boolean;
+  pendingSteps: number;
+  maxed: boolean;
+}
+
+export function getAchieveTrackState(s: SaveData, def: AchieveTrackDef): AchieveTrackState {
+  const rawTier = Number(s.achieveTiers?.[def.id] ?? 0);
+  const tier = Number.isFinite(rawTier) ? Math.max(0, Math.min(ACHIEVE_MAX_TIER, Math.floor(rawTier))) : 0;
   const cur = Math.max(0, Math.floor(def.getCur(s) || 0));
-  const claimed = Array.isArray(s.claimedAchieves) && s.claimedAchieves.includes(def.id);
-  return { cur, target: def.target, done: cur >= def.target, claimed };
+  const maxed = tier >= ACHIEVE_MAX_TIER;
+  const target = def.getTarget(maxed ? ACHIEVE_MAX_TIER - 1 : tier);
+  const reward = def.getReward(maxed ? ACHIEVE_MAX_TIER - 1 : tier);
+  let pendingSteps = 0;
+  let probe = tier;
+  while (probe < ACHIEVE_MAX_TIER && cur >= def.getTarget(probe)) {
+    pendingSteps++;
+    probe++;
+  }
+  return {
+    tier,
+    lv: maxed ? ACHIEVE_MAX_TIER : tier + 1,
+    cur,
+    target,
+    reward,
+    desc: def.formatDesc(target),
+    claimable: pendingSteps > 0,
+    pendingSteps,
+    maxed,
+  };
 }
 
 export function countClaimableAchieves(s: SaveData): number {
   let cnt = 0;
-  for (let i = 0; i < ACHIEVEMENTS.length; i++) {
-    const st = getAchieveState(s, ACHIEVEMENTS[i]);
-    if (st.done && !st.claimed) cnt++;
+  for (let i = 0; i < ACHIEVE_TRACKS.length; i++) {
+    cnt += getAchieveTrackState(s, ACHIEVE_TRACKS[i]).pendingSteps;
   }
   return cnt;
+}
+
+export function totalClaimedAchieves(s: SaveData): number {
+  let sum = 0;
+  for (let i = 0; i < ACHIEVE_TRACK_KEYS.length; i++) {
+    const rawTier = Number(s.achieveTiers?.[ACHIEVE_TRACK_KEYS[i]] ?? 0);
+    if (Number.isFinite(rawTier) && rawTier > 0) {
+      sum += Math.min(ACHIEVE_MAX_TIER, Math.floor(rawTier));
+    }
+  }
+  return sum;
 }
 
 export function loadSave(): SaveData {
@@ -1069,15 +1059,20 @@ export function loadSave(): SaveData {
       }
       const shpLv = Number(raw.soldierHpLv);
       s.soldierHpLv = Number.isFinite(shpLv) ? getSoldierHp(shpLv) : 1;
-      if (Array.isArray(raw.claimedAchieves)) {
-        const validIds = new Set(ACHIEVEMENTS.map((a) => a.id));
-        const seen = new Set<string>();
-        for (const id of raw.claimedAchieves) {
-          if (typeof id === 'string' && validIds.has(id) && !seen.has(id)) {
-            seen.add(id);
-            s.claimedAchieves.push(id);
-          }
+      if (raw.achieveTiers && typeof raw.achieveTiers === 'object') {
+        for (const k of ACHIEVE_TRACK_KEYS) {
+          const n = Number(raw.achieveTiers[k]);
+          s.achieveTiers[k] = Number.isFinite(n) && n >= 0 ? Math.min(ACHIEVE_MAX_TIER, Math.floor(n)) : 0;
         }
+      } else if (Array.isArray(raw.claimedAchieves)) {
+        const old = new Set<string>(raw.claimedAchieves.filter((x: unknown): x is string => typeof x === 'string'));
+        s.achieveTiers.stage = old.has('st_30') ? 6 : old.has('st_15') ? 3 : old.has('st_5') ? 1 : 0;
+        s.achieveTiers.star = old.has('star_60') ? 6 : old.has('star_30') ? 3 : old.has('star_10') ? 1 : 0;
+        s.achieveTiers.kills = old.has('kill_10k') ? 5 : old.has('kill_1k') ? 1 : 0;
+        s.achieveTiers.boss = old.has('boss_20') ? 2 : 0;
+        s.achieveTiers.siege = old.has('mode_siege') ? 1 : 0;
+        s.achieveTiers.raid = old.has('mode_raid') ? 1 : 0;
+        s.achieveTiers.hero = old.has('mode_hero') ? 1 : 0;
       }
       if (raw.stats && typeof raw.stats === 'object') {
         const cleanInt = (v: unknown): number => {
