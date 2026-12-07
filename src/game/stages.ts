@@ -613,7 +613,9 @@ export type MutatorKey =
   | 'plague_split'
   | 'iron_front'
   | 'twin_wind'
-  | 'gold_frenzy';
+  | 'gold_frenzy'
+  | 'thunderstorm'
+  | 'hailstorm';
 
 export interface MutatorDef {
   id: MutatorKey;
@@ -666,6 +668,20 @@ export const MUTATORS: MutatorDef[] = [
     short: '💰 황금광란',
     desc: '적 스폰+18% / 골드+45% · 고블린 11초 주기',
   },
+  {
+    id: 'thunderstorm',
+    icon: '⛈️',
+    name: '천둥번개',
+    short: '⛈️ 천둥번개',
+    desc: '4.5초마다 낙뢰(1초 예고) · 일반 병사 즉사(최대 12기) · 영웅/공성추 HP -22%',
+  },
+  {
+    id: 'hailstorm',
+    icon: '🌨️',
+    name: '우박 폭풍',
+    short: '🌨️ 우박폭풍',
+    desc: '상단 교전장 우박 · 초당 병사 HP -0.35 · 영웅/공성추 -2.2%(영웅전 -1.2%)',
+  },
 ];
 
 export const MUTATOR_MAP: Record<MutatorKey, MutatorDef> = {
@@ -675,21 +691,32 @@ export const MUTATOR_MAP: Record<MutatorKey, MutatorDef> = {
   iron_front: MUTATORS[3],
   twin_wind: MUTATORS[4],
   gold_frenzy: MUTATORS[5],
+  thunderstorm: MUTATORS[6],
+  hailstorm: MUTATORS[7],
 };
 
 export function getStageMutators(st: number): MutatorKey[] {
-  const order: MutatorKey[] = ['overdrive', 'gate_swap', 'plague_split', 'iron_front', 'twin_wind', 'gold_frenzy'];
+  const order: MutatorKey[] = [
+    'overdrive',
+    'gate_swap',
+    'plague_split',
+    'iron_front',
+    'twin_wind',
+    'gold_frenzy',
+    'thunderstorm',
+    'hailstorm',
+  ];
   const safeSt = Math.max(1, Math.floor(st));
   if (safeSt < 31) return [];
   if (isRaidStage(safeSt)) {
-    const raidOrder: MutatorKey[] = ['overdrive', 'iron_front', 'gold_frenzy'];
+    const raidOrder: MutatorKey[] = ['overdrive', 'iron_front', 'gold_frenzy', 'thunderstorm', 'hailstorm'];
     return [raidOrder[Math.floor((safeSt - 31) / 7) % raidOrder.length]];
   }
   if (isHeroStage(safeSt)) {
-    const heroOrder: MutatorKey[] = ['overdrive', 'plague_split', 'iron_front', 'gold_frenzy'];
+    const heroOrder: MutatorKey[] = ['overdrive', 'plague_split', 'iron_front', 'gold_frenzy', 'thunderstorm', 'hailstorm'];
     return [heroOrder[Math.floor((safeSt - 31) / 8) % heroOrder.length]];
   }
-  return [order[(safeSt - 31) % 6]];
+  return [order[(safeSt - 31) % order.length]];
 }
 
 export function getTwinBossPair(st: number): [FinalBossType, FinalBossType] | null {
@@ -711,6 +738,7 @@ export interface StageSpec {
   hard: boolean;
   hasOverlord: boolean;
   hasTier4: boolean;
+  hasTier5: boolean;
   mutators: MutatorKey[];
   twinBossPair: [FinalBossType, FinalBossType] | null;
   isSiege: boolean;
@@ -1479,6 +1507,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     hard,
     hasOverlord: isRaid ? false : hard || safeSt >= 10,
     hasTier4: safeSt >= 10,
+    hasTier5: safeSt >= 40,
     mutators: getStageMutators(safeSt),
     twinBossPair: getTwinBossPair(safeSt),
     isSiege,
@@ -1554,6 +1583,25 @@ export function getEnemyHpForTime(sp: StageSpec, timeSec: number, rng = Math.ran
   if (!Number.isFinite(timeSec) || timeSec <= 0) return 1;
   const rampDur = Math.max(1, sp.duration);
   const p = Math.min(1, timeSec / rampDur + sp.rampShift * 0.5 + (sp.isHeroStage ? 0.14 : 0));
+  if (sp.hasTier5) {
+    let baseHp = 1;
+    if (p < 0.2) baseHp = 1;
+    else if (p < 0.44) {
+      const t = (p - 0.2) / 0.24;
+      baseHp = rng < t ? 2 : 1;
+    } else if (p < 0.64) {
+      const t = (p - 0.44) / 0.2;
+      baseHp = rng < t ? 3 : 2;
+    } else if (p < 0.78) {
+      const t = (p - 0.64) / 0.14;
+      baseHp = rng < t ? 4 : 3;
+    } else {
+      const t = Math.min(1, (p - 0.78) / 0.22);
+      if (rng < t * 0.65) return Math.max(100, Math.round(9.75 * sp.enemyHpMult));
+      baseHp = 4;
+    }
+    return Math.max(1, Math.round(baseHp * sp.enemyHpMult));
+  }
   if (sp.hasTier4) {
     let baseHp = 1;
     if (p < 0.25) baseHp = 1;

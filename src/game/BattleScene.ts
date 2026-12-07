@@ -100,6 +100,7 @@ import type {
   GoldGoblinState,
   WindZoneState,
   VoidOrbFx,
+  ThunderStrikeFx,
   LightningArcFx,
 } from './types';
 import {
@@ -170,6 +171,10 @@ export class BattleScene extends Phaser.Scene {
   private rams: RamUnit[] = [];
   private castleVolleys: CastleVolley[] = [];
   private voidOrbs: VoidOrbFx[] = [];
+  private thunderStrikes: ThunderStrikeFx[] = [];
+  private nextThunderSec = 4.5;
+  private thunderFlashAlpha = 0;
+  private hailTickAcc = 0;
   private lightningArcs: LightningArcFx[] = [];
   private rings: RingFx[] = [];
   private pops: PopFx[] = [];
@@ -1173,6 +1178,10 @@ export class BattleScene extends Phaser.Scene {
     this.rams = [];
     this.castleVolleys = [];
     this.voidOrbs = [];
+    this.thunderStrikes = [];
+    this.nextThunderSec = 4.5;
+    this.thunderFlashAlpha = 0;
+    this.hailTickAcc = 0;
     this.lightningArcs = [];
     if (this.bossFxFloorGfx) this.bossFxFloorGfx.clear();
     if (this.bossFxAirGfx) this.bossFxAirGfx.clear();
@@ -1374,7 +1383,7 @@ export class BattleScene extends Phaser.Scene {
     const seq = this.redSpawnSeq++ % 10;
     const flank = seq < 7 ? (seq % 2 === 0 ? -1 : 1) : 0;
     const scaledHp = this.hasMut('iron_front') ? hp * 1.25 : hp;
-    const clampedHp = Math.max(1, Math.min(99, Math.round(scaledHp)));
+    const clampedHp = Math.max(1, Math.min(9999, Math.round(scaledHp)));
     return {
       x,
       y,
@@ -1385,9 +1394,14 @@ export class BattleScene extends Phaser.Scene {
       vy: 25.5,
       hp: clampedHp,
       maxHp: clampedHp,
+      isWerewolf: clampedHp >= 100,
       animPhase: Math.random() * Math.PI * 2,
       dead: false,
     };
+  }
+
+  private redKillGold(rr: RedUnit): number {
+    return this.spec.goldPerKill * this.effGoldMult() * (rr.isWerewolf ? 1.5 : 1);
   }
 
   private tryPlagueSplit(rr: RedUnit, suppressedByAoe: boolean): void {
@@ -2628,13 +2642,20 @@ export class BattleScene extends Phaser.Scene {
           } else {
             const eHp = getEnemyHpForTime(sp, this.timeSec);
             if (this.red.length >= MAX_RED_UNITS) {
+              const mergeCap = Math.max(30, Math.round(sp.enemyHpMult * 6));
               let merged = false;
               for (let tries = 0; tries < 6; tries++) {
                 const idx = (Math.random() * this.red.length) | 0;
                 const ru = this.red[idx];
-                if (ru && !ru.dead && !ru.isBoss && !ru.isElite && ru.hp < 30) {
+                if (ru && !ru.dead && !ru.isBoss && !ru.isElite && ru.hp < mergeCap) {
                   ru.hp += eHp;
                   ru.maxHp = Math.max(ru.maxHp, ru.hp);
+                  if (!ru.isWerewolf && ru.hp >= 100) {
+                    ru.isWerewolf = true;
+                    if (this.rings.length < 36) {
+                      this.rings.push({ x: ru.x, y: ru.y, r: 5, max: 24, col: '#e11d48' });
+                    }
+                  }
                   merged = true;
                   break;
                 }
@@ -2691,13 +2712,20 @@ export class BattleScene extends Phaser.Scene {
           }
           const eHp = getEnemyHpForTime(sp, this.timeSec);
           if (this.red.length >= MAX_RED_UNITS) {
+            const mergeCap = Math.max(30, Math.round(sp.enemyHpMult * 6));
             let merged = false;
             for (let tries = 0; tries < 6; tries++) {
               const idx = (Math.random() * this.red.length) | 0;
               const ru = this.red[idx];
-              if (ru && !ru.dead && !ru.isBoss && !ru.isElite && ru.hp < 30) {
+              if (ru && !ru.dead && !ru.isBoss && !ru.isElite && ru.hp < mergeCap) {
                 ru.hp += eHp;
                 ru.maxHp = Math.max(ru.maxHp, ru.hp);
+                if (!ru.isWerewolf && ru.hp >= 100) {
+                  ru.isWerewolf = true;
+                  if (this.rings.length < 36) {
+                    this.rings.push({ x: ru.x, y: ru.y, r: 5, max: 24, col: '#e11d48' });
+                  }
+                }
                 merged = true;
                 break;
               }
@@ -3309,6 +3337,158 @@ export class BattleScene extends Phaser.Scene {
           this.addShake(3.2);
         }
         swapPop(this.castleVolleys, i);
+      }
+    }
+
+    // Weather Mutators: Thunderstorm (periodic lightning) & Hailstorm (upper-zone DoT)
+    if (this.hasMut('thunderstorm')) {
+      this.thunderFlashAlpha = Math.max(0, this.thunderFlashAlpha - dt * 12);
+      if (this.timeSec >= this.nextThunderSec) {
+        this.nextThunderSec = this.timeSec + 4.5;
+        const maxY = sp.isHeroStage ? HERO_WALL_Y - 10 : NECK_Y + 24;
+        let bestX = 0;
+        let bestY = 0;
+        let bestScore = -1;
+        const bStep = Math.max(1, Math.floor(this.blue.length / 24));
+        for (let i = 0; i < this.blue.length; i += bStep) {
+          const cand = this.blue[i];
+          if (cand.dead || cand.power <= 0 || cand.y >= maxY) continue;
+          let sc = 0;
+          for (let j = 0; j < this.blue.length; j += bStep) {
+            const o = this.blue[j];
+            if (o.dead || o.power <= 0 || o.y >= maxY) continue;
+            const dx = o.x - cand.x;
+            const dy = o.y - cand.y;
+            if (dx * dx + dy * dy <= 34 * 34) sc += bStep;
+          }
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestX = cand.x;
+            bestY = cand.y;
+          }
+        }
+        for (let hi = 0; hi < this.heroes.length; hi++) {
+          const hr = this.heroes[hi];
+          if (hr.dead || hr.y >= maxY) continue;
+          let sc = 4;
+          for (let j = 0; j < this.blue.length; j += bStep) {
+            const o = this.blue[j];
+            if (o.dead || o.power <= 0 || o.y >= maxY) continue;
+            const dx = o.x - hr.x;
+            const dy = o.y - hr.y;
+            if (dx * dx + dy * dy <= 34 * 34) sc += bStep;
+          }
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestX = hr.x;
+            bestY = hr.y;
+          }
+        }
+        if (bestScore < 0) {
+          const ry = 210 + Math.random() * Math.max(40, maxY - 220);
+          const wb = wallBounds(ti, ry);
+          bestX = wb[0] + 24 + Math.random() * Math.max(20, wb[1] - wb[0] - 48);
+          bestY = ry;
+        }
+        if (this.thunderStrikes.length < 6) {
+          this.thunderStrikes.push({ x: bestX, y: bestY, t: 0, warnDur: 1.0, struck: false, fadeT: 0.25 });
+        }
+      }
+      const tr2 = 34 * 34;
+      for (let i = this.thunderStrikes.length - 1; i >= 0; i--) {
+        const ts = this.thunderStrikes[i];
+        if (!ts.struck) {
+          ts.t += dt;
+          if (ts.t >= ts.warnDur) {
+            ts.struck = true;
+            this.thunderFlashAlpha = 0.28;
+            if (!demo) {
+              sfx.thunderStrike();
+              this.addShake(4.2);
+            }
+            let blueKilled = 0;
+            for (let j = 0; j < this.blue.length && blueKilled < 12; j++) {
+              const bu = this.blue[j];
+              if (bu.dead || bu.power <= 0) continue;
+              const dx = bu.x - ts.x;
+              const dy = bu.y - ts.y;
+              if (dx * dx + dy * dy <= tr2) {
+                bu.power = 0;
+                bu.dead = true;
+                blueKilled++;
+              }
+            }
+            for (let hi = 0; hi < this.heroes.length; hi++) {
+              const hr = this.heroes[hi];
+              if (hr.dead) continue;
+              const dx = hr.x - ts.x;
+              const dy = hr.y - ts.y;
+              if (dx * dx + dy * dy <= tr2) {
+                hr.hp -= Math.round(hr.max * 0.22);
+                if (hr.hp <= 0) {
+                  hr.dead = true;
+                  this.addPop(hr.x, hr.y - 12, '💀 영웅 전사!', '#fca5a5');
+                }
+              }
+            }
+            for (let ri = 0; ri < this.rams.length; ri++) {
+              const ram = this.rams[ri];
+              if (ram.dead) continue;
+              const dx = ram.x - ts.x;
+              const dy = ram.y - ts.y;
+              if (dx * dx + dy * dy <= tr2) {
+                ram.hp -= Math.round(ram.max * 0.22);
+                if (ram.hp <= 0) {
+                  ram.dead = true;
+                  this.addPop(ram.x, ram.y - 10, '💥 공성추 파괴!', '#fca5a5');
+                }
+              }
+            }
+            if (this.rings.length < 36) {
+              this.rings.push({ x: ts.x, y: ts.y, r: 8, max: 38, col: '#fef08a' });
+            }
+            this.addPop(ts.x, ts.y - 12, '⛈️ 낙뢰!', '#fef08a');
+          }
+        } else {
+          ts.fadeT -= dt;
+          if (ts.fadeT <= 0) swapPop(this.thunderStrikes, i);
+        }
+      }
+    }
+
+    if (this.hasMut('hailstorm')) {
+      const hailMaxY = sp.isHeroStage ? HERO_WALL_Y - 6 : NECK_Y + 20;
+      this.hailTickAcc += dt;
+      while (this.hailTickAcc >= 1.0) {
+        this.hailTickAcc -= 1.0;
+        for (let j = 0; j < this.blue.length; j++) {
+          const bu = this.blue[j];
+          if (bu.dead || bu.power <= 0 || bu.y >= hailMaxY) continue;
+          bu.power -= 0.35;
+          if (bu.power <= 0.01) {
+            bu.power = 0;
+            bu.dead = true;
+          }
+        }
+        const heroHailRate = sp.isHeroStage ? 0.012 : 0.022;
+        for (let hi = 0; hi < this.heroes.length; hi++) {
+          const hr = this.heroes[hi];
+          if (hr.dead || hr.y >= hailMaxY) continue;
+          hr.hp -= hr.max * heroHailRate;
+          if (hr.hp <= 0) {
+            hr.dead = true;
+            this.addPop(hr.x, hr.y - 12, '🌨️ 우박에 전사!', '#bae6fd');
+          }
+        }
+        for (let ri = 0; ri < this.rams.length; ri++) {
+          const ram = this.rams[ri];
+          if (ram.dead || ram.y >= hailMaxY) continue;
+          ram.hp -= ram.max * 0.022;
+          if (ram.hp <= 0) {
+            ram.dead = true;
+            this.addPop(ram.x, ram.y - 10, '💥 공성추 파괴!', '#bae6fd');
+          }
+        }
       }
     }
 
@@ -4402,7 +4582,9 @@ export class BattleScene extends Phaser.Scene {
               : 0.68
         : r.isElite
           ? 0.85
-          : 1.0;
+          : r.isWerewolf
+            ? 1.12
+            : 1.0;
       const freezeSlow = !demo && this.freezeTimer > 0 ? 1 - getSkillStats('freeze', s.skillLv.freeze).freezeSlow : 1.0;
       const cardSlow = !demo ? 1 - this.cardEnemySlow : 1.0;
       r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
@@ -5863,7 +6045,15 @@ export class BattleScene extends Phaser.Scene {
     }
 
     for (let i = this.blue.length - 1; i >= 0; i--) if (this.blue[i].dead) swapPop(this.blue, i);
-    for (let i = this.red.length - 1; i >= 0; i--) if (this.red[i].dead) swapPop(this.red, i);
+    for (let i = this.red.length - 1; i >= 0; i--) {
+      const deadRed = this.red[i];
+      if (deadRed.dead) {
+        if (!demo && deadRed.isWerewolf && deadRed.hp <= 0) {
+          this.goldAcc += this.redKillGold(deadRed) - sp.goldPerKill * this.effGoldMult();
+        }
+        swapPop(this.red, i);
+      }
+    }
     for (let i = this.heroes.length - 1; i >= 0; i--) if (this.heroes[i].dead) swapPop(this.heroes, i);
     for (let i = this.rams.length - 1; i >= 0; i--) if (this.rams[i].dead) swapPop(this.rams, i);
 
@@ -6595,6 +6785,79 @@ export class BattleScene extends Phaser.Scene {
         ag.strokePath();
       }
     }
+
+    // Weather Mutator Procedural Visuals (60 FPS, zero external assets)
+    if (this.hasMut('thunderstorm')) {
+      // Dark storm sky vignette over upper combat zone
+      ag.fillStyle(0x0f172a, 0.22);
+      ag.fillRect(0, 0, W, 195);
+      ag.fillStyle(0x1e293b, 0.12);
+      ag.fillRect(0, 195, W, 145);
+
+      for (let ti2 = 0; ti2 < this.thunderStrikes.length; ti2++) {
+        const ts = this.thunderStrikes[ti2];
+        const pt = projectPoint(ts.x, ts.y);
+        if (!ts.struck) {
+          const prog = Math.max(0, Math.min(1, ts.t / Math.max(0.01, ts.warnDur)));
+          const rx = Math.max(14, Math.abs(projectPoint(ts.x + 34, ts.y).x - pt.x));
+          const ry = rx * 0.56;
+          fg.fillStyle(0xfde047, 0.12 + 0.16 * prog);
+          fg.fillEllipse(pt.x, pt.y, rx * 2 * (0.28 + 0.72 * prog), ry * 2 * (0.28 + 0.72 * prog));
+          fg.lineStyle(2.0, 0xfef08a, 0.55 + 0.4 * prog);
+          fg.strokeEllipse(pt.x, pt.y, rx * 2, ry * 2);
+          fg.lineStyle(1.2, 0xffffff, 0.5 + 0.45 * Math.sin(this.timeSec * 22 + ti2));
+          fg.strokeEllipse(pt.x, pt.y, rx * 1.15, ry * 1.15);
+        } else {
+          const fade = Math.max(0, Math.min(1, ts.fadeT / 0.25));
+          const topX = pt.x + ((ti2 & 1) === 0 ? -18 : 18);
+          const topY = 0;
+          for (let pass = 0; pass < 2; pass++) {
+            ag.lineStyle(
+              pass === 0 ? 5.2 : 2.1,
+              pass === 0 ? 0xfde047 : 0xffffff,
+              pass === 0 ? 0.58 * fade : 0.96 * fade,
+            );
+            ag.beginPath();
+            ag.moveTo(topX, topY);
+            const segs = 6;
+            for (let si = 1; si < segs; si++) {
+              const frac = si / segs;
+              const jx = ((si & 1) === 0 ? 1 : -1) * (10 + (si % 3) * 4);
+              ag.lineTo(topX + (pt.x - topX) * frac + jx, topY + (pt.y - topY) * frac);
+            }
+            ag.lineTo(pt.x, pt.y);
+            ag.strokePath();
+          }
+          ag.fillStyle(0xfef08a, 0.35 * fade);
+          ag.fillCircle(pt.x, pt.y, 18 * pt.s * (1.2 - 0.3 * fade));
+        }
+      }
+
+      if (this.thunderFlashAlpha > 0.005) {
+        ag.fillStyle(0xfef9c3, this.thunderFlashAlpha);
+        ag.fillRect(0, 0, W, H);
+      }
+    }
+
+    if (this.hasMut('hailstorm')) {
+      const hailCutY = this.spec.isHeroStage ? HERO_WALL_Y - 6 : NECK_Y + 20;
+      const hailBottom = projectPoint(W * 0.5, hailCutY).y;
+      ag.fillStyle(0x334155, 0.16);
+      ag.fillRect(0, 0, W, Math.max(220, hailBottom));
+      const spanY = Math.max(240, hailBottom + 16);
+      for (let hi = 0; hi < 28; hi++) {
+        const seed = hi * 73.13;
+        const speed = 260 + (hi % 5) * 42;
+        const py = ((this.timeSec * speed + seed * 11) % spanY) - 10;
+        const px = ((seed * 19.7 + this.timeSec * 85) % (W + 40)) - 20;
+        const len = 7 + (hi % 4) * 2.5;
+        ag.lineStyle(hi % 3 === 0 ? 1.8 : 1.2, hi % 2 === 0 ? 0xbae6fd : 0xffffff, 0.72);
+        ag.beginPath();
+        ag.moveTo(px, py);
+        ag.lineTo(px + len * 0.42, py + len);
+        ag.strokePath();
+      }
+    }
   }
 
   private renderFrame(): void {
@@ -6649,24 +6912,38 @@ export class BattleScene extends Phaser.Scene {
         if (ru.isBoss || ru.isElite) {
           if (spr.visible) spr.setVisible(false);
         } else {
-          const texKey =
-            ru.hp >= 4 ? 'unit-red-4' : ru.hp >= 3 ? 'unit-red-3' : ru.hp === 2 ? 'unit-red-2' : 'unit-red';
-          const isCustomRed = hasCustomAsset(texKey);
-          const tierScale = isCustomRed
-            ? ru.hp >= 4
-              ? 1.04
-              : ru.hp >= 3
-                ? 0.98
-                : ru.hp === 2
-                  ? 0.92
-                  : 0.86
+          const hasWerewolfTex = ru.isWerewolf && hasCustomAsset('unit-werewolf');
+          const texKey = ru.isWerewolf
+            ? hasWerewolfTex
+              ? 'unit-werewolf'
+              : 'unit-red-4'
             : ru.hp >= 4
-              ? 0.96
+              ? 'unit-red-4'
               : ru.hp >= 3
-                ? 0.9
+                ? 'unit-red-3'
                 : ru.hp === 2
-                  ? 0.82
-                  : 0.74;
+                  ? 'unit-red-2'
+                  : 'unit-red';
+          const isCustomRed = hasCustomAsset(texKey);
+          const tierScale = ru.isWerewolf
+            ? hasWerewolfTex
+              ? 1.18
+              : 1.28
+            : isCustomRed
+              ? ru.hp >= 4
+                ? 1.04
+                : ru.hp >= 3
+                  ? 0.98
+                  : ru.hp === 2
+                    ? 0.92
+                    : 0.86
+              : ru.hp >= 4
+                ? 0.96
+                : ru.hp >= 3
+                  ? 0.9
+                  : ru.hp === 2
+                    ? 0.82
+                    : 0.74;
           const texScale = isCustomRed ? getAssetBaseScale(this, texKey) : 1;
           const p = projectPoint(ru.x, ru.y);
           const us = unitPerspScale(p.s);
@@ -6677,6 +6954,8 @@ export class BattleScene extends Phaser.Scene {
           spr.setScale(tierScale * texScale * us).setPosition(p.x, p.y - bob);
           if ((ru.slowTimer ?? 0) > 0 || (this.mode === 'PLAYING' && this.freezeTimer > 0)) {
             spr.setTint(0x7dd3fc);
+          } else if (ru.isWerewolf && !hasWerewolfTex) {
+            spr.setTint(0xf43f5e);
           } else {
             spr.clearTint();
           }

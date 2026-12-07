@@ -623,6 +623,12 @@ class SoundFX {
     this.tone(147, 110, 0.45, 'triangle', 0.1, 0.36);
   }
 
+  public thunderStrike(): void {
+    if (!this.canPlay('thunderStrike', 260)) return;
+    this.tone(95, 34, 0.36, 'triangle', 0.14, 0);
+    this.tone(920, 180, 0.12, 'sawtooth', 0.095, 0);
+  }
+
   public lose(): void {
     if (!this.canPlay('lose', 400)) return;
     this.tone(330, 294, 0.16, 'sawtooth', 0.09, 0);

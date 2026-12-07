@@ -48,6 +48,7 @@ export interface RedUnit {
   isTwinBoss?: boolean;
   splitChild?: boolean;
   isElite?: boolean;
+  isWerewolf?: boolean;
   isRaidGuard?: boolean;
   cleaveCd?: number;
   cleaveSw?: number;
@@ -67,6 +68,15 @@ export interface VoidOrbFx {
   t: number;
   dur: number;
   isSecondary?: boolean;
+}
+
+export interface ThunderStrikeFx {
+  x: number;
+  y: number;
+  t: number;
+  warnDur: number;
+  struck: boolean;
+  fadeT: number;
 }
 
 export interface LightningArcFx {
