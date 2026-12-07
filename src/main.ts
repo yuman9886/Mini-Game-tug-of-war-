@@ -96,6 +96,39 @@ import {
   setLocalResetEpoch,
   clearAllLocalData,
 } from './game/devMode';
+import { createVersionWatcher, applyAppUpdate, isAutoReloadBlocked } from './game/versionCheck';
+
+let pendingUpdateVer: string | null = null;
+let updateReloading = false;
+
+function canAutoReloadSafely(): boolean {
+  const shell = $id('mainShell');
+  if (!shell || shell.classList.contains('hidden')) return false;
+  if (S.gemPending) return false;
+  const blockers = ['resultModal', 'pauseModal', 'draftModal', 'cardModal'];
+  for (let i = 0; i < blockers.length; i++) {
+    const el = $id(blockers[i]);
+    if (el && !el.classList.contains('hidden')) return false;
+  }
+  return true;
+}
+
+function triggerSafeAutoReload(ver: string): boolean {
+  if (updateReloading || isAutoReloadBlocked(ver)) return false;
+  updateReloading = true;
+  save();
+  showToast('🔄 최신 패치를 적용합니다...');
+  window.setTimeout(() => applyAppUpdate(ver, false), 350);
+  return true;
+}
+
+const versionWatcher = createVersionWatcher((ver, source) => {
+  pendingUpdateVer = ver;
+  $id('updateBanner')?.classList.remove('hidden');
+  if (source === 'visible' && canAutoReloadSafely()) {
+    triggerSafeAutoReload(ver);
+  }
+});
 
 window.onerror = (msg, _src, ln) => {
   const el = document.getElementById('errToast');
@@ -2374,7 +2407,17 @@ const actions: Record<string, () => void> = {
     syncUI();
     showToast(`🔄 강화 초기화 완료! +${formatGold(refunded)}🪙 전액 환급!`);
   },
+  applyUpdateNow: () => {
+    if (!pendingUpdateVer || updateReloading) return;
+    updateReloading = true;
+    save();
+    applyAppUpdate(pendingUpdateVer, true);
+  },
   startGame: () => {
+    if (pendingUpdateVer && !S.gemPending && !isAutoReloadBlocked(pendingUpdateVer)) {
+      triggerSafeAutoReload(pendingUpdateVer);
+      return;
+    }
     const gemSt = syncPowerGems(S);
     if (gemSt.changed) save();
     if (gemSt.gems <= 0) {
@@ -2497,6 +2540,11 @@ const actions: Record<string, () => void> = {
     battleScene.startDemo(S.stage);
     syncUI();
     showStageSelect(false);
+    if (pendingUpdateVer && canAutoReloadSafely()) {
+      if (triggerSafeAutoReload(pendingUpdateVer)) return;
+    } else {
+      void versionWatcher.checkNow();
+    }
   },
   modalPrimary: () => {
     const st = syncPowerGems(S);
@@ -2519,6 +2567,11 @@ const actions: Record<string, () => void> = {
     $id('game-root')?.classList.add('locked');
     battleScene.startDemo(S.stage);
     showUpgrade();
+    if (pendingUpdateVer && canAutoReloadSafely()) {
+      if (triggerSafeAutoReload(pendingUpdateVer)) return;
+    } else {
+      void versionWatcher.checkNow();
+    }
   },
   modalHome: () => {
     lastWin = false;
@@ -2528,6 +2581,11 @@ const actions: Record<string, () => void> = {
     $id('game-root')?.classList.add('locked');
     battleScene.startDemo(S.stage);
     showPortal();
+    if (pendingUpdateVer && canAutoReloadSafely()) {
+      if (triggerSafeAutoReload(pendingUpdateVer)) return;
+    } else {
+      void versionWatcher.checkNow();
+    }
   },
   openShare: () => {
     resetArm = false;

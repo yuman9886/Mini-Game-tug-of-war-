@@ -2879,6 +2879,26 @@ button:active {
   color: #fecdd3;
 }
 
+.update-banner {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #fef9c3;
+  background: linear-gradient(135deg, #065f46, #047857);
+  border: 1.5px solid #fcd34d;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
+.update-banner:active {
+  transform: scale(0.985);
+}
+
 
 
 
