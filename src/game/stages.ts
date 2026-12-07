@@ -276,6 +276,7 @@ export const HERO_MAP: Record<HeroKey, HeroDef> = {
 
 export interface HeroStats {
   hpMult: number;
+  bannerLifeSec: number;
   dmgAdd: number;
   radius: number;
   cd: number;
@@ -295,6 +296,7 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
   if (id === 'archmage') {
     return {
       hpMult: 0.78 + b * 0.06,
+      bannerLifeSec: 0,
       dmgAdd: 1.2 + b * 0.5,
       radius: 145,
       cd: Math.max(0.82, 1.1 - b * 0.031),
@@ -310,8 +312,9 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
   }
   if (id === 'bannerman') {
     return {
-      hpMult: 1.15 + b * 0.1,
-      dmgAdd: 1.0 + b * 0.45,
+      hpMult: 1.26 + b * 0.07,
+      bannerLifeSec: 9.0 + b * 0.5,
+      dmgAdd: 1.5 + b * 0.55,
       radius: 0,
       cd: 0,
       awkCd: 0,
@@ -319,13 +322,14 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
       bossDmgMult: 1,
       auraPulseCd: Math.max(1.0, 1.6 - b * 0.067),
       cloneInterval: Math.max(2.0, 2.8 - b * 0.089),
-      cloneCount: 7 + Math.floor(b / 2),
-      auraRadius: 76 + b * 2.0,
-      propAuraBonus: 0.35 + b * 0.03,
+      cloneCount: 9 + Math.floor(b / 2),
+      auraRadius: 84 + b * 2.2,
+      propAuraBonus: 0.45 + b * 0.035,
     };
   }
   return {
     hpMult: 1 + b * 0.08,
+    bannerLifeSec: 0,
     dmgAdd: b * 0.4,
     radius: 50 + b * 2,
     cd: 0.65,
@@ -347,7 +351,7 @@ export function getHeroDesc(id: HeroKey, rawLv: number): string {
     return `체력 ${hpPct}% · 연쇄 ${st.chainCount}체(각성+3) · 피해 +${st.dmgAdd.toFixed(1)} · 보스/정예 ×${st.bossDmgMult.toFixed(1)}`;
   }
   if (id === 'bannerman') {
-    return `장착 시 기물·성채 상시 +15%(출격 +${Math.round(st.propAuraBonus * 100)}%) · ${st.auraPulseCd.toFixed(2)}초마다 ${st.cloneCount}명 x2 복제 · 함성 둔화·넉백`;
+    return `유지 ${st.bannerLifeSec.toFixed(1)}초(초당 소모) · 장착 기물/성채 +15%(출격 +${Math.round(st.propAuraBonus * 100)}%) · ${st.auraPulseCd.toFixed(2)}초 ${st.cloneCount}명 복제 · 강함성`;
   }
   return `체력 ${hpPct}% · 휩쓸기 반경 ${Math.round(st.radius)}px · 추가 피해 +${st.dmgAdd.toFixed(1)}`;
 }

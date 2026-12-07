@@ -687,8 +687,10 @@ export class BattleScene extends Phaser.Scene {
     const s = this.cb.getSave();
     const hType: HeroKey = s.equippedHero ?? 'paladin';
     const hSt = getHeroStats(hType, s.heroLv?.[hType] ?? 1);
-    const baseHp = awk ? sp.heroAwkHp : sp.heroHp;
-    const hHp = Math.round(baseHp * hSt.hpMult * this.cardHeroHpMult);
+    const hHp =
+      awk && hType === 'bannerman'
+        ? Math.round(sp.heroHp * (hSt.hpMult + 0.21) * this.cardHeroHpMult)
+        : Math.round((awk ? sp.heroAwkHp : sp.heroHp) * hSt.hpMult * this.cardHeroHpMult);
     this.heroes.push({
       x,
       y,
@@ -818,7 +820,10 @@ export class BattleScene extends Phaser.Scene {
       const owned = (s.heroes ?? ['paladin']).includes(hType);
       const lv = owned ? (s.heroLv?.[hType] ?? 1) : 1;
       const hSt = getHeroStats(hType, lv);
-      hHp = Math.round(baseHp * hSt.hpMult * this.cardHeroHpMult);
+      hHp =
+        awk && hType === 'bannerman'
+          ? Math.round(sp.heroHp * (hSt.hpMult + 0.21) * this.cardHeroHpMult)
+          : Math.round(baseHp * hSt.hpMult * this.cardHeroHpMult);
       this.heroes.push({
         x,
         y,
@@ -4970,17 +4975,21 @@ export class BattleScene extends Phaser.Scene {
       const hSt = getHeroStats(hType, (s.heroes ?? ['paladin']).includes(hType) ? (s.heroLv?.[hType] ?? 1) : 1);
 
       if (!hr.awk && hr.y <= awkLineY) {
-        const awkHp = Math.round(sp.heroAwkHp * hSt.hpMult * this.cardHeroHpMult);
-        hr.awk = true;
-        hr.hp = awkHp;
-        hr.max = awkHp;
-        const awkMsg =
-          hType === 'archmage'
-            ? '⚡ 대마법사 각성! 연쇄+3'
-            : hType === 'bannerman'
-              ? '🚩 군기수 각성! 정예 복제'
-              : `⚡ 성기사 각성! HP ${awkHp}`;
-        this.addPop(hr.x, hr.y - 18, awkMsg, '#fde047');
+        if (hType === 'bannerman') {
+          const bonusHp = Math.round(sp.heroHp * 0.21 * this.cardHeroHpMult);
+          hr.awk = true;
+          hr.max += bonusHp;
+          hr.hp = Math.min(hr.max, hr.hp + bonusHp);
+          this.addPop(hr.x, hr.y - 18, '🚩 군기수 각성! +1.5초·정예 복제', '#fde047');
+        } else {
+          const awkHp = Math.round(sp.heroAwkHp * hSt.hpMult * this.cardHeroHpMult);
+          hr.awk = true;
+          hr.hp = awkHp;
+          hr.max = awkHp;
+          const awkMsg =
+            hType === 'archmage' ? '⚡ 대마법사 각성! 연쇄+3' : `⚡ 성기사 각성! HP ${awkHp}`;
+          this.addPop(hr.x, hr.y - 18, awkMsg, '#fde047');
+        }
       }
 
       // Physical collision detection + nearest forward enemy for archmage range-keeping
@@ -5140,6 +5149,17 @@ export class BattleScene extends Phaser.Scene {
 
       hr.sw = Math.max(0, hr.sw - dt * 3.2);
       if (hType === 'bannerman') {
+        const bannerDrainPerSec = sp.heroHp * 0.14;
+        hr.hp -= bannerDrainPerSec * dt;
+        if (hr.hp <= 0) {
+          hr.hp = 0;
+          hr.dead = true;
+          if (this.rings.length < 36) {
+            this.rings.push({ x: hr.x, y: hr.y, r: 8, max: 26, col: '#fde047' });
+          }
+          this.addPop(hr.x, hr.y - 20, '🚩 군기수 임무 종료!', '#fde68a');
+          continue;
+        }
         hr.cloneCd = (hr.cloneCd ?? 0.4) - dt;
         if (hr.cloneCd <= 0) {
           const auraRad = hSt.auraRadius + (hr.awk ? 24 : 0);
@@ -5265,7 +5285,7 @@ export class BattleScene extends Phaser.Scene {
             hr.cd = 0.22;
           }
         } else if (hType === 'bannerman') {
-          // Royal Bannerman: Golden Warcry wave (AoE dmg + knockback + ally power buff + self-heal)
+          // Royal Bannerman: Golden Warcry wave (AoE dmg + slow + knockback + ally power buff)
           const auraRad = hSt.auraRadius + (hr.awk ? 24 : 0);
           const auraR2 = auraRad * auraRad;
           const warcryDmg = Math.max(1, Math.round(sp.heroDmg + hSt.dmgAdd));
@@ -5278,9 +5298,9 @@ export class BattleScene extends Phaser.Scene {
             const dyR = r2.y - hr.y;
             if (dxR * dxR + dyR * dyR <= auraR2) {
               hits++;
-              r2.slowTimer = Math.max(r2.slowTimer ?? 0, 1.2);
-              r2.slowStrength = Math.max(r2.slowStrength ?? 0, 0.35);
-              const hitDmg = Math.max(1, Math.round(warcryDmg * (r2.isBoss || r2.isElite ? 1.4 : 1.0)));
+              r2.slowTimer = Math.max(r2.slowTimer ?? 0, 1.5);
+              r2.slowStrength = Math.max(r2.slowStrength ?? 0, 0.4);
+              const hitDmg = Math.max(1, Math.round(warcryDmg * (r2.isBoss || r2.isElite ? 1.6 : 1.0)));
               if (r2.bossType === 'colossus') {
                 this.damageColossus(r2, hitDmg, demo);
                 if (this.mode === 'RESULT') return;
@@ -5292,7 +5312,7 @@ export class BattleScene extends Phaser.Scene {
                   this.awardSpecialKill(r2, demo, '함성 ');
                   this.triggerHeroExplode(r2.x, r2.y, demo);
                 } else if (!r2.isBoss) {
-                  r2.y = Math.max(topMinY, r2.y - 22);
+                  r2.y = Math.max(topMinY, r2.y - 28);
                   const wbR = wallBounds(ti, r2.y);
                   r2.x = Math.max(wbR[0] + RED_WALL_PAD, Math.min(wbR[1] - RED_WALL_PAD, r2.x));
                 }
@@ -5316,12 +5336,12 @@ export class BattleScene extends Phaser.Scene {
               this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
               if (!demo && this.hasSyn('golden_crusade')) {
                 this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
-                hr.hp = Math.min(hr.max, hr.hp + kl);
+                const drainCap = Math.max(1, Math.round(sp.heroHp * 0.042));
+                hr.hp = Math.min(hr.max, hr.hp + Math.min(drainCap, kl));
               }
             }
             hr.cd = hSt.cloneInterval;
             hr.sw = 1;
-            hr.hp = Math.min(hr.max, hr.hp + 3);
             if (this.rings.length < 36) {
               this.rings.push({ x: hr.x, y: hr.y, r: 10, max: auraRad, col: '#fde047' });
             }

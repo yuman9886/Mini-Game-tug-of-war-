@@ -768,11 +768,15 @@ export function drawPaladinHero(ctx: CanvasRenderingContext2D, hr: HeroUnit, tim
   if (hr.heroType === 'archmage') {
     ctx.fillStyle = '#38bdf8';
   } else if (hr.heroType === 'bannerman') {
-    const g = ctx.createLinearGradient(p.x - barW * 0.5, hy, p.x + barW * 0.5, hy);
-    g.addColorStop(0, '#2563eb');
-    g.addColorStop(0.55, '#f59e0b');
-    g.addColorStop(1, '#fef08a');
-    ctx.fillStyle = g;
+    if (ratio <= 0.3) {
+      ctx.fillStyle = '#fb923c';
+    } else {
+      const g = ctx.createLinearGradient(p.x - barW * 0.5, hy, p.x + barW * 0.5, hy);
+      g.addColorStop(0, '#2563eb');
+      g.addColorStop(0.55, '#f59e0b');
+      g.addColorStop(1, '#fef08a');
+      ctx.fillStyle = g;
+    }
   } else if (hr.heroType === 'lancer') {
     const g = ctx.createLinearGradient(p.x - barW * 0.5, hy, p.x + barW * 0.5, hy);
     g.addColorStop(0, '#10b981');
