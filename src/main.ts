@@ -39,6 +39,7 @@ import {
   getSpec,
   isRaidStage,
   isHeroStage,
+  isGolemStage,
   getStageGimmicks,
   getStageMutators,
   MUTATORS,
@@ -334,6 +335,15 @@ function renderIconBadge(opts: IconBadgeOpts): string {
 }
 
 function getModeIconOpts(sp: ReturnType<typeof getSpec>): IconBadgeOpts {
+  if (sp.isGolemStage) {
+    return {
+      file: 'icon-mode-golem.webp',
+      fallback: '🗿',
+      tone: 'gold',
+      title: '🗿 거대 골렘 대관문',
+      body: '60초 5공격로 총력전 · 거암 봉쇄 철거 · 균열 ×1.35',
+    };
+  }
   if (sp.isSiege) {
     return {
       file: 'icon-mode-siege.webp',
@@ -1048,22 +1058,26 @@ function showBriefModal(info: BriefingInfo): void {
   }
   setText(
     'briefGoal',
-    info.isHeroStage
-      ? `3성소 영웅단으로 ${info.duration}초간 방벽 사수 · 5보스 격파!`
-      : info.isRaid
-        ? `${info.duration}초 내 수호 거신(HP ${(info.raidBossHp ?? sp.raidBossHp).toLocaleString()}) 격파!`
-        : info.isSiege
-          ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()}) 파괴 시 승리!`
-          : `${info.duration}초 웨이브 격퇴 및 잔여 적군 전멸!`,
+    info.isGolemStage
+      ? `${info.duration}초 내 태고의 거대 골렘(HP ${(info.golemBossHp ?? sp.golemBossHp).toLocaleString()}) 격파!`
+      : info.isHeroStage
+        ? `3성소 영웅단으로 ${info.duration}초간 방벽 사수 · 5보스 격파!`
+        : info.isRaid
+          ? `${info.duration}초 내 수호 거신(HP ${(info.raidBossHp ?? sp.raidBossHp).toLocaleString()}) 격파!`
+          : info.isSiege
+            ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()}) 파괴 시 승리!`
+            : `${info.duration}초 웨이브 격퇴 및 잔여 적군 전멸!`,
   );
   setText(
     'briefStar',
     info.hard
-      ? info.isHeroStage
-        ? '★★ 클리어 · ★★★ 방벽 전방 무실점 (보상 2배)'
-        : info.isRaid
-          ? '★★ 클리어 · ★★★ 8초↑ 여유/무실점 (보상 2배)'
-          : '★★ 클리어 · ★★★ 병목 무실점 (보상 2배)'
+      ? info.isGolemStage
+        ? '★★ 클리어 · ★★★ 10초↑ 여유/무실점 (보상 2배)'
+        : info.isHeroStage
+          ? '★★ 클리어 · ★★★ 방벽 전방 무실점 (보상 2배)'
+          : info.isRaid
+            ? '★★ 클리어 · ★★★ 8초↑ 여유/무실점 (보상 2배)'
+            : '★★ 클리어 · ★★★ 병목 무실점 (보상 2배)'
       : '★ 표준 클리어 · 하드코어 ★★~★★★',
   );
   const iconHtml = buildStageIconBadges(info.stage, sp, false);
@@ -1141,13 +1155,15 @@ function handleFinish(res: BattleResult): void {
   setText(
     'resSign',
     res.win
-      ? res.isHeroStage
-        ? '🔱 영웅단 결전 승리!'
-        : res.isRaid
-          ? '👁️ 심연의 거신 토벌!'
-          : res.isSiege
-            ? '🏰 적 성채 함락!'
-            : '🏆 전투 승리!'
+      ? res.isGolemStage
+        ? '🗿 태고의 대관문 돌파!'
+        : res.isHeroStage
+          ? '🔱 영웅단 결전 승리!'
+          : res.isRaid
+            ? '👁️ 심연의 거신 토벌!'
+            : res.isSiege
+              ? '🏰 적 성채 함락!'
+              : '🏆 전투 승리!'
       : res.raidTimeout
         ? '⏰ 제한시간 초과'
         : '💀 방어선 돌파됨',
@@ -1158,26 +1174,32 @@ function handleFinish(res: BattleResult): void {
   }
   const starMsg =
     res.stars === 3
-      ? res.isHeroStage
-        ? '하드코어 방벽 전방 무실점! (★★★)'
-        : res.isRaid
-          ? '하드코어 속전속결/무실점 토벌! (★★★)'
-          : '하드코어 병목 무실점 완벽 방어! (★★★)'
+      ? res.isGolemStage
+        ? '하드코어 10초↑ 여유/무실점 돌파! (★★★)'
+        : res.isHeroStage
+          ? '하드코어 방벽 전방 무실점! (★★★)'
+          : res.isRaid
+            ? '하드코어 속전속결/무실점 토벌! (★★★)'
+            : '하드코어 병목 무실점 완벽 방어! (★★★)'
       : res.stars === 2
         ? '하드코어 전선 돌파! (★★☆)'
         : '표준 클리어 · 하드코어로 ★★~★★★ 도전! (★☆☆)';
   setText(
     'resSub',
     res.win
-      ? res.isHeroStage
-        ? `왕실 영웅단이 방벽을 완벽히 지켜냈습니다! · ${starMsg}`
-        : res.isRaid
-          ? `심연의 수호 거신을 완벽히 토벌했습니다! · ${starMsg}`
-          : res.isSiege
-            ? `적의 성채를 완벽히 무너뜨렸습니다! · ${starMsg}`
-            : `STAGE ${S.stage} 클리어 · ${starMsg}`
+      ? res.isGolemStage
+        ? `태고의 거대 골렘을 격파하고 대관문을 돌파했습니다! · ${starMsg}`
+        : res.isHeroStage
+          ? `왕실 영웅단이 방벽을 완벽히 지켜냈습니다! · ${starMsg}`
+          : res.isRaid
+            ? `심연의 수호 거신을 완벽히 토벌했습니다! · ${starMsg}`
+            : res.isSiege
+              ? `적의 성채를 완벽히 무너뜨렸습니다! · ${starMsg}`
+              : `STAGE ${S.stage} 클리어 · ${starMsg}`
       : res.raidTimeout
-        ? '거신의 약점 노출(×1.5) 타이밍에 화력을 집중해 재도전하세요!'
+        ? res.isGolemStage
+          ? '돌무더기를 빠르게 철거하고 균열(×1.35) 타이밍에 화력을 집중하세요!'
+          : '거신의 약점 노출(×1.5) 타이밍에 화력을 집중해 재도전하세요!'
         : res.isHeroStage
           ? '하단 3성소로 영웅단을 빠르게 소환해 방벽을 사수하세요!'
           : '열린 공격로 방어와 배수/기물 공략을 조합해 재도전하세요!',
@@ -1478,7 +1500,17 @@ function showUpgrade(): void {
   syncUI();
 }
 
-type GimmickTipKey = 'moving' | 'cursed' | 'goblin' | 'wind' | 'mutator' | 'raid' | 'heroStage' | 'bomber' | 'werewolf';
+type GimmickTipKey =
+  | 'moving'
+  | 'cursed'
+  | 'goblin'
+  | 'wind'
+  | 'mutator'
+  | 'raid'
+  | 'heroStage'
+  | 'golemStage'
+  | 'bomber'
+  | 'werewolf';
 const HIDE_GIMMICK_KEY = 'cannon_rush_hidden_gimmicks_v1';
 let memHiddenGimmicks: GimmickTipKey[] = [];
 let pendingGimmickKeys: GimmickTipKey[] = [];
@@ -1498,6 +1530,7 @@ function loadHiddenGimmicks(): Set<GimmickTipKey> {
             k === 'mutator' ||
             k === 'raid' ||
             k === 'heroStage' ||
+            k === 'golemStage' ||
             k === 'bomber' ||
             k === 'werewolf',
         );
@@ -1606,6 +1639,17 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     chips: [
       { text: '3성소 최대 8기', tone: 'is-buff' },
       { text: '적 5보스 러시', tone: 'is-warn' },
+    ],
+  },
+  golemStage: {
+    file: 'icon-mode-golem.webp',
+    fallback: '🗿',
+    head: '🗿 거대 골렘 대관문',
+    tipTitle: '🗿 태고의 암석 요새 (25배수 대관문)',
+    tipBody: '60초 5공격로 총력전 · 돌무더기 철거 · 땅 구르기 후 3초 균열 ×1.35!',
+    chips: [
+      { text: '5공격로 거암 봉쇄', tone: 'is-warn' },
+      { text: '균열 3초 피해 ×1.35', tone: 'is-gold' },
     ],
   },
   bomber: {
@@ -2426,6 +2470,7 @@ const actions: Record<string, () => void> = {
     }
     const gm = getStageGimmicks(S.stage);
     const activeKeys: GimmickTipKey[] = [];
+    if (isGolemStage(S.stage)) activeKeys.push('golemStage');
     if (isHeroStage(S.stage)) activeKeys.push('heroStage');
     if (isRaidStage(S.stage)) activeKeys.push('raid');
     if (gm.cursedBanner) activeKeys.push('cursed');
@@ -2433,7 +2478,7 @@ const actions: Record<string, () => void> = {
     if (gm.goldGoblin) activeKeys.push('goblin');
     if (gm.windZone) activeKeys.push('wind');
     if (getStageMutators(S.stage).length > 0) activeKeys.push('mutator');
-    if (S.stage >= 18 && !isRaidStage(S.stage)) activeKeys.push('bomber');
+    if (S.stage >= 18 && !isRaidStage(S.stage) && !isGolemStage(S.stage)) activeKeys.push('bomber');
     if (S.stage >= 40) activeKeys.push('werewolf');
 
     const hiddenSet = loadHiddenGimmicks();
@@ -2452,6 +2497,7 @@ const actions: Record<string, () => void> = {
       S.stage === 16 ||
       S.stage === 18 ||
       S.stage === 21 ||
+      S.stage === 25 ||
       S.stage === 31 ||
       S.stage === 35 ||
       S.stage === 40;
@@ -2470,9 +2516,11 @@ const actions: Record<string, () => void> = {
                   ? 'bomber'
                   : S.stage === 21
                     ? 'wind'
-                    : S.stage === 40
-                      ? 'werewolf'
-                      : 'mutator'
+                    : S.stage === 25
+                      ? 'golemStage'
+                      : S.stage === 40
+                        ? 'werewolf'
+                        : 'mutator'
       : null;
     if (newKey) {
       pending.sort((a, b) => (a === newKey ? -1 : b === newKey ? 1 : 0));

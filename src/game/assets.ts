@@ -24,7 +24,7 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'actor-lancer', path: 'assets/units/hero-lancer.webp', displayH: 58 },
   { key: 'actor-ram', path: 'assets/units/ram.webp', displayH: 54 },
   { key: 'actor-elite', path: 'assets/units/elite.webp', displayH: 46 },
-  { key: 'actor-bomber', path: 'assets/units/red-bomber.webp', displayH: 42 },
+  { key: 'actor-bomber', path: 'assets/units/red-bomber.webp', displayH: 84 },
   { key: 'actor-giant', path: 'assets/units/boss-giant.webp', displayH: 64 },
   { key: 'actor-overlord', path: 'assets/units/boss-overlord.webp', displayH: 76 },
   { key: 'actor-behemoth-walk', path: 'assets/units/boss-behemoth-walk.webp', displayH: 153 },
@@ -33,13 +33,18 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'actor-behemoth-slam', path: 'assets/units/boss-behemoth-slam.webp', displayH: 228 },
   { key: 'actor-summoner-walk', path: 'assets/units/boss-summoner-walk.webp', displayH: 82 },
   { key: 'actor-summoner-cast', path: 'assets/units/boss-summoner-cast.webp', displayH: 84 },
+  { key: 'actor-golem-walk', path: 'assets/units/boss-golem-walk.webp', displayH: 164 },
+  { key: 'actor-golem-throw', path: 'assets/units/boss-golem-throw.webp', displayH: 172 },
+  { key: 'actor-golem-stomp', path: 'assets/units/boss-golem-stomp.webp', displayH: 196 },
+  { key: 'actor-golem-mini', path: 'assets/units/golem-mini.webp', displayH: 50 },
   { key: 'actor-goblin', path: 'assets/units/goblin-gold.webp', displayH: 48 },
   // Cannons (3)
   { key: 'cannon-royal', path: 'assets/props/cannon-royal.webp', displayH: 94 },
   { key: 'cannon-frost', path: 'assets/props/cannon-frost.webp', displayH: 94 },
   { key: 'cannon-siege', path: 'assets/props/cannon-siege.webp', displayH: 94 },
-  // Map props, gates & banners (14)
+  // Map props, gates & banners (15)
   { key: 'prop-turret', path: 'assets/props/prop-turret.webp', displayH: 64 },
+  { key: 'prop-boulder-pile', path: 'assets/props/prop-boulder-pile.webp', displayH: 52 },
   { key: 'prop-shrine', path: 'assets/props/prop-shrine.webp', displayH: 68 },
   { key: 'prop-shrine-archmage', path: 'assets/props/prop-shrine-archmage.webp', displayH: 68 },
   { key: 'prop-shrine-lancer', path: 'assets/props/prop-shrine-lancer.webp', displayH: 68 },

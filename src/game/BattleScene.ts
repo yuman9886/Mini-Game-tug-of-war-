@@ -70,6 +70,11 @@ import {
   SIEGE_GATE_Y,
   MOVING_BANNER_Y,
   GOBLIN_Y,
+  DIV5_1,
+  DIV5_2,
+  DIV5_3,
+  DIV5_4,
+  LANE5_CX,
   swapPop,
 } from './types';
 
@@ -102,6 +107,8 @@ import type {
   VoidOrbFx,
   ThunderStrikeFx,
   LightningArcFx,
+  BoulderPile,
+  GolemBoulderFx,
 } from './types';
 import {
   drawBlueSoldier,
@@ -176,6 +183,9 @@ export class BattleScene extends Phaser.Scene {
   private nextThunderSec = 4.5;
   private thunderFlashAlpha = 0;
   private hailTickAcc = 0;
+  private boulders: BoulderPile[] = [];
+  private golemBoulders: GolemBoulderFx[] = [];
+  private boulderImgs: Phaser.GameObjects.Image[] = [];
   private lightningArcs: LightningArcFx[] = [];
   private rings: RingFx[] = [];
   private pops: PopFx[] = [];
@@ -403,6 +413,7 @@ export class BattleScene extends Phaser.Scene {
     this.bakeBgTexture(4);
     this.bakeBgTexture(5);
     this.bakeBgTexture(6);
+    this.bakeBgTexture(7);
     for (let fti = 0; fti < 4; fti++) {
       const fTex = this.textures.createCanvas(`fog-veil-${fti}`, W + 60, 148);
       if (fTex) {
@@ -506,6 +517,10 @@ export class BattleScene extends Phaser.Scene {
     this.propLeftImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.propCenterImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
     this.propRightImg = this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.5).setVisible(false);
+    this.boulderImgs = [
+      this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.8).setVisible(false),
+      this.add.image(-100, -100, 'unit-blue').setOrigin(0.5, 0.5).setDepth(4.8).setVisible(false),
+    ];
     this.castleImg = this.add.image(W * 0.5, 120, 'castle-layer').setDepth(3).setVisible(this.spec.ti === 4);
     const thronePt = projectPoint(210, 148);
     const hasThrone = hasCustomAsset('prop-throne');
@@ -589,7 +604,9 @@ export class BattleScene extends Phaser.Scene {
     this.keys = {};
     this.setupBattle(stage, false);
     sfx.setBgmDucked(false);
-    sfx.setBgmTrack(this.spec.isSiege || this.spec.isRaid || this.spec.isHeroStage ? 'boss' : 'battle');
+    sfx.setBgmTrack(
+      this.spec.isSiege || this.spec.isRaid || this.spec.isHeroStage || this.spec.isGolemStage ? 'boss' : 'battle',
+    );
   }
 
   public setPaused(p: boolean): void {
@@ -896,16 +913,7 @@ export class BattleScene extends Phaser.Scene {
           this.addShake(3.8);
           break;
         }
-        const isFour = sp.ti === 3 || sp.ti === 4 || sp.ti === 5;
-        const hx = isFour
-          ? this.cRope <= 0
-            ? 248.5
-            : 171.5
-          : this.cRope <= 0
-            ? 210
-            : this.lRope <= 0
-              ? 104
-              : 316;
+        const hx = this.getOpenHeroLaneX(sp.ti);
         this.spawnEquippedHero(sp, hx, CAN_Y - 16, false, '긴급 지원 ');
         sfx.heroSpawn();
         this.addShake(3.8);
@@ -1009,7 +1017,7 @@ export class BattleScene extends Phaser.Scene {
       for (let i = 0; i < this.red.length; i++) {
         const rr = this.red[i];
         if (rr.dead) continue;
-        if (rr.bossType === 'colossus') {
+        if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
           if (this.damageColossus(rr, sk.freezeDmg, false)) return true;
         } else if (!rr.isBoss || rr.hp <= sk.freezeDmg) {
           rr.hp -= sk.freezeDmg;
@@ -1112,7 +1120,7 @@ export class BattleScene extends Phaser.Scene {
   private bakeBgTexture(ti: number): void {
     const tex = this.textures.createCanvas(`bg-baked-${ti}`, W, H);
     if (!tex) return;
-    const srcTi = ti === 5 ? 2 : ti === 6 ? 1 : ti;
+    const srcTi = ti === 7 ? 3 : ti === 5 ? 2 : ti === 6 ? 1 : ti;
     const tileImg = getCustomImage(this, `tile-${srcTi}`);
     const backdropImg = getCustomImage(this, `bg-${srcTi}`);
     drawBgMap(tex.getContext(), ti, tileImg, backdropImg, hasCustomAsset('prop-throne'));
@@ -1125,7 +1133,7 @@ export class BattleScene extends Phaser.Scene {
     this.spec = sp;
     if (this.ready) {
       this.bgImg.setTexture(`bg-baked-${sp.ti}`);
-      if (sp.ti === 4 || sp.ti === 5) {
+      if (sp.ti === 4 || sp.ti === 5 || sp.ti === 7) {
         this.fogVeil1.setVisible(false);
         this.fogVeil2.setVisible(false);
       } else {
@@ -1149,11 +1157,11 @@ export class BattleScene extends Phaser.Scene {
     this.bossKills = 0;
     this.heroBossStage = 0;
     this.nextBossSec =
-      sp.isSiege || sp.isRaid || sp.isHeroStage
+      sp.isSiege || sp.isRaid || sp.isHeroStage || sp.isGolemStage
         ? 999999
         : Math.round(sp.duration * (sp.hasOverlord ? 0.64 : 0.7));
     this.overlordSec =
-      !sp.isSiege && !sp.isRaid && !sp.isHeroStage && sp.hasOverlord
+      !sp.isSiege && !sp.isRaid && !sp.isHeroStage && !sp.isGolemStage && sp.hasOverlord
         ? Math.max(sp.duration - 2.5, sp.duration * 0.9)
         : 999999;
     this.overlordSpawned = false;
@@ -1164,7 +1172,7 @@ export class BattleScene extends Phaser.Scene {
     this.gateSwapShift = 0;
     this.gateSwapTimer = 7.5;
     this.nextEliteSec =
-      !sp.isRaid && sp.eliteInterval > 0
+      !sp.isRaid && !sp.isGolemStage && sp.eliteInterval > 0
         ? Math.max(4.5, sp.eliteInterval * 0.9 * (this.hasMut('overdrive') ? 0.8 : 1))
         : 999999;
     this.nextBomberSec = sp.bomberInterval > 0 ? Math.max(4.5, sp.bomberInterval * 0.7) : 999999;
@@ -1178,6 +1186,8 @@ export class BattleScene extends Phaser.Scene {
     this.red = [];
     this.heroes = [];
     this.rams = [];
+    this.boulders = [];
+    this.golemBoulders = [];
     this.castleVolleys = [];
     this.voidOrbs = [];
     this.thunderStrikes = [];
@@ -1280,7 +1290,9 @@ export class BattleScene extends Phaser.Scene {
     this.boostTimer = 7;
     this.boostLaneIdx = 0;
     if (!demo && s.stage >= 10) {
-      if (sp.isRaid) {
+      if (sp.isGolemStage) {
+        this.draftTimes = this.synergyUnlocked ? [0, 16, 32, 46] : [0, 20, 40];
+      } else if (sp.isRaid) {
         this.draftTimes = this.synergyUnlocked ? [0, 14, 27, 36] : [0, 14, 27];
       } else if (this.synergyUnlocked) {
         this.draftTimes = sp.isSiege
@@ -1300,7 +1312,9 @@ export class BattleScene extends Phaser.Scene {
         isSiege: sp.isSiege,
         isRaid: sp.isRaid,
         isHeroStage: sp.isHeroStage,
+        isGolemStage: sp.isGolemStage,
         raidBossHp: sp.raidBossHp,
+        golemBossHp: sp.golemBossHp,
         duration: sp.duration,
         castleMaxHp: sp.castleMaxHp,
         hasCards: this.draftTimes.length > 0,
@@ -1365,15 +1379,39 @@ export class BattleScene extends Phaser.Scene {
         dead: false,
       });
       this.rings.push({ x: 210, y: 205, r: 14, max: 82, col: '#a855f7' });
+    } else if (sp.isGolemStage) {
+      const golHp = sp.golemBossHp;
+      this.red.push({
+        x: 210,
+        y: 198,
+        prevY: 198,
+        slot: 0,
+        flank: 0,
+        vx: 0,
+        vy: 0,
+        hp: golHp,
+        maxHp: golHp,
+        isBoss: true,
+        bossType: 'golem',
+        bossPhase: 'idle',
+        bossPhaseT: 0,
+        golemThrowCd: 7.0,
+        golemStompCd: 5.5,
+        golemSummonCd: 4.5,
+        animPhase: 0,
+        dead: false,
+      });
+      this.rings.push({ x: 210, y: 198, r: 16, max: 88, col: '#f97316' });
     }
 
     const vanDepth = sp.ti === 0 ? 150 : 125;
     for (let i = 0; i < sp.van; i++) {
-      const ry = sp.isRaid
-        ? 215 + Math.random() * 80
-        : sp.ti === 4
-          ? SIEGE_GATE_Y + 6 + Math.random() * 64
-          : 146 + Math.random() * vanDepth;
+      const ry =
+        sp.isRaid || sp.isGolemStage
+          ? 215 + Math.random() * 80
+          : sp.ti === 4
+            ? SIEGE_GATE_Y + 6 + Math.random() * 64
+            : 146 + Math.random() * vanDepth;
       const wb = wallBounds(sp.ti, ry);
       const pad = RED_WALL_PAD + 4;
       const span = Math.max(8, wb[1] - wb[0] - pad * 2);
@@ -1542,7 +1580,7 @@ export class BattleScene extends Phaser.Scene {
             fr.slowTimer = Math.max(fr.slowTimer ?? 0, canSt.frostDur);
             fr.slowStrength = Math.max(fr.slowStrength ?? 0, canSt.frostSlow);
             if (canSt.frostDmgChance >= 1 || (canSt.frostDmgChance > 0 && Math.random() < canSt.frostDmgChance)) {
-              if (fr.bossType === 'colossus') {
+              if (fr.bossType === 'colossus' || fr.bossType === 'golem') {
                 this.damageColossus(fr, canSt.frostDmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
@@ -1673,6 +1711,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private damageColossus(col: RedUnit, rawDmg: number, demo: boolean): boolean {
+    if (col.bossType === 'golem') return this.damageGolem(col, rawDmg, demo);
     if (col.dead || rawDmg <= 0) return false;
     const weakMult = col.bossPhase === 'recover' ? 1.5 : 1.0;
     const effDmg = Math.min(col.hp, rawDmg * weakMult);
@@ -1699,6 +1738,39 @@ export class BattleScene extends Phaser.Scene {
       sfx.bossKill();
       this.addShake(8.5);
       this.addPop(col.x, col.y - 24, `👁️ 수호 거신 토벌! +${bonus}🪙`, '#fde047');
+      this.finishBattle(true);
+      return true;
+    }
+    return false;
+  }
+
+  private damageGolem(gol: RedUnit, rawDmg: number, demo: boolean): boolean {
+    if (gol.dead || rawDmg <= 0) return false;
+    const crackMult = gol.bossPhase === 'crack' ? 1.35 : 1.0;
+    const effDmg = Math.min(gol.hp, rawDmg * crackMult);
+    gol.hp = Math.max(0, gol.hp - effDmg);
+    if (!demo) {
+      this.goldAcc += effDmg * 0.015 * this.effGoldMult();
+    }
+    if (gol.hp <= 0) {
+      if (demo) {
+        gol.hp = gol.maxHp;
+        return false;
+      }
+      gol.dead = true;
+      this.kills++;
+      this.bossKills++;
+      for (let i = 0; i < this.red.length; i++) {
+        this.red[i].dead = true;
+      }
+      const bonus = Math.round(500 * (this.spec.hard ? 1.5 : 1));
+      this.goldAcc += bonus;
+      this.rings.push({ x: gol.x, y: gol.y, r: 16, max: 120, col: '#f97316' });
+      this.rings.push({ x: gol.x, y: gol.y, r: 10, max: 90, col: '#fde047' });
+      this.rings.push({ x: gol.x, y: gol.y, r: 5, max: 60, col: '#ef4444' });
+      sfx.bossKill();
+      this.addShake(9.5);
+      this.addPop(gol.x, gol.y - 24, `🗿 거대 골렘 격파! 관문 돌파! +${bonus}🪙`, '#fde047');
       this.finishBattle(true);
       return true;
     }
@@ -2002,7 +2074,7 @@ export class BattleScene extends Phaser.Scene {
         const dx = o.x - cand.x;
         const dy = o.y - cand.y;
         if (dx * dx + dy * dy <= r2) {
-          clusterVal += o.bossType === 'colossus' ? 28 : o.isBoss ? 12 : o.isElite ? 7 : o.hp;
+          clusterVal += o.bossType === 'colossus' || o.bossType === 'golem' ? 28 : o.isBoss ? 12 : o.isElite ? 7 : o.hp;
         }
       }
       // Slightly avoid stacking directly onto another in-flight bomb target
@@ -2037,7 +2109,7 @@ export class BattleScene extends Phaser.Scene {
       meteor,
     });
     if (!meteor) {
-      const srcX = triple && this.spec.ti !== 5 ? 325.5 : 94.5;
+      const srcX = this.spec.ti === 7 ? 274 : triple && this.spec.ti !== 5 ? 325.5 : 94.5;
       if (this.tracers.length < 18) {
         this.tracers.push({ x1: srcX, y1: PROP_Y - 16, x2: target.x, y2: target.y, t: 0.24, maxT: 0.24 });
       }
@@ -2143,7 +2215,20 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private isLaneBlockedByBoulder(laneIdx: number): boolean {
+    for (let i = 0; i < this.boulders.length; i++) {
+      const b = this.boulders[i];
+      if (b.laneIdx === laneIdx && b.hp > 0) return true;
+    }
+    return false;
+  }
+
   private isLaneBlockedForRed(ti: number, x: number): boolean {
+    if (ti === 7) {
+      if (x < DIV5_1 + 3 || x > DIV5_3 - 4) return true;
+      if (this.cRope > 0 && x >= DIV5_2 - 3 && x <= DIV5_3 + 3) return true;
+      return false;
+    }
     if (ti === 3 || ti === 4 || ti === 5) {
       if (x < DIV4_1 + 3 || x > DIV4_3 - 4) return true;
       if (this.cRope > 0 && x >= DIV4_2 - 3 && x <= DIV4_3 + 3) return true;
@@ -2156,6 +2241,16 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private enforceRedRopeBlock(ti: number, r: RedUnit): void {
+    if (ti === 7) {
+      if (r.y >= SEAL_TOP + 2) {
+        if (r.x < DIV5_1 + RED_WALL_PAD) r.x = DIV5_1 + RED_WALL_PAD;
+        if (r.x > DIV5_3 - RED_WALL_PAD) r.x = DIV5_3 - RED_WALL_PAD;
+      }
+      if (r.y > ROPE_Y - 12 && this.isLaneBlockedForRed(ti, r.x)) {
+        r.y = ROPE_Y - 12;
+      }
+      return;
+    }
     if (ti === 3 || ti === 4 || ti === 5) {
       if (r.y >= SEAL_TOP + 2) {
         if (r.x < DIV4_1 + RED_WALL_PAD) r.x = DIV4_1 + RED_WALL_PAD;
@@ -2175,6 +2270,9 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private getLaneSlot(ti: number, x: number): number {
+    if (ti === 7) {
+      return x < DIV5_1 ? 0 : x < DIV5_2 ? 1 : x < DIV5_3 ? 2 : x < DIV5_4 ? 3 : 4;
+    }
     if (ti === 3 || ti === 4 || ti === 5) {
       return x < DIV4_1 ? 0 : x < DIV4_2 ? 1 : x < DIV4_3 ? 2 : 3;
     }
@@ -2183,7 +2281,15 @@ export class BattleScene extends Phaser.Scene {
 
   private enforceDividerWalls(oldX: number, u: { x: number; y: number }, ti: number, pad: number): void {
     if (u.y < DIV_TOP - 4 || u.y > DIV_BOT + 4) return;
-    if (ti === 3 || ti === 4 || ti === 5) {
+    if (ti === 7) {
+      for (const divX of [DIV5_1, DIV5_2, DIV5_3, DIV5_4]) {
+        if (oldX < divX) {
+          if (u.x > divX - pad) u.x = divX - pad;
+        } else {
+          if (u.x < divX + pad) u.x = divX + pad;
+        }
+      }
+    } else if (ti === 3 || ti === 4 || ti === 5) {
       if (oldX < DIV4_1) {
         if (u.x > DIV4_1 - pad) u.x = DIV4_1 - pad;
       } else {
@@ -2215,7 +2321,7 @@ export class BattleScene extends Phaser.Scene {
 
   private getBoostedLane(ti: number): Lane | null {
     if (ti === 6 || this.hasMut('gate_swap')) return null;
-    if (ti === 3 || ti === 4 || ti === 5) {
+    if (ti === 3 || ti === 4 || ti === 5 || ti === 7) {
       return this.boostLaneIdx % 2 === 0 ? 'B' : 'C';
     }
     if (ti === 0) {
@@ -2229,6 +2335,10 @@ export class BattleScene extends Phaser.Scene {
     if (ti === 6 || this.hasMut('gate_swap')) return null;
     const lane = this.getBoostedLane(ti);
     if (!lane) return null;
+    if (ti === 7) {
+      if (lane === 'B') return { x1: DIV5_1 + 3, x2: DIV5_2 - 3, y: GATE_SIDE_Y, lbl: '⚡x4' };
+      return { x1: DIV5_2 + 3, x2: DIV5_3 - 3, y: GATE_MID_Y, lbl: '⚡x6' };
+    }
     if (ti === 3 || ti === 4 || ti === 5) {
       if (lane === 'B') return { x1: DIV4_1 + 4, x2: DIV4_2 - 4, y: GATE_SIDE_Y, lbl: '⚡x5' };
       return { x1: DIV4_2 + 4, x2: DIV4_3 - 4, y: GATE_MID_Y, lbl: '⚡x8' };
@@ -2294,6 +2404,9 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private getOpenHeroLaneX(ti: number): number {
+    if (ti === 7) {
+      return this.cRope <= 0 && !this.isLaneBlockedByBoulder(2) ? 210 : 146;
+    }
     if (ti === 3 || ti === 4 || ti === 5) {
       return this.cRope <= 0 ? 248.5 : 171.5;
     }
@@ -2307,6 +2420,7 @@ export class BattleScene extends Phaser.Scene {
     if (b.dead) return;
     if (!allowPropLane && this.spec.ti === 2 && b.originLane === 'RIGHT') return;
     if (!allowPropLane && (this.spec.ti === 3 || this.spec.ti === 4) && (b.originLane === 'A' || b.originLane === 'D')) return;
+    if (!allowPropLane && this.spec.ti === 7 && (b.originLane === 'A' || b.originLane === 'D' || b.originLane === 'E')) return;
     const add = m - 1;
     this.addPop(b.x, b.y - 8, lbl, col);
     if (this.mode === 'PLAYING') sfx.gate();
@@ -2407,17 +2521,21 @@ export class BattleScene extends Phaser.Scene {
       ? 0
       : !this.spec.hard
         ? 1
-        : this.spec.isRaid
-          ? this.spec.duration - this.timeSec >= 8 || this.deepestRedY <= NECK_Y
+        : this.spec.isGolemStage
+          ? this.spec.duration - this.timeSec >= 10 || this.deepestRedY <= NECK_Y
             ? 3
             : 2
-          : this.spec.isHeroStage
-            ? this.deepestRedY <= 350
+          : this.spec.isRaid
+            ? this.spec.duration - this.timeSec >= 8 || this.deepestRedY <= NECK_Y
               ? 3
               : 2
-            : this.deepestRedY <= NECK_Y
-              ? 3
-              : 2;
+            : this.spec.isHeroStage
+              ? this.deepestRedY <= 350
+                ? 3
+                : 2
+              : this.deepestRedY <= NECK_Y
+                ? 3
+                : 2;
     if (win) {
       sfx.win();
     } else {
@@ -2429,6 +2547,7 @@ export class BattleScene extends Phaser.Scene {
       isSiege: this.spec.isSiege,
       isRaid: this.spec.isRaid,
       isHeroStage: this.spec.isHeroStage,
+      isGolemStage: this.spec.isGolemStage,
       raidTimeout: this.raidTimeoutLoss,
       timeSec: this.timeSec,
       stars,
@@ -2493,7 +2612,15 @@ export class BattleScene extends Phaser.Scene {
 
     if (demo) {
       const tx =
-        ti === 3 || ti === 4 || ti === 5
+        ti === 7
+          ? Math.sin(this.timeSec * 1.1) > 0.5
+            ? 338
+            : Math.sin(this.timeSec * 1.1) < -0.5
+              ? 82
+              : this.cRope > 0
+                ? 210
+                : 146
+          : ti === 3 || ti === 4 || ti === 5
           ? Math.sin(this.timeSec * 1.2) > 0.45
             ? 325
             : Math.sin(this.timeSec * 1.2) < -0.45
@@ -2798,7 +2925,7 @@ export class BattleScene extends Phaser.Scene {
         let colRatio = 1;
         for (let ci = 0; ci < this.red.length; ci++) {
           const cr = this.red[ci];
-          if (!cr.dead && cr.bossType === 'colossus') {
+          if (!cr.dead && (cr.bossType === 'colossus' || cr.bossType === 'golem')) {
             colRatio = cr.hp / Math.max(1, cr.maxHp);
             break;
           }
@@ -2841,7 +2968,7 @@ export class BattleScene extends Phaser.Scene {
             if (rr.dead || rr.y < 130 || rr.y > NECK_Y + 40) continue;
             rr.slowTimer = Math.max(rr.slowTimer ?? 0, 2.5);
             rr.slowStrength = Math.max(rr.slowStrength ?? 0, 0.55);
-            if (rr.bossType === 'colossus') {
+            if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
               this.damageColossus(rr, 2, false);
               if (this.mode === 'RESULT') return;
             } else {
@@ -2931,9 +3058,11 @@ export class BattleScene extends Phaser.Scene {
         canFire.id === 'siege' ? 'siege' : canFire.id === 'frost' ? 'frost' : 'normal';
       for (let c = 0; c < cnt; c++) {
         this.shotSeq++;
-        const sx = Math.max(58, Math.min(362, this.canX + (c - (cnt - 1) * 0.5) * spreadStep));
+        const sx = Math.max(ti === 7 ? 54 : 58, Math.min(ti === 7 ? 366 : 362, this.canX + (c - (cnt - 1) * 0.5) * spreadStep));
         let ln: Lane;
-        if (ti === 3 || ti === 4 || ti === 5) {
+        if (ti === 7) {
+          ln = sx < DIV5_1 ? 'A' : sx < DIV5_2 ? 'B' : sx < DIV5_3 ? 'C' : sx < DIV5_4 ? 'D' : 'E';
+        } else if (ti === 3 || ti === 4 || ti === 5) {
           ln = sx < DIV4_1 ? 'A' : sx < DIV4_2 ? 'B' : sx < DIV4_3 ? 'C' : 'D';
         } else {
           ln = sx < DIV_L ? 'LEFT' : sx > DIV_R ? 'RIGHT' : 'CENTER';
@@ -3170,7 +3299,7 @@ export class BattleScene extends Phaser.Scene {
               : rr.isBoss
                 ? Math.max(bm.dmg * 2, 5)
                 : bm.dmg;
-            if (rr.bossType === 'colossus') {
+            if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
               this.damageColossus(rr, hitDmg, demo);
               if (this.mode === 'RESULT') return;
             } else {
@@ -3271,7 +3400,7 @@ export class BattleScene extends Phaser.Scene {
           const dx = rr.x - pc.x;
           const dy = rr.y - pc.y;
           if (dx * dx + dy * dy <= pr2) {
-            if (rr.bossType === 'colossus') {
+            if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
               this.damageColossus(rr, pc.dmg * 1.5, demo);
               if (this.mode === 'RESULT') return;
             } else {
@@ -3533,7 +3662,30 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    if (ti === 1 && this.turHP <= 0) {
+    // Flying Giant Golem Boulders -> land as destructible BoulderPile obstacles
+    for (let i = this.golemBoulders.length - 1; i >= 0; i--) {
+      const gb = this.golemBoulders[i];
+      gb.t += dt;
+      if (gb.t >= gb.dur) {
+        if (!this.isLaneBlockedByBoulder(gb.laneIdx)) {
+          const bHp = Math.max(12, Math.round(sp.cHP * 0.4));
+          this.boulders.push({ laneIdx: gb.laneIdx, wx: gb.tx, wy: gb.ty, hp: bHp, maxHp: bHp });
+          this.underlayDirty = true;
+        }
+        if (this.rings.length < 36) {
+          this.rings.push({ x: gb.tx, y: gb.ty, r: 8, max: 42, col: '#f97316' });
+        }
+        this.addPop(gb.tx, gb.ty - 16, '🪨 공격로 봉쇄!', '#fed7aa');
+        if (!demo) {
+          sfx.artillery();
+          this.addShake(4.0);
+        }
+        swapPop(this.golemBoulders, i);
+      }
+    }
+
+    if ((ti === 1 || (ti === 7 && !this.isLaneBlockedByBoulder(0))) && this.turHP <= 0) {
+      const turSrcX = ti === 7 ? 82 : 318;
       if ((this.turCD -= dt) <= 0) {
         this.turCD = sp.turInterval;
         // Spawn turret reinforcements right before the bottleneck
@@ -3542,7 +3694,7 @@ export class BattleScene extends Phaser.Scene {
         this.addPop((nbT[0] + nbT[1]) * 0.5, NECK_Y + 8, `🔥 다연장 지원 +${sp.turReinforce}`, '#fde047');
         if (this.tracers.length < 18) {
           this.tracers.push({
-            x1: 318,
+            x1: turSrcX,
             y1: PROP_Y - 18,
             x2: (nbT[0] + nbT[1]) * 0.5,
             y2: NECK_Y + 12,
@@ -3554,7 +3706,7 @@ export class BattleScene extends Phaser.Scene {
         for (let m = 0; m < sp.turReinforce; m++) {
           const tx = nbT[0] + 14 + ((m % cols) / (cols - 1)) * spanT + (Math.random() - 0.5) * 6;
           const ty = NECK_Y + 8 + Math.floor(m / cols) * 7;
-          this.spawnBlue(tx, ty, 'CENTER', true, false);
+          this.spawnBlue(tx, ty, ti === 7 ? 'C' : 'CENTER', true, false);
         }
       }
       if ((this.turShellCD -= dt) <= 0 && this.red.length > 0) {
@@ -3591,7 +3743,7 @@ export class BattleScene extends Phaser.Scene {
           const tx = picks[p].x;
           const ty = picks[p].y;
           if (this.tracers.length < 18) {
-            this.tracers.push({ x1: 318, y1: PROP_Y - 16, x2: tx, y2: ty, t: 0.24, maxT: 0.24 });
+            this.tracers.push({ x1: turSrcX, y1: PROP_Y - 16, x2: tx, y2: ty, t: 0.24, maxT: 0.24 });
           }
           if (this.rings.length < 36) {
             this.rings.push({ x: tx, y: ty, r: 6, max: 30, col: '#fbbf24' });
@@ -3602,11 +3754,16 @@ export class BattleScene extends Phaser.Scene {
             const dxb = rr.x - tx;
             const dyb = rr.y - ty;
             if (dxb * dxb + dyb * dyb <= blastR2) {
-              rr.hp -= sp.turShellDmg;
-              if (rr.hp <= 0) {
-                rr.dead = true;
-                blastKills++;
-                this.awardSpecialKill(rr, demo, '포격 ');
+              if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
+                this.damageColossus(rr, sp.turShellDmg, demo);
+                if (this.mode === 'RESULT') return;
+              } else {
+                rr.hp -= sp.turShellDmg;
+                if (rr.hp <= 0) {
+                  rr.dead = true;
+                  blastKills++;
+                  this.awardSpecialKill(rr, demo, '포격 ');
+                }
               }
             }
           }
@@ -3618,7 +3775,7 @@ export class BattleScene extends Phaser.Scene {
         if (blastKills > 0) {
           this.kills += blastKills;
           this.goldAcc += blastKills * sp.goldPerKill * this.effGoldMult();
-          this.addPop(318, NECK_Y - 2, `💥 화포 포격 ${blastKills}처치`, '#fde047');
+          this.addPop(turSrcX, NECK_Y - 2, `💥 화포 포격 ${blastKills}처치`, '#fde047');
         }
       }
     }
@@ -3702,12 +3859,54 @@ export class BattleScene extends Phaser.Scene {
     const pMid = (nbP[0] + nbP[1]) * 0.5;
     const pHalf = (nbP[1] - nbP[0] - 16) * 0.5;
     const isFourLane = ti === 3 || ti === 4 || ti === 5;
+    const isFiveLane = ti === 7;
 
     const blueCount = this.blue.length;
     for (let i = 0; i < blueCount; i++) {
       const b = this.blue[i];
       if (b.dead) continue;
       b.prevY = b.y;
+
+      // ti === 7 Boulder Pile top-priority collision (blocks lane entry & prop charging)
+      if (isFiveLane && this.boulders.length > 0 && b.y >= SEAL_TOP + 2) {
+        const bLane =
+          b.originLane === 'A'
+            ? 0
+            : b.originLane === 'B'
+              ? 1
+              : b.originLane === 'C'
+                ? 2
+                : b.originLane === 'D'
+                  ? 3
+                  : 4;
+        let hitBoulder = false;
+        for (let bi = this.boulders.length - 1; bi >= 0; bi--) {
+          const bp = this.boulders[bi];
+          if (bp.laneIdx === bLane && bp.hp > 0 && b.y <= bp.wy + 20) {
+            hitBoulder = true;
+            b.dead = true;
+            bp.hp = Math.max(0, bp.hp - rDmg * this.propPowerScale(b.power));
+            this.underlayDirty = true;
+            if (this.rings.length < 36) {
+              this.rings.push({ x: bp.wx, y: bp.wy, r: 4, max: 16, col: '#f97316' });
+            }
+            if (bp.hp <= 0) {
+              if (this.rings.length < 36) {
+                this.rings.push({ x: bp.wx, y: bp.wy, r: 8, max: 38, col: '#fde047' });
+              }
+              this.addPop(bp.wx, bp.wy - 22, '🪨 돌무더기 철거!', '#fde047');
+              if (!demo) {
+                sfx.ropeBreak();
+                this.addShake(3.8);
+              }
+              swapPop(this.boulders, bi);
+            }
+            break;
+          }
+        }
+        if (hitBoulder) continue;
+      }
+
       if (b.originLane === 'LEFT' && this.lRope > 0 && b.y <= ROPE_Y + 6 && b.prevY >= ROPE_Y - 6) {
         this.lRope = Math.max(0, this.lRope - rDmg * this.propPowerScale(b.power));
         this.underlayDirty = true;
@@ -3733,7 +3932,12 @@ export class BattleScene extends Phaser.Scene {
         b.dead = true;
         this.rings.push({ x: b.x, y: ROPE_Y, r: 3, max: 15, col: '#fde047' });
         if (this.cRope <= 0) {
-          this.addPop(isFourLane ? 248.5 : 210, ROPE_Y - 18, isFourLane ? '⚡ C루트 돌파!' : '⚡ 중앙 돌파!', '#c084fc');
+          this.addPop(
+            isFiveLane ? 210 : isFourLane ? 248.5 : 210,
+            ROPE_Y - 18,
+            isFourLane || isFiveLane ? '⚡ C루트 돌파!' : '⚡ 중앙 돌파!',
+            '#c084fc',
+          );
           if (!demo) {
             sfx.ropeBreak();
             this.addShake(4.2);
@@ -3855,12 +4059,96 @@ export class BattleScene extends Phaser.Scene {
         b.dead = true;
         continue;
       }
+      // ti === 7 (5-lane Ancient Stone Fortress): Bay A Turret (@82), Bay D Triple Bomb (@274), Bay E Hero Shrine (@338)
+      if (
+        ti === 7 &&
+        ((b.originLane === 'A' && b.y <= PROP_Y + 24) ||
+          (b.y <= PROP_Y + 24 && b.y >= SEAL_TOP + 2 && b.x <= DIV5_1))
+      ) {
+        b.dead = true;
+        if (this.rings.length < 36) this.rings.push({ x: 82, y: PROP_Y, r: 4, max: 16, col: '#fde047' });
+        if (this.turHP > 0) {
+          this.turHP = Math.max(0, this.turHP - rDmg * this.propPowerScale(b.power));
+          this.underlayDirty = true;
+          if (this.turHP <= 0) {
+            this.addPop(82, PROP_Y - 30, '⚡ 황금 화포 점령!', '#fde047');
+            if (!demo) {
+              sfx.ropeBreak();
+              this.addShake(4.8);
+            }
+          }
+        } else {
+          this.turCD = Math.max(0, this.turCD - 0.06 * this.propPowerScale(b.power));
+          this.turShellCD = Math.max(0, this.turShellCD - 0.08 * this.propPowerScale(b.power));
+        }
+        continue;
+      }
+      if (
+        ti === 7 &&
+        ((b.originLane === 'D' && b.y <= PROP_Y + 24) ||
+          (b.y <= PROP_Y + 24 && b.y >= SEAL_TOP + 2 && b.x >= DIV5_3 && b.x <= DIV5_4))
+      ) {
+        b.dead = true;
+        this.underlayDirty = true;
+        if (this.rings.length < 36) this.rings.push({ x: 274, y: PROP_Y, r: 4, max: 16, col: '#f43f5e' });
+        this.bombDHP = Math.max(0, this.bombDHP - rDmg * this.propPowerScale(b.power));
+        if (this.bombDHP <= 0) {
+          this.bombDHP = sp.bombDHp;
+          this.bombDMax = sp.bombDHp;
+          const bombRad = Math.round(sp.bombRadius * 1.35);
+          this.launchBomb(sp.bombDmg, bombRad, true);
+          this.pendingBombs.push(
+            { delay: 0.38, dmg: sp.bombDmg, radius: bombRad, triple: true, seq: 2 },
+            { delay: 0.76, dmg: sp.bombDmg, radius: bombRad, triple: true, seq: 3 },
+          );
+          this.addPop(274, PROP_Y - 28, '💥 3연발 폭격 개시!', '#fda4af');
+          if (!demo) {
+            sfx.ropeBreak();
+            this.addShake(3.6);
+          }
+        }
+        continue;
+      }
+      if (
+        ti === 7 &&
+        ((b.originLane === 'E' && b.y <= PROP_Y + 24) ||
+          (b.y <= PROP_Y + 24 && b.y >= SEAL_TOP + 2 && b.x >= DIV5_4))
+      ) {
+        b.dead = true;
+        this.underlayDirty = true;
+        if (this.rings.length < 36) this.rings.push({ x: 338, y: PROP_Y - 8, r: 4, max: 18, col: '#93c5fd' });
+        this.shrine = Math.max(0, this.shrine - rDmg * this.propPowerScale(b.power));
+        if (this.shrine <= 0) {
+          this.shrine = sp.shrineMax;
+          const hx = this.getOpenHeroLaneX(7);
+          this.spawnEquippedHero(sp, hx, CAN_Y - 16, false, '');
+          if (!demo) {
+            sfx.heroSpawn();
+            this.addShake(3.8);
+          }
+        }
+        continue;
+      }
+      if (
+        ti === 7 &&
+        (b.originLane === 'A' || b.originLane === 'D' || b.originLane === 'E') &&
+        b.y < SEAL_TOP + 4
+      ) {
+        b.dead = true;
+        continue;
+      }
 
       const bSpd = (b.y > DIV_BOT + 10 ? 162.8 : 58.0) * marchMult * this.cardSpeedMult;
       let vx = 0;
       let vy = -bSpd;
       if (b.y > DIV_TOP) {
-        if (isFourLane) {
+        if (isFiveLane) {
+          if (b.originLane === 'A') b.x = Math.max(54, Math.min(DIV5_1 - 5, b.x));
+          else if (b.originLane === 'B') b.x = Math.max(DIV5_1 + 5, Math.min(DIV5_2 - 5, b.x));
+          else if (b.originLane === 'C') b.x = Math.max(DIV5_2 + 5, Math.min(DIV5_3 - 5, b.x));
+          else if (b.originLane === 'D') b.x = Math.max(DIV5_3 + 5, Math.min(DIV5_4 - 5, b.x));
+          else b.x = Math.max(DIV5_4 + 5, Math.min(366, b.x));
+        } else if (isFourLane) {
           if (b.originLane === 'A') b.x = Math.max(58, Math.min(DIV4_1 - 5, b.x));
           else if (b.originLane === 'B') b.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, b.x));
           else if (b.originLane === 'C') b.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, b.x));
@@ -4173,7 +4461,19 @@ export class BattleScene extends Phaser.Scene {
         let baseM = 0;
         let baseLbl = '';
         let baseCol = '#38bdf8';
-        if (isFourLane) {
+        if (isFiveLane) {
+          if (b.originLane === 'B' && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
+            b.tier1Used = true;
+            baseM = boostLane === 'B' ? 4 : 2;
+            baseLbl = boostLane === 'B' ? '⚡x4!' : 'x2';
+            baseCol = boostLane === 'B' ? '#fde047' : '#38bdf8';
+          } else if (b.originLane === 'C' && this.cRope <= 0 && b.prevY >= GATE_MID_Y && b.y < GATE_MID_Y) {
+            b.tier1Used = true;
+            baseM = boostLane === 'C' ? 6 : 4;
+            baseLbl = boostLane === 'C' ? '⚡x6!' : 'x4';
+            baseCol = boostLane === 'C' ? '#fde047' : '#c084fc';
+          }
+        } else if (isFourLane) {
           if (b.originLane === 'B' && b.prevY >= GATE_SIDE_Y && b.y < GATE_SIDE_Y) {
             b.tier1Used = true;
             const rawM = swapActive ? this.getSwappedLaneMult(ti, 'B') : 3;
@@ -4245,23 +4545,30 @@ export class BattleScene extends Phaser.Scene {
       } else if (isFourLane && b.y >= SEAL_TOP + 4) {
         if (b.originLane === 'B') b.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, b.x));
         else if (b.originLane === 'C') b.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, b.x));
+      } else if (isFiveLane && b.y >= SEAL_TOP + 4) {
+        if (b.originLane === 'B') b.x = Math.max(DIV5_1 + 5, Math.min(DIV5_2 - 5, b.x));
+        else if (b.originLane === 'C') b.x = Math.max(DIV5_2 + 5, Math.min(DIV5_3 - 5, b.x));
       }
       this.enforceDividerWalls(b.prevX, b, ti, 8);
       b.y = Math.max(topMinY, b.y);
     }
 
     const slow = !demo && this.timeSec < 3.0 ? 0.8 : 1.0;
-    const hidLane = isFourLane
-      ? this.canX < DIV4_2
+    const hidLane = isFiveLane
+      ? this.canX < DIV5_2
         ? 0
         : 1
-      : this.canX < DIV_L
-        ? 0
-        : this.canX > DIV_R
-          ? ti === 0
-            ? 2
-            : 1
-          : 1;
+      : isFourLane
+        ? this.canX < DIV4_2
+          ? 0
+          : 1
+        : this.canX < DIV_L
+          ? 0
+          : this.canX > DIV_R
+            ? ti === 0
+              ? 2
+              : 1
+            : 1;
 
     let blueUpperCnt = 0;
     let blueUpperX = 0;
@@ -4278,6 +4585,9 @@ export class BattleScene extends Phaser.Scene {
         blueUpperY += bu.y;
         if (bu.x < blueUpperMinX) blueUpperMinX = bu.x;
         if (bu.x > blueUpperMaxX) blueUpperMaxX = bu.x;
+      } else if (isFiveLane) {
+        if (bu.x >= DIV5_1 && bu.x < DIV5_2) blueLaneCnt[0] += bu.power;
+        else if (bu.x >= DIV5_2 && bu.x <= DIV5_3) blueLaneCnt[1] += bu.power;
       } else if (isFourLane) {
         if (bu.x >= DIV4_1 && bu.x < DIV4_2) blueLaneCnt[0] += bu.power;
         else if (bu.x >= DIV4_2 && bu.x <= DIV4_3) blueLaneCnt[1] += bu.power;
@@ -4291,10 +4601,20 @@ export class BattleScene extends Phaser.Scene {
       blueUpperY /= blueUpperCnt;
     }
 
-    const cs = isFourLane ? [171.5, 248.5, 248.5] : ti === 0 ? [104, 210, 316] : [104, 210, 210];
-    const sps = isFourLane ? [26, 26, 26] : [34, 44, 36];
+    const cs = isFiveLane
+      ? [146, 210, 210]
+      : isFourLane
+        ? [171.5, 248.5, 248.5]
+        : ti === 0
+          ? [104, 210, 316]
+          : [104, 210, 210];
+    const sps = isFiveLane ? [20, 20, 20] : isFourLane ? [26, 26, 26] : [34, 44, 36];
     const openLanes: number[] = [];
-    if (isFourLane) {
+    if (isFiveLane) {
+      if (!this.isLaneBlockedByBoulder(1)) openLanes.push(0); // Route B (x2)
+      if (this.cRope <= 0 && !this.isLaneBlockedByBoulder(2)) openLanes.push(1); // Route C (x4 behind rope)
+      if (openLanes.length === 0) openLanes.push(0);
+    } else if (isFourLane) {
       openLanes.push(0); // Route B (open x3)
       if (this.cRope <= 0) openLanes.push(1); // Route C (x6 behind rope)
     } else {
@@ -4437,6 +4757,168 @@ export class BattleScene extends Phaser.Scene {
           if (r.bossPhaseT <= 0) {
             r.bossPhase = 'idle';
             r.bossPhaseT = enraged ? 1.1 : 2.1;
+          }
+        }
+        continue;
+      }
+      if (r.bossType === 'golem') {
+        r.x = 210;
+        r.y = 198;
+        r.vx = 0;
+        r.vy = 0;
+        r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
+        if (r.slowTimer <= 0) r.slowStrength = 0;
+        const ph = r.bossPhase ?? 'idle';
+        r.golemThrowCd = Math.max(0, (r.golemThrowCd ?? 7.0) - dt);
+        r.golemStompCd = Math.max(0, (r.golemStompCd ?? 5.5) - dt);
+        r.golemSummonCd = Math.max(0, (r.golemSummonCd ?? 4.5) - dt);
+
+        // ③ Mini Golem Summon (10s CD, max 4 living)
+        if (!demo && r.golemSummonCd <= 0) {
+          let miniCnt = 0;
+          for (let mi = 0; mi < this.red.length; mi++) {
+            if (!this.red[mi].dead && this.red[mi].isMiniGolem) miniCnt++;
+          }
+          if (miniCnt < 4) {
+            const toSpawn = Math.min(2, 4 - miniCnt);
+            const xs = [135, 285];
+            const mHp = Math.max(12, Math.round(sp.eliteHp * 0.9));
+            for (let si = 0; si < toSpawn; si++) {
+              const mx = xs[si % 2] + (Math.random() - 0.5) * 14;
+              const my = 215 + Math.random() * 10;
+              this.red.push({
+                x: mx,
+                y: my,
+                prevY: my,
+                slot: si === 0 ? -0.4 : 0.4,
+                flank: si === 0 ? -1 : 1,
+                vx: 0,
+                vy: 20,
+                hp: mHp,
+                maxHp: mHp,
+                isElite: false,
+                isMiniGolem: true,
+                animPhase: Math.random() * Math.PI * 2,
+                dead: false,
+              });
+              if (this.rings.length < 36) {
+                this.rings.push({ x: mx, y: my, r: 6, max: 30, col: '#f59e0b' });
+              }
+            }
+            this.addPop(210, 224, `🗿 소형 골렘 소환! +${toSpawn}`, '#fdba74');
+          }
+          r.golemSummonCd = 10.0;
+        }
+
+        if (ph === 'idle') {
+          // ② Earth Stomp (8.5s CD, 1.4s warn -> 0.45s stomp -> 3.0s crack x1.35)
+          if (!demo && r.golemStompCd <= 0) {
+            r.bossPhase = 'stomp_warn';
+            r.bossPhaseT = 1.4;
+            this.addPop(210, 236, '⚠️ 대지 구르기 예고!', '#fde047');
+            sfx.overlordWarn();
+          } else if (!demo && r.golemThrowCd <= 0 && this.boulders.length + this.golemBoulders.length < 2) {
+            // ① Boulder Throw (11s CD, max 2 active, deadlock-free: always keep B(1) or C(2) open!)
+            const blocked = new Set<number>();
+            for (let bi = 0; bi < this.boulders.length; bi++) blocked.add(this.boulders[bi].laneIdx);
+            for (let bi = 0; bi < this.golemBoulders.length; bi++) blocked.add(this.golemBoulders[bi].laneIdx);
+            const bOpen = !blocked.has(1);
+            const cOpen = this.cRope <= 0 && !blocked.has(2);
+            const cands: Array<0 | 1 | 2 | 3 | 4> = [];
+            for (const lane of [0, 1, 2, 3, 4] as const) {
+              if (blocked.has(lane)) continue;
+              if (lane === 1 && !cOpen) continue; // Keep B open if C is closed/blocked
+              if (lane === 2 && !bOpen) continue; // Keep C open if B is blocked
+              if (lane === 2 && this.cRope > 0) continue; // Don't waste boulder on roped C
+              cands.push(lane);
+            }
+            if (cands.length > 0) {
+              const pickLane = cands[Math.floor(Math.random() * cands.length)];
+              r.bossPhase = 'throw';
+              r.bossPhaseT = 0.75;
+              r.bossTargetX = pickLane;
+              this.addPop(210, 176, '🪨 거암 투척 준비!', '#fed7aa');
+            } else {
+              r.golemThrowCd = 3.0;
+            }
+          }
+        } else if (ph === 'throw') {
+          r.bossPhaseT = (r.bossPhaseT ?? 0) - dt;
+          if (r.bossPhaseT <= 0) {
+            const laneIdx = Math.max(0, Math.min(4, Math.round(r.bossTargetX ?? 0))) as 0 | 1 | 2 | 3 | 4;
+            const tx = LANE5_CX[laneIdx];
+            const ty = laneIdx === 1 || laneIdx === 2 ? ROPE_Y + 26 : PROP_Y + 26;
+            this.golemBoulders.push({ sx: 210, sy: 178, tx, ty, laneIdx, t: 0, dur: 0.65 });
+            if (!demo) sfx.artillery();
+            r.bossPhase = 'idle';
+            r.golemThrowCd = 11.0;
+          }
+        } else if (ph === 'stomp_warn') {
+          const warnDt = !demo && this.freezeTimer > 0 ? dt * 0.35 : dt;
+          r.bossPhaseT = (r.bossPhaseT ?? 0) - warnDt;
+          if (r.bossPhaseT <= 0) {
+            r.bossPhase = 'stomp';
+            r.bossPhaseT = 0.45;
+            const slamX = 210;
+            const slamY = 265;
+            const slamR2 = 140 * 140;
+            for (let bi = 0; bi < this.blue.length; bi++) {
+              const bu = this.blue[bi];
+              if (bu.dead || bu.power <= 0) continue;
+              const dx = bu.x - slamX;
+              const dy = bu.y - slamY;
+              if (dx * dx + dy * dy <= slamR2) {
+                bu.power -= 10;
+                if (bu.power <= 0) {
+                  bu.dead = true;
+                  if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
+                } else {
+                  bu.y = Math.min(BREACH_Y - 12, bu.y + 42);
+                }
+              }
+            }
+            for (let hi = 0; hi < this.heroes.length; hi++) {
+              const hr = this.heroes[hi];
+              if (hr.dead) continue;
+              const dx = hr.x - slamX;
+              const dy = hr.y - slamY;
+              if (dx * dx + dy * dy <= slamR2) {
+                const hDmg = Math.max(22, Math.round(hr.max * 0.4));
+                hr.hp -= hDmg;
+                if (hr.hp <= 0) {
+                  hr.dead = true;
+                  const hLabel =
+                    hr.heroType === 'lancer'
+                      ? '🔱 질풍 랜서'
+                      : `${(HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin).icon} ${(HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin).name}`;
+                  this.addPop(hr.x, hr.y - 20, `${hLabel} 전사!`, '#fda4af');
+                } else {
+                  hr.y = Math.min(BREACH_Y - 18, hr.y + 42);
+                }
+              }
+            }
+            if (!demo) {
+              sfx.behemothSlam();
+              this.addShake(8.5);
+            }
+            if (this.rings.length < 36) {
+              this.rings.push({ x: slamX, y: slamY, r: 16, max: 140, col: '#f97316' });
+              this.rings.push({ x: slamX, y: slamY, r: 8, max: 96, col: '#fde047' });
+            }
+            this.addPop(slamX, slamY - 14, '💥 대지 구르기!', '#fde047');
+          }
+        } else if (ph === 'stomp') {
+          r.bossPhaseT = (r.bossPhaseT ?? 0) - dt;
+          if (r.bossPhaseT <= 0) {
+            r.bossPhase = 'crack';
+            r.bossPhaseT = 3.0;
+            this.addPop(210, 190, '💥 3초 암석 균열! 피해 ×1.35', '#fef08a');
+          }
+        } else if (ph === 'crack') {
+          r.bossPhaseT = (r.bossPhaseT ?? 0) - dt;
+          if (r.bossPhaseT <= 0) {
+            r.bossPhase = 'idle';
+            r.golemStompCd = 8.5;
           }
         }
         continue;
@@ -4758,14 +5240,19 @@ export class BattleScene extends Phaser.Scene {
               : 0.68
         : r.isElite
           ? 0.85
-          : r.isWerewolf
-            ? 1.12
-            : 1.0;
-      const freezeSlow = !demo && this.freezeTimer > 0 ? 1 - getSkillStats('freeze', s.skillLv.freeze).freezeSlow : 1.0;
-      const cardSlow = !demo ? 1 - this.cardEnemySlow : 1.0;
+          : r.isMiniGolem
+            ? 0.72
+            : r.isWerewolf
+              ? 1.12
+              : 1.0;
+      const freezeSlow =
+        !demo && this.freezeTimer > 0
+          ? 1 - getSkillStats('freeze', s.skillLv.freeze).freezeSlow * (r.isMiniGolem ? 0.5 : 1.0)
+          : 1.0;
+      const cardSlow = !demo ? 1 - this.cardEnemySlow * (r.isMiniGolem ? 0.5 : 1.0) : 1.0;
       r.slowTimer = Math.max(0, (r.slowTimer ?? 0) - dt);
       if (r.slowTimer <= 0) r.slowStrength = 0;
-      const unitSlow = r.slowTimer > 0 ? 1 - (r.slowStrength ?? 0.4) : 1.0;
+      const unitSlow = r.slowTimer > 0 ? 1 - (r.slowStrength ?? 0.4) * (r.isMiniGolem ? 0.5 : 1.0) : 1.0;
       const mutRedSpd = (this.hasMut('overdrive') ? 1.22 : 1.0) * (this.hasMut('iron_front') ? 0.88 : 1.0);
       r.prevX = r.x;
       r.x += r.vx * bossSpdScale * freezeSlow * cardSlow * unitSlow * mutRedSpd * dt;
@@ -5206,7 +5693,7 @@ export class BattleScene extends Phaser.Scene {
             }
             if (rd2 <= halfW2 && !hitSet.has(j)) {
               hitSet.add(j);
-              if (r2.bossType === 'colossus') {
+              if (r2.bossType === 'colossus' || r2.bossType === 'golem') {
                 this.damageColossus(r2, cDmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
@@ -5250,7 +5737,7 @@ export class BattleScene extends Phaser.Scene {
                 );
                 r2.slowTimer = Math.max(r2.slowTimer ?? 0, 1.0);
                 r2.slowStrength = Math.max(r2.slowStrength ?? 0, 0.4);
-                if (r2.bossType === 'colossus') {
+                if (r2.bossType === 'colossus' || r2.bossType === 'golem') {
                   this.damageColossus(r2, iDmg, demo);
                   if (this.mode === 'RESULT') return;
                 } else {
@@ -5352,7 +5839,7 @@ export class BattleScene extends Phaser.Scene {
                   const perp = Math.abs(vx * -uy + vy * ux);
                   if (perp <= 12) {
                     tHits++;
-                    if (r2.bossType === 'colossus') {
+                    if (r2.bossType === 'colossus' || r2.bossType === 'golem') {
                       this.damageColossus(r2, baseDmg, demo);
                       if (this.mode === 'RESULT') return;
                     } else {
@@ -5363,7 +5850,7 @@ export class BattleScene extends Phaser.Scene {
                         this.awardSpecialKill(r2, demo, '창격 ');
                         this.tryPlagueSplit(r2, false);
                         this.triggerHeroExplode(r2.x, r2.y, demo);
-                      } else if (!r2.isBoss) {
+                      } else if (!r2.isBoss && !r2.isMiniGolem) {
                         r2.y = Math.max(topMinY, r2.y - 8);
                       }
                     }
@@ -5659,7 +6146,7 @@ export class BattleScene extends Phaser.Scene {
                 1,
                 Math.round((sp.heroDmg + hSt.dmgAdd) * (target.isBoss || target.isElite ? hSt.bossDmgMult : 1)),
               );
-              if (target.bossType === 'colossus') {
+              if (target.bossType === 'colossus' || target.bossType === 'golem') {
                 this.damageColossus(target, dmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
@@ -5728,7 +6215,7 @@ export class BattleScene extends Phaser.Scene {
               r2.slowTimer = Math.max(r2.slowTimer ?? 0, 1.5);
               r2.slowStrength = Math.max(r2.slowStrength ?? 0, 0.4);
               const hitDmg = Math.max(1, Math.round(warcryDmg * (r2.isBoss || r2.isElite ? 1.6 : 1.0)));
-              if (r2.bossType === 'colossus') {
+              if (r2.bossType === 'colossus' || r2.bossType === 'golem') {
                 this.damageColossus(r2, hitDmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
@@ -5738,7 +6225,7 @@ export class BattleScene extends Phaser.Scene {
                   kl++;
                   this.awardSpecialKill(r2, demo, '함성 ');
                   this.triggerHeroExplode(r2.x, r2.y, demo);
-                } else if (!r2.isBoss) {
+                } else if (!r2.isBoss && !r2.isMiniGolem) {
                   r2.y = Math.max(topMinY, r2.y - 28);
                   const wbR = wallBounds(ti, r2.y);
                   r2.x = Math.max(wbR[0] + RED_WALL_PAD, Math.min(wbR[1] - RED_WALL_PAD, r2.x));
@@ -5793,7 +6280,7 @@ export class BattleScene extends Phaser.Scene {
             const d2H = dxH * dxH + dyH * dyH;
             if (!r2.dead && dyH < 20 && d2H < palR2) {
               hits++;
-              if (r2.bossType === 'colossus') {
+              if (r2.bossType === 'colossus' || r2.bossType === 'golem') {
                 this.damageColossus(r2, palDmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
@@ -5804,7 +6291,7 @@ export class BattleScene extends Phaser.Scene {
                   this.awardSpecialKill(r2, demo, '');
                   this.tryPlagueSplit(r2, false);
                   this.triggerHeroExplode(r2.x, r2.y, demo);
-                } else if (!r2.isBoss) {
+                } else if (!r2.isBoss && !r2.isMiniGolem) {
                   // Slight knockback exclusively from the swiping attack
                   r2.y = Math.max(topMinY, r2.y - 7);
                   r2.x += (dxH >= 0 ? 1 : -1) * 3.5;
@@ -5950,7 +6437,7 @@ export class BattleScene extends Phaser.Scene {
       const rb = this.red[rbi];
       if (!rb.dead) {
         if (rb.bossType === 'behemoth') livingBehemoths.push(rb);
-        else if (rb.bossType === 'colossus') livingColossus.push(rb);
+        else if (rb.bossType === 'colossus' || rb.bossType === 'golem') livingColossus.push(rb);
       }
     }
     const frostSt = getCannonStats('frost', s.cannonLv?.frost ?? 1);
@@ -5959,21 +6446,29 @@ export class BattleScene extends Phaser.Scene {
       const bu = this.blue[i];
       if (bu.dead || bu.power <= 0) continue;
 
-      // Colossus hitbox (r=46)
+      // Colossus / Giant Golem hitbox (r=46 / r=48)
       if (livingColossus.length > 0) {
         let hitColossus = false;
         for (let sc = 0; sc < livingColossus.length && !bu.dead; sc++) {
           const col = livingColossus[sc];
           if (col.dead) continue;
+          const hitR = col.bossType === 'golem' ? 48 : 46;
           const colD2 = (bu.x - col.x) * (bu.x - col.x) + (bu.y - col.y) * (bu.y - col.y);
-          if (colD2 <= 46 * 46) {
+          if (colD2 <= hitR * hitR) {
             hitColossus = true;
             const isChilled = (col.slowTimer ?? 0) > 0 || (!demo && this.freezeTimer > 0);
             const shatterMult = bu.variant === 'frost' && isChilled ? 1 + frostSt.frostShatterBonus : 1;
             const cavBonus = bu.cavalryReady ? 1 : 0;
             if (bu.cavalryReady) bu.cavalryReady = false;
             const rawDeal = (bu.power + cavBonus) * shatterMult;
-            const weakMult = col.bossPhase === 'recover' ? 1.5 : 1.0;
+            const weakMult =
+              col.bossType === 'golem'
+                ? col.bossPhase === 'crack'
+                  ? 1.35
+                  : 1.0
+                : col.bossPhase === 'recover'
+                  ? 1.5
+                  : 1.0;
             const effNeed = Math.min(col.hp, rawDeal * weakMult);
             const powerUsed = Math.max(0, effNeed - cavBonus * shatterMult * weakMult) / (weakMult * shatterMult);
             bu.power = Math.max(0, bu.power - Math.min(bu.power, powerUsed));
@@ -5989,8 +6484,8 @@ export class BattleScene extends Phaser.Scene {
                 x: (bu.x + col.x) * 0.5,
                 y: (bu.y + col.y) * 0.5,
                 r: 3,
-                max: killed ? 56 : col.bossPhase === 'recover' ? 14 : 10,
-                col: col.bossPhase === 'recover' ? '#fde047' : '#c084fc',
+                max: killed ? 56 : col.bossPhase === 'recover' || col.bossPhase === 'crack' ? 14 : 10,
+                col: col.bossPhase === 'recover' || col.bossPhase === 'crack' ? '#fde047' : '#c084fc',
               });
             }
             if (this.mode === 'RESULT') return;
@@ -6055,13 +6550,13 @@ export class BattleScene extends Phaser.Scene {
           if (nx < 0 || nx >= GW) continue;
           for (let j = this.grid.hA[ny * GW + nx]; j !== -1 && !bu.dead; j = this.grid.nA[j]) {
             const rr = this.red[j];
-            if (rr.dead || rr.bossType === 'behemoth' || rr.bossType === 'colossus') continue;
+            if (rr.dead || rr.bossType === 'behemoth' || rr.bossType === 'colossus' || rr.bossType === 'golem') continue;
             const d2 = (bu.x - rr.x) * (bu.x - rr.x) + (bu.y - rr.y) * (bu.y - rr.y);
             const unitPad = rr.isBoss
               ? rr.bossType === 'overlord' || rr.bossType === 'summoner'
                 ? 10
                 : 7
-              : rr.isElite
+              : rr.isElite || rr.isMiniGolem
                 ? 4
                 : 0;
             const hitSq = unitPad > 0 ? (COMBAT_HIT_DIST + unitPad) * (COMBAT_HIT_DIST + unitPad) : bD2;
@@ -6069,7 +6564,7 @@ export class BattleScene extends Phaser.Scene {
               if (bu.cavalryReady) {
                 bu.cavalryReady = false;
                 rr.hp -= 1;
-                if (!rr.isBoss && rr.hp > 0) {
+                if (!rr.isBoss && !rr.isMiniGolem && rr.hp > 0) {
                   rr.y = Math.max(122, rr.y - 14);
                 }
               }
@@ -6122,7 +6617,7 @@ export class BattleScene extends Phaser.Scene {
                         const ddx = er.x - ex;
                         const ddy = er.y - ey;
                         if (ddx * ddx + ddy * ddy <= rad2) {
-                          if (er.bossType === 'colossus') {
+                          if (er.bossType === 'colossus' || er.bossType === 'golem') {
                             this.damageColossus(er, exDmg, demo);
                             if (this.mode === 'RESULT') return;
                           } else {
@@ -6169,7 +6664,7 @@ export class BattleScene extends Phaser.Scene {
                             const ddx = cr.x - cx2;
                             const ddy = cr.y - cy2;
                             if (ddx * ddx + ddy * ddy <= cRad2) {
-                              if (cr.bossType === 'colossus') {
+                              if (cr.bossType === 'colossus' || cr.bossType === 'golem') {
                                 this.damageColossus(cr, 1, demo);
                                 if (this.mode === 'RESULT') return;
                               } else {
@@ -6254,6 +6749,12 @@ export class BattleScene extends Phaser.Scene {
         else if (u.originLane === 'B') u.x = Math.max(DIV4_1 + 5, Math.min(DIV4_2 - 5, u.x));
         else if (u.originLane === 'C') u.x = Math.max(DIV4_2 + 5, Math.min(DIV4_3 - 5, u.x));
         else if (u.originLane === 'D') u.x = Math.max(DIV4_3 + 5, Math.min(362, u.x));
+      } else if (ti === 7 && u.y >= SEAL_TOP + 4) {
+        if (u.originLane === 'A') u.x = Math.max(54, Math.min(DIV5_1 - 5, u.x));
+        else if (u.originLane === 'B') u.x = Math.max(DIV5_1 + 5, Math.min(DIV5_2 - 5, u.x));
+        else if (u.originLane === 'C') u.x = Math.max(DIV5_2 + 5, Math.min(DIV5_3 - 5, u.x));
+        else if (u.originLane === 'D') u.x = Math.max(DIV5_3 + 5, Math.min(DIV5_4 - 5, u.x));
+        else if (u.originLane === 'E') u.x = Math.max(DIV5_4 + 5, Math.min(366, u.x));
       }
       this.enforceDividerWalls(u.prevX ?? u.x, u, ti, 8);
       u.y = Math.max(topMinY, u.y);
@@ -6263,6 +6764,11 @@ export class BattleScene extends Phaser.Scene {
       if (u2.bossType === 'colossus') {
         u2.x = 210;
         u2.y = 205;
+        continue;
+      }
+      if (u2.bossType === 'golem') {
+        u2.x = 210;
+        u2.y = 198;
         continue;
       }
       const w2 = wallBounds(ti, u2.y);
@@ -6329,7 +6835,17 @@ export class BattleScene extends Phaser.Scene {
           return;
         }
       }
-      if (!sp.isSiege && !sp.isRaid && this.timeSec >= sp.duration && totR === 0) {
+      if (sp.isGolemStage && this.timeSec >= sp.duration) {
+        if (!this.devGodMode) {
+          this.raidTimeoutLoss = true;
+          this.addPop(210, 220, '⏰ 제한시간 초과! 대관문 붕괴!', '#fda4af');
+          sfx.overlordWarn();
+          this.addShake(7.5);
+          this.finishBattle(false);
+          return;
+        }
+      }
+      if (!sp.isSiege && !sp.isRaid && !sp.isGolemStage && this.timeSec >= sp.duration && totR === 0) {
         this.finishBattle(true);
       }
     }
@@ -6467,10 +6983,26 @@ export class BattleScene extends Phaser.Scene {
       this.syncPropSprite(this.propLeftImg, 'prop-shrine', 104, -22, 74, 72, HERO_SHRINE_Y);
       this.syncPropSprite(this.propCenterImg, 'prop-shrine-archmage', 210, -22, 74, 72, HERO_SHRINE_Y);
       this.syncPropSprite(this.propRightImg, 'prop-shrine-lancer', 316, -22, 74, 72, HERO_SHRINE_Y);
+    } else if (ti === 7) {
+      this.syncPropSprite(this.propLeftImg, 'prop-turret', 82, -16, 56, 58);
+      this.syncPropSprite(this.propCenterImg, 'prop-bomb-triple', 274, -16, 54, 56);
+      const eqHero = this.cb.getSave().equippedHero;
+      const shrineKey =
+        eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage') ? 'prop-shrine-archmage' : 'prop-shrine';
+      this.syncPropSprite(this.propRightImg, shrineKey, 338, -20, 62, 58);
     } else {
       this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
       this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
       this.syncPropSprite(this.propRightImg, null, 0, 0, 0, 0);
+    }
+    for (let bi = 0; bi < this.boulderImgs.length; bi++) {
+      const bImg = this.boulderImgs[bi];
+      const bp = ti === 7 ? this.boulders[bi] : undefined;
+      if (bp && bp.hp > 0 && hasCustomAsset('prop-boulder-pile')) {
+        this.syncPropSprite(bImg, 'prop-boulder-pile', bp.wx, -8, 52, 56, bp.wy);
+      } else {
+        this.syncPropSprite(bImg, null, 0, 0, 0, 0);
+      }
     }
   }
 
@@ -7053,6 +7585,56 @@ export class BattleScene extends Phaser.Scene {
       fg.lineStyle(1.4, 0xfef08a, 0.85);
       fg.strokeEllipse(pt.x, pt.y, rx * 1.15, ry * 1.15);
     }
+
+    // Giant Golem stomp warning (r=140 at 210,265) & crack aura
+    for (let gi = 0; gi < this.red.length; gi++) {
+      const r = this.red[gi];
+      if (r.dead || r.bossType !== 'golem') continue;
+      if (r.bossPhase === 'stomp_warn') {
+        const prog = Math.max(0, Math.min(1, 1 - (r.bossPhaseT ?? 0) / 1.4));
+        const pc = projectPoint(210, 265);
+        const rx = Math.max(30, Math.abs(projectPoint(210 + 140, 265).x - pc.x));
+        const ry = Math.max(
+          18,
+          (Math.abs(projectPoint(210, 265 + 140).y - pc.y) + Math.abs(pc.y - projectPoint(210, 265 - 140).y)) * 0.5,
+        );
+        fg.fillStyle(0xef4444, 0.14);
+        fg.fillEllipse(pc.x, pc.y, rx * 2, ry * 2);
+        fg.fillStyle(0xf97316, 0.2 + 0.3 * prog);
+        fg.fillEllipse(pc.x, pc.y, rx * 2 * prog, ry * 2 * prog);
+        fg.lineStyle(2.5, 0xfde047, 0.92);
+        fg.strokeEllipse(pc.x, pc.y, rx * 2, ry * 2);
+      } else if (r.bossPhase === 'crack') {
+        const pc = projectPoint(210, 198);
+        const pulse = 0.88 + 0.14 * Math.sin(this.timeSec * 12);
+        const rx = 54 * pc.s * pulse;
+        const ry = 28 * pc.s * pulse;
+        fg.fillStyle(0xfde047, 0.18);
+        fg.fillEllipse(pc.x, pc.y, rx * 2, ry * 2);
+        fg.lineStyle(2.2, 0xfef08a, 0.92);
+        fg.strokeEllipse(pc.x, pc.y, rx * 2, ry * 2);
+      }
+    }
+
+    // Flying Golem Boulders (parabolic throw arc + landing target ring)
+    for (let bi = 0; bi < this.golemBoulders.length; bi++) {
+      const gb = this.golemBoulders[bi];
+      const u = Math.max(0, Math.min(1, gb.t / Math.max(0.01, gb.dur)));
+      const tp = projectPoint(gb.tx, gb.ty);
+      fg.fillStyle(0xf97316, 0.16 + 0.18 * u);
+      fg.fillEllipse(tp.x, tp.y, 44 * tp.s, 22 * tp.s);
+      fg.lineStyle(2.0, 0xfde047, 0.85);
+      fg.strokeEllipse(tp.x, tp.y, 44 * tp.s, 22 * tp.s);
+      const wx = gb.sx + (gb.tx - gb.sx) * u;
+      const wy = gb.sy + (gb.ty - gb.sy) * u;
+      const pp = projectPoint(wx, wy);
+      const arc = Math.sin(u * Math.PI) * 115 * pp.s;
+      const rad = (13 + 3 * Math.sin(u * Math.PI)) * pp.s;
+      ag.fillStyle(0x78716c, 0.96);
+      ag.fillCircle(pp.x, pp.y - arc, rad);
+      ag.lineStyle(2.0, 0xf97316, 0.9);
+      ag.strokeCircle(pp.x, pp.y - arc, rad);
+    }
   }
 
   private renderFrame(): void {
@@ -7063,7 +7645,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateGateSwapVisual(ti);
     this.updateMovingBannerVisual();
     this.updateBossFxVisual();
-    if (ti !== 4 && ti !== 5) {
+    if (ti !== 4 && ti !== 5 && ti !== 7) {
       this.fogVeil1.x = W * 0.5 + Math.sin(this.timeSec * 0.42) * 14;
       this.fogVeil2.x = W * 0.5 - Math.cos(this.timeSec * 0.34) * 18;
     }
@@ -7090,6 +7672,7 @@ export class BattleScene extends Phaser.Scene {
         cRope: this.cRope,
         heroShrines: this.heroShrines,
         heroShrineMax: this.heroShrineMax,
+        boulders: this.boulders,
       }, this.propImgs, true);
       this.underlayTex.refresh();
     }
@@ -7104,7 +7687,7 @@ export class BattleScene extends Phaser.Scene {
       const spr = this.redPool[i];
       if (i < rLen) {
         const ru = this.red[i];
-        if (ru.isBoss || ru.isElite || ru.isBomber) {
+        if (ru.isBoss || ru.isElite || ru.isBomber || ru.isMiniGolem) {
           if (spr.visible) spr.setVisible(false);
         } else {
           const hasWerewolfTex = ru.isWerewolf && hasCustomAsset('unit-werewolf');
@@ -7144,7 +7727,7 @@ export class BattleScene extends Phaser.Scene {
           const us = unitPerspScale(p.s);
           const bob = Math.abs(Math.sin(strideT + ru.animPhase)) * 1.9 * us;
           const depth = 10 + ((ru.y * 0.2) | 0) * 0.01;
-          const fade = ti !== 4 && ti !== 5 && ru.y < 172 ? Math.max(0.06, Math.min(1, (ru.y - 116) / 54)) : 1;
+          const fade = ti !== 4 && ti !== 5 && ti !== 7 && ru.y < 172 ? Math.max(0.06, Math.min(1, (ru.y - 116) / 54)) : 1;
           if (spr.texture?.key !== texKey) spr.setTexture(texKey);
           spr.setScale(tierScale * texScale * us).setPosition(p.x, p.y - bob);
           if ((ru.slowTimer ?? 0) > 0 || (this.mode === 'PLAYING' && this.freezeTimer > 0)) {
@@ -7239,6 +7822,7 @@ export class BattleScene extends Phaser.Scene {
       if (ru.isBoss) actors.push({ y: ru.y, kind: 'boss', boss: ru });
       else if (ru.isElite) actors.push({ y: ru.y, kind: 'elite', boss: ru });
       else if (ru.isBomber) actors.push({ y: ru.y, kind: 'bomber', boss: ru });
+      else if (ru.isMiniGolem) actors.push({ y: ru.y, kind: 'miniGolem', boss: ru });
     }
     for (let h = 0; h < this.heroes.length; h++) {
       const hr = this.heroes[h];
@@ -7255,6 +7839,8 @@ export class BattleScene extends Phaser.Scene {
       behemoth: hasCustomAsset('actor-behemoth-walk'),
       summoner: hasCustomAsset('actor-summoner-walk'),
       colossus: hasCustomAsset('actor-behemoth-walk'),
+      golem: hasCustomAsset('actor-golem-walk'),
+      miniGolem: hasCustomAsset('actor-golem-mini'),
       elite: hasCustomAsset('actor-elite'),
       bomber: hasCustomAsset('actor-bomber'),
       paladin: hasCustomAsset('actor-paladin'),
@@ -7275,7 +7861,30 @@ export class BattleScene extends Phaser.Scene {
       let scaleMult = 1.0;
       let tintColor: number | null = null;
       if (a.kind === 'boss' && a.boss) {
-        if (a.boss.bossType === 'colossus' && skipActorBody.colossus) {
+        if (a.boss.bossType === 'golem' && skipActorBody.golem) {
+          const ph = a.boss.bossPhase ?? 'idle';
+          ax = a.boss.x;
+          ay = a.boss.y;
+          scaleMult = ph === 'stomp' ? 1.15 : 1.08;
+          if (ph === 'throw') {
+            aKey = hasCustomAsset('actor-golem-throw') ? 'actor-golem-throw' : 'actor-golem-walk';
+            originY = 0.8;
+            bobFreq = 6.0;
+            bobAmp = 1.2;
+          } else if (ph === 'stomp_warn' || ph === 'stomp') {
+            aKey = hasCustomAsset('actor-golem-stomp') ? 'actor-golem-stomp' : 'actor-golem-walk';
+            originY = ph === 'stomp' ? 0.62 : 0.8;
+            bobFreq = ph === 'stomp_warn' ? 12.0 : 0;
+            bobAmp = ph === 'stomp_warn' ? 0.8 : 0;
+            if (ph === 'stomp_warn') tintColor = 0xf97316;
+          } else {
+            aKey = 'actor-golem-walk';
+            originY = 0.8;
+            bobFreq = 2.6;
+            bobAmp = 2.0;
+            if (ph === 'crack') tintColor = 0xfde047;
+          }
+        } else if (a.boss.bossType === 'colossus' && skipActorBody.colossus) {
           const ph = a.boss.bossPhase ?? 'idle';
           ax = a.boss.x;
           ay = a.boss.y;
@@ -7353,6 +7962,7 @@ export class BattleScene extends Phaser.Scene {
           a.boss.bossType !== 'behemoth' &&
           a.boss.bossType !== 'summoner' &&
           a.boss.bossType !== 'colossus' &&
+          a.boss.bossType !== 'golem' &&
           skipActorBody.giant
         ) {
           aKey = 'actor-giant';
@@ -7379,6 +7989,12 @@ export class BattleScene extends Phaser.Scene {
         if (fusing) {
           tintColor = Math.floor(this.timeSec * 24) % 2 === 0 ? 0xfef08a : 0xf43f5e;
         }
+      } else if (a.kind === 'miniGolem' && a.boss && skipActorBody.miniGolem) {
+        aKey = 'actor-golem-mini';
+        ax = a.boss.x;
+        ay = a.boss.y;
+        bobFreq = 6.5;
+        bobAmp = 1.6;
       } else if (a.kind === 'hero' && a.hero) {
         const ht = a.hero.heroType ?? 'paladin';
         if (ht === 'archmage' && skipActorBody.archmage) {
@@ -7432,8 +8048,9 @@ export class BattleScene extends Phaser.Scene {
       const us = unitPerspScale(p.s);
       const bob = bobAmp > 0 ? Math.abs(Math.sin(this.timeSec * bobFreq)) * bobAmp * us : 0;
       const depth = 10 + ((ay * 0.2) | 0) * 0.01 + 0.005;
-      const isEnemyActor = a.kind === 'boss' || a.kind === 'elite' || a.kind === 'bomber';
-      const fade = isEnemyActor && ti !== 4 && ti !== 5 && ay < 172 ? Math.max(0.06, Math.min(1, (ay - 116) / 54)) : 1;
+      const isEnemyActor = a.kind === 'boss' || a.kind === 'elite' || a.kind === 'bomber' || a.kind === 'miniGolem';
+      const fade =
+        isEnemyActor && ti !== 4 && ti !== 5 && ti !== 7 && ay < 172 ? Math.max(0.06, Math.min(1, (ay - 116) / 54)) : 1;
       if (
         tintColor === null &&
         isEnemyActor &&

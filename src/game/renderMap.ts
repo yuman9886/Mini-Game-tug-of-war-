@@ -24,7 +24,8 @@ import {
   wallBounds,
   rRect,
 } from './stages';
-import { BARREL_19, HERO_WALL_Y, HERO_SHRINE_Y } from './types';
+import { BARREL_19, HERO_WALL_Y, HERO_SHRINE_Y, DIV5_1, DIV5_2, DIV5_3, DIV5_4 } from './types';
+import type { BoulderPile } from './types';
 
 export interface UnderlayState {
   ti: number;
@@ -44,6 +45,7 @@ export interface UnderlayState {
   cRope: number;
   heroShrines?: [number, number, number];
   heroShrineMax?: [number, number, number];
+  boulders?: BoulderPile[];
 }
 
 export interface PropImageMap {
@@ -865,7 +867,12 @@ export function drawBgMap(
   }
 
   // Converging perspective longitudinal lane seams
-  const laneXs = ti === 3 || ti === 4 || ti === 5 ? [DIV4_1, DIV4_2, DIV4_3] : [95, DIV_L, 210, DIV_R, 325];
+  const laneXs =
+    ti === 7
+      ? [DIV5_1, DIV5_2, DIV5_3, DIV5_4]
+      : ti === 3 || ti === 4 || ti === 5
+        ? [DIV4_1, DIV4_2, DIV4_3]
+        : [95, DIV_L, 210, DIV_R, 325];
   bgCtx.strokeStyle =
     ti === 2 || ti === 5
       ? 'rgba(30,41,59,0.24)'
@@ -1151,6 +1158,51 @@ export function drawBgMap(
     // 2 bottom shrine dividers from HERO_WALL_Y to DIV_BOT
     draw3DWallStrip(bgCtx, DIV_L, HERO_WALL_Y, DIV_L, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
     draw3DWallStrip(bgCtx, DIV_R, HERO_WALL_Y, DIV_R, DIV_BOT, 3.5, 11, wallTop, wallDark, wallMid);
+  } else if (ti === 7) {
+    // Ancient Stone Altar Ring at top center (210, 198)
+    const pAlt = projectPoint(210, 198);
+    bgCtx.save();
+    bgCtx.fillStyle = 'rgba(245,158,11,0.14)';
+    bgCtx.beginPath();
+    bgCtx.ellipse(pAlt.x, pAlt.y, 72 * pAlt.s, 36 * pAlt.s, 0, 0, Math.PI * 2);
+    bgCtx.fill();
+    bgCtx.strokeStyle = 'rgba(251,146,60,0.55)';
+    bgCtx.lineWidth = 2.4;
+    bgCtx.stroke();
+    bgCtx.strokeStyle = 'rgba(254,240,138,0.45)';
+    bgCtx.lineWidth = 1.4;
+    bgCtx.beginPath();
+    bgCtx.ellipse(pAlt.x, pAlt.y, 48 * pAlt.s, 24 * pAlt.s, 0, 0, Math.PI * 2);
+    bgCtx.stroke();
+    bgCtx.restore();
+
+    const bayTop = wallTop;
+    const bayFront = wallDark;
+    const baySide = wallMid;
+    // Seal Bay A (50..DIV5_1), Bay D (DIV5_3..DIV5_4), and Bay E (DIV5_4..370)
+    draw3DWallStrip(bgCtx, 50, SEAL_TOP, DIV5_1, SEAL_BOT, 2, 16, bayTop, bayFront, baySide);
+    draw3DWallStrip(bgCtx, DIV5_3, SEAL_TOP, 370, SEAL_BOT, 2, 16, bayTop, bayFront, baySide);
+    for (let bx = 58; bx < DIV5_1 - 6; bx += 16) {
+      const bp = projectPoint(bx, SEAL_TOP + 8);
+      bgCtx.fillStyle = bayTop;
+      bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+      bgCtx.strokeStyle = '#0f172a';
+      bgCtx.lineWidth = 1;
+      bgCtx.strokeRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+    }
+    for (let bx = DIV5_3 + 6; bx < 364; bx += 16) {
+      const bp = projectPoint(bx, SEAL_TOP + 8);
+      bgCtx.fillStyle = bayTop;
+      bgCtx.fillRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+      bgCtx.strokeStyle = '#0f172a';
+      bgCtx.lineWidth = 1;
+      bgCtx.strokeRect(bp.x - 4 * bp.s, bp.y - 20 * bp.s, 8 * bp.s, 5 * bp.s);
+    }
+    // 4 inner vertical dividers separating 5 lanes: A | B | C | D | E
+    draw3DWallStrip(bgCtx, DIV5_1, SEAL_TOP, DIV5_1, DIV_BOT, 3.0, 11, bayTop, bayFront, baySide);
+    draw3DWallStrip(bgCtx, DIV5_2, DIV_TOP, DIV5_2, DIV_BOT, 3.0, 11, bayTop, bayFront, baySide);
+    draw3DWallStrip(bgCtx, DIV5_3, SEAL_TOP, DIV5_3, DIV_BOT, 3.0, 11, bayTop, bayFront, baySide);
+    draw3DWallStrip(bgCtx, DIV5_4, SEAL_TOP, DIV5_4, DIV_BOT, 3.0, 11, bayTop, bayFront, baySide);
   } else if (ti === 3 || ti === 4 || ti === 5) {
     const bayTop = wallTop;
     const bayFront = wallDark;
@@ -1358,7 +1410,10 @@ export function drawStageGates(ctx: CanvasRenderingContext2D, ti: number, neck: 
   const aImg = imgs?.gateArch;
   const nbG = wallBounds(ti, NECK_Y);
   drawGate(ctx, nbG[0], nbG[1], NECK_Y, 'x' + neck, '#a855f7', '#6b21a8', bImg, aImg);
-  if (ti === 3 || ti === 4 || ti === 5) {
+  if (ti === 7) {
+    drawGate(ctx, DIV5_2 + 3, DIV5_3 - 3, GATE_MID_Y, 'x4', '#a855f7', '#6b21a8', bImg, aImg);
+    drawGate(ctx, DIV5_1 + 3, DIV5_2 - 3, GATE_SIDE_Y, 'x2', '#38bdf8', '#0284c7', bImg, aImg);
+  } else if (ti === 3 || ti === 4 || ti === 5) {
     drawGate(ctx, DIV4_2 + 4, DIV4_3 - 4, GATE_MID_Y, 'x6', '#a855f7', '#6b21a8', bImg, aImg);
     drawGate(ctx, DIV4_1 + 4, DIV4_2 - 4, GATE_SIDE_Y, 'x3', '#38bdf8', '#0284c7', bImg, aImg);
   } else if (ti === 2) {
@@ -1994,6 +2049,175 @@ export function drawUnderlayProps(
       uCtx.fillStyle = '#fef08a';
       uCtx.fillText(cntTxt, 0, 21);
       uCtx.restore();
+    }
+    return;
+  } else if (ti === 7) {
+    // 5-Lane Ancient Stone Fortress (A: Turret @82, B: x2 @146, C: x4+Rope @210, D: 3x Bomb @274, E: Hero Shrine @338)
+    // Bay A: Golden Turret
+    {
+      const pTur = projectPoint(82, PROP_Y);
+      const s = pTur.s;
+      uCtx.save();
+      uCtx.translate(pTur.x, pTur.y);
+      uCtx.scale(s, s);
+      const active = st.turHP <= 0;
+      const pct = active ? 1 : Math.max(0, Math.min(1, 1 - st.turHP / Math.max(1, st.turMax)));
+      if (!skipPropSprites) {
+        if (imgs?.turret) {
+          drawPropSprite(uCtx, imgs.turret, 54, -10, 52, false);
+        } else {
+          uCtx.fillStyle = active ? '#f59e0b' : '#78350f';
+          rRect(uCtx, -20, -16, 40, 26, 6);
+          uCtx.fill();
+          uCtx.strokeStyle = '#fde047';
+          uCtx.lineWidth = 1.5;
+          uCtx.stroke();
+        }
+      }
+      uCtx.fillStyle = '#0f172a';
+      rRect(uCtx, -24, 12, 48, 16, 4);
+      uCtx.fill();
+      if (pct > 0.01) {
+        uCtx.fillStyle = active ? '#22c55e' : '#f59e0b';
+        rRect(uCtx, -23, 13, 46 * pct, 14, 3);
+        uCtx.fill();
+      }
+      uCtx.font = '900 9.5px ' + FONT;
+      uCtx.textAlign = 'center';
+      uCtx.strokeStyle = '#090d16';
+      uCtx.lineWidth = 2.6;
+      const turTxt = active ? '지원 가동!' : `🔥 ${Math.ceil(st.turHP)}`;
+      uCtx.strokeText(turTxt, 0, 23.5);
+      uCtx.fillStyle = active ? '#bbf7d0' : '#fef08a';
+      uCtx.fillText(turTxt, 0, 23.5);
+      uCtx.restore();
+    }
+    // Bay D: Triple Bomb Crate
+    {
+      const pBD = projectPoint(274, PROP_Y);
+      const s = pBD.s;
+      uCtx.save();
+      uCtx.translate(pBD.x, pBD.y);
+      uCtx.scale(s, s);
+      const pct = Math.max(0, Math.min(1, 1 - st.bombDHP / Math.max(1, st.bombDMax)));
+      if (!skipPropSprites) {
+        if (imgs?.bombTriple) {
+          drawPropSprite(uCtx, imgs.bombTriple, 52, -10, 50, false);
+        } else {
+          uCtx.fillStyle = '#9f1239';
+          rRect(uCtx, -19, -15, 38, 25, 6);
+          uCtx.fill();
+          uCtx.strokeStyle = '#fb7185';
+          uCtx.lineWidth = 1.5;
+          uCtx.stroke();
+        }
+      }
+      uCtx.fillStyle = '#0f172a';
+      rRect(uCtx, -24, 12, 48, 16, 4);
+      uCtx.fill();
+      if (pct > 0.01) {
+        uCtx.fillStyle = '#f43f5e';
+        rRect(uCtx, -23, 13, 46 * pct, 14, 3);
+        uCtx.fill();
+      }
+      uCtx.font = '900 9.5px ' + FONT;
+      uCtx.textAlign = 'center';
+      uCtx.strokeStyle = '#090d16';
+      uCtx.lineWidth = 2.6;
+      const bTxt = `💥x3 ${Math.ceil(st.bombDHP)}`;
+      uCtx.strokeText(bTxt, 0, 23.5);
+      uCtx.fillStyle = '#fecdd3';
+      uCtx.fillText(bTxt, 0, 23.5);
+      uCtx.restore();
+    }
+    // Bay E: Hero Shrine
+    {
+      const pSh = projectPoint(338, PROP_Y);
+      const s = pSh.s;
+      uCtx.save();
+      uCtx.translate(pSh.x, pSh.y);
+      uCtx.scale(s, s);
+      const mx = Math.max(1, st.shrineMax ?? 18);
+      const pct = Math.max(0, Math.min(1, 1 - st.shrine / mx));
+      if (!skipPropSprites) {
+        if (imgs?.shrine) {
+          drawPropSprite(uCtx, imgs.shrine, 56, -12, 50, false);
+        } else {
+          uCtx.fillStyle = '#1e3a8a';
+          rRect(uCtx, -19, -16, 38, 26, 6);
+          uCtx.fill();
+          uCtx.strokeStyle = '#38bdf8';
+          uCtx.lineWidth = 1.5;
+          uCtx.stroke();
+        }
+      }
+      uCtx.fillStyle = '#0f172a';
+      rRect(uCtx, -24, 12, 48, 16, 4);
+      uCtx.fill();
+      if (pct > 0.01) {
+        uCtx.fillStyle = '#38bdf8';
+        rRect(uCtx, -23, 13, 46 * pct, 14, 3);
+        uCtx.fill();
+      }
+      uCtx.font = '900 9.5px ' + FONT;
+      uCtx.textAlign = 'center';
+      uCtx.strokeStyle = '#090d16';
+      uCtx.lineWidth = 2.6;
+      const sTxt = `⚡ ${Math.ceil(st.shrine)}`;
+      uCtx.strokeText(sTxt, 0, 23.5);
+      uCtx.fillStyle = '#fef08a';
+      uCtx.fillText(sTxt, 0, 23.5);
+      uCtx.restore();
+    }
+    // Lane C Rope
+    drawRope(uCtx, DIV5_2 + 3, DIV5_3 - 3, ROPE_Y, st.cRope, imgs?.rope);
+
+    // Active Boulder Piles (HP bar + rock label + 2D fallback rock pile)
+    const boulders = st.boulders;
+    if (boulders && boulders.length > 0) {
+      for (let bi = 0; bi < boulders.length; bi++) {
+        const bp = boulders[bi];
+        if (bp.hp <= 0) continue;
+        const p = projectPoint(bp.wx, bp.wy);
+        const s = p.s;
+        uCtx.save();
+        uCtx.translate(p.x, p.y);
+        uCtx.scale(s, s);
+        if (!skipPropSprites) {
+          uCtx.fillStyle = 'rgba(0,0,0,0.42)';
+          uCtx.beginPath();
+          uCtx.ellipse(0, 5, 22, 9, 0, 0, Math.PI * 2);
+          uCtx.fill();
+          uCtx.fillStyle = '#57534e';
+          uCtx.beginPath();
+          uCtx.moveTo(-22, 4);
+          uCtx.lineTo(-14, -15);
+          uCtx.lineTo(2, -20);
+          uCtx.lineTo(18, -12);
+          uCtx.lineTo(22, 4);
+          uCtx.closePath();
+          uCtx.fill();
+          uCtx.strokeStyle = '#292524';
+          uCtx.lineWidth = 1.8;
+          uCtx.stroke();
+        }
+        const ratio = Math.max(0, Math.min(1, bp.hp / Math.max(1, bp.maxHp)));
+        uCtx.fillStyle = '#0f172a';
+        rRect(uCtx, -24, -34, 48, 7, 3);
+        uCtx.fill();
+        uCtx.fillStyle = '#f97316';
+        rRect(uCtx, -23, -33, 46 * ratio, 5, 2.5);
+        uCtx.fill();
+        uCtx.font = '900 10.5px ' + FONT;
+        uCtx.textAlign = 'center';
+        uCtx.strokeStyle = '#090d16';
+        uCtx.lineWidth = 2.8;
+        const rTxt = `🪨 ${Math.ceil(bp.hp)}`;
+        uCtx.strokeText(rTxt, 0, -37);
+        uCtx.fillStyle = '#fed7aa';
+        uCtx.fillText(rTxt, 0, -37);
+        uCtx.restore();
+      }
     }
     return;
   }

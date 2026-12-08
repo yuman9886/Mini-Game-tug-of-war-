@@ -2,8 +2,8 @@ import type { SaveData, SkillKey, HeroKey, MutatorKey, MutatorDef, FinalBossType
 import type { CardKey, TacticalCardDef, SynergyKey, SynergyDef } from './cards';
 export type { CardKey, TacticalCardDef, SynergyKey, SynergyDef, HeroKey, MutatorKey, MutatorDef, FinalBossType };
 
-export type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D';
-export type BossType = 'siege' | 'overlord' | 'behemoth' | 'summoner' | 'colossus';
+export type Lane = 'LEFT' | 'CENTER' | 'RIGHT' | 'A' | 'B' | 'C' | 'D' | 'E';
+export type BossType = 'siege' | 'overlord' | 'behemoth' | 'summoner' | 'colossus' | 'golem';
 
 export interface BlueUnit {
   x: number;
@@ -38,7 +38,18 @@ export interface RedUnit {
   maxHp: number;
   isBoss?: boolean;
   bossType?: BossType;
-  bossPhase?: 'idle' | 'walk' | 'windup1' | 'windup2' | 'slam' | 'recover' | 'cast';
+  bossPhase?:
+    | 'idle'
+    | 'walk'
+    | 'windup1'
+    | 'windup2'
+    | 'slam'
+    | 'recover'
+    | 'cast'
+    | 'throw'
+    | 'stomp_warn'
+    | 'stomp'
+    | 'crack';
   bossPhaseT?: number;
   bossSkillCD?: number;
   bossCastCount?: number;
@@ -51,6 +62,10 @@ export interface RedUnit {
   isWerewolf?: boolean;
   isBomber?: boolean;
   bomberFuse?: number;
+  isMiniGolem?: boolean;
+  golemThrowCd?: number;
+  golemStompCd?: number;
+  golemSummonCd?: number;
   isRaidGuard?: boolean;
   cleaveCd?: number;
   cleaveSw?: number;
@@ -58,6 +73,24 @@ export interface RedUnit {
   slowStrength?: number;
   animPhase: number;
   dead: boolean;
+}
+
+export interface BoulderPile {
+  laneIdx: 0 | 1 | 2 | 3 | 4;
+  wx: number;
+  wy: number;
+  hp: number;
+  maxHp: number;
+}
+
+export interface GolemBoulderFx {
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  laneIdx: 0 | 1 | 2 | 3 | 4;
+  t: number;
+  dur: number;
 }
 
 export interface VoidOrbFx {
@@ -210,6 +243,7 @@ export interface BattleResult {
   isSiege?: boolean;
   isRaid?: boolean;
   isHeroStage?: boolean;
+  isGolemStage?: boolean;
   raidTimeout?: boolean;
   timeSec: number;
   stars: number;
@@ -225,7 +259,9 @@ export interface BriefingInfo {
   isSiege: boolean;
   isRaid?: boolean;
   isHeroStage?: boolean;
+  isGolemStage?: boolean;
   raidBossHp?: number;
+  golemBossHp?: number;
   duration: number;
   castleMaxHp: number;
   hasCards: boolean;
@@ -247,6 +283,12 @@ export interface BattleCallbacks {
   onBriefing?: (info: BriefingInfo) => void;
   onGemPendingArm?: () => void;
 }
+
+export const DIV5_1 = 114;
+export const DIV5_2 = 178;
+export const DIV5_3 = 242;
+export const DIV5_4 = 306;
+export const LANE5_CX = [82, 146, 210, 274, 338] as const;
 
 export const CELL = 12;
 export const GW = 36;

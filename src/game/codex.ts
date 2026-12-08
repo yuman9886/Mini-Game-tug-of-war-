@@ -130,6 +130,30 @@ export const CODEX_BOSSES: CodexBossDef[] = [
       { text: 'A 3연폭탄·D 영웅성소', tone: 'is-buff' },
     ],
   },
+  {
+    id: 'golem_mini',
+    file: 'golem-mini.webp',
+    name: '🗿 소형 골렘',
+    unlockStage: 25,
+    stageLabel: 'ST 25+ (25관문)',
+    chips: [
+      { text: '넉백 완전 면역', tone: 'is-warn' },
+      { text: '둔화 저항 50%', tone: 'is-mut' },
+      { text: '대마법사·독가스 유효', tone: 'is-buff' },
+    ],
+  },
+  {
+    id: 'golem',
+    file: 'boss-golem-walk.webp',
+    name: '🗿 태고의 거대 골렘',
+    unlockStage: 25,
+    stageLabel: 'ST 25+ (25배수)',
+    chips: [
+      { text: '5공격로 거암 봉쇄', tone: 'is-warn' },
+      { text: '땅 구르기 후 3초 균열 ×1.35', tone: 'is-gold' },
+      { text: '화포·3연폭탄·영웅 총동원', tone: 'is-buff' },
+    ],
+  },
 ];
 
 export const CODEX_MODES: CodexModeDef[] = [
@@ -168,6 +192,15 @@ export const CODEX_MODES: CodexModeDef[] = [
     badge: '8주기',
     desc: '하단 3성소(성기사·마법사·랜서, 최대 8기) 소환 · 적 5보스 러시 격파',
     tone: 'emerald',
+  },
+  {
+    id: 'golem',
+    file: 'icon-mode-golem.webp',
+    fallback: '🗿',
+    name: '거대 골렘 대관문',
+    badge: '25배수',
+    desc: '60초 5공격로 총력전 · A 화포·D 3연폭탄·E 영웅성소 · 돌무더기 철거',
+    tone: 'gold',
   },
 ];
 

@@ -27,7 +27,7 @@ export interface CastleRenderState {
 
 export interface OverlayActor {
   y: number;
-  kind: 'boss' | 'elite' | 'bomber' | 'hero' | 'ram';
+  kind: 'boss' | 'elite' | 'bomber' | 'miniGolem' | 'hero' | 'ram';
   boss?: RedUnit;
   hero?: HeroUnit;
   ram?: RamUnit;
@@ -53,6 +53,8 @@ export interface DynamicOverlayState {
     behemoth?: boolean;
     summoner?: boolean;
     colossus?: boolean;
+    golem?: boolean;
+    miniGolem?: boolean;
     elite?: boolean;
     bomber?: boolean;
     paladin?: boolean;
@@ -459,39 +461,49 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
 
   // 9. Styled Boss Nameplate & Gradient HP Bar
   const isColossus = bs.bossType === 'colossus';
+  const isGolem = bs.bossType === 'golem';
+  const isBigRaid = isColossus || isGolem;
   const isBehemoth = bs.bossType === 'behemoth';
   const isSummoner = bs.bossType === 'summoner';
-  const barW = isColossus ? Math.min(176, 152 * s) : (isBehemoth ? 76 : 54) * s;
-  const barH = isColossus ? Math.max(8, 9.5 * s) : Math.max(6, 7.2 * s);
-  const by = isColossus
+  const barW = isBigRaid ? Math.min(176, 152 * s) : (isBehemoth ? 76 : 54) * s;
+  const barH = isBigRaid ? Math.max(8, 9.5 * s) : Math.max(6, 7.2 * s);
+  const by = isBigRaid
     ? Math.max(82, p.y - 162 * s)
     : isBehemoth
       ? Math.max(96, p.y - 142 * s)
       : Math.max(102, p.y - (isSummoner ? 74 : 62) * s);
-  const title = isColossus
-    ? bs.bossPhase === 'recover'
-      ? `⚡ 약점 노출 ${Math.max(0, bs.bossPhaseT ?? 0).toFixed(1)}s · 피해 ×1.5`
-      : '👁️ 심연의 수호 거신'
-    : isBehemoth
+  const title = isGolem
+    ? bs.bossPhase === 'crack'
+      ? `💥 암석 균열 ${Math.max(0, bs.bossPhaseT ?? 0).toFixed(1)}s · 피해 ×1.35`
+      : '🗿 태고의 거대 골렘'
+    : isColossus
       ? bs.bossPhase === 'recover'
-        ? '🌋 용암 거수 (약점!)'
-        : '🌋 용암 거수'
-      : isSummoner
-        ? '🔮 공허의 소환군주'
-        : '👑 심연의 패왕';
-  const titleCol = isColossus
-    ? bs.bossPhase === 'recover'
-      ? '#fef08a'
-      : '#e9d5ff'
-    : isBehemoth
+        ? `⚡ 약점 노출 ${Math.max(0, bs.bossPhaseT ?? 0).toFixed(1)}s · 피해 ×1.5`
+        : '👁️ 심연의 수호 거신'
+      : isBehemoth
+        ? bs.bossPhase === 'recover'
+          ? '🌋 용암 거수 (약점!)'
+          : '🌋 용암 거수'
+        : isSummoner
+          ? '🔮 공허의 소환군주'
+          : '👑 심연의 패왕';
+  const titleCol = isGolem
+    ? bs.bossPhase === 'crack'
+      ? '#fde047'
+      : '#fdba74'
+    : isColossus
       ? bs.bossPhase === 'recover'
         ? '#fef08a'
-        : '#fdba74'
-      : isSummoner
-        ? '#e9d5ff'
-        : '#f5d0fe';
+        : '#e9d5ff'
+      : isBehemoth
+        ? bs.bossPhase === 'recover'
+          ? '#fef08a'
+          : '#fdba74'
+        : isSummoner
+          ? '#e9d5ff'
+          : '#f5d0fe';
 
-  ctx.font = `900 ${Math.max(isColossus ? 11 : 9.5, Math.round((isColossus ? 12.5 : 11) * s))}px ${FONT}`;
+  ctx.font = `900 ${Math.max(isBigRaid ? 11 : 9.5, Math.round((isBigRaid ? 12.5 : 11) * s))}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.strokeStyle = '#09090b';
   ctx.lineWidth = 3.2;
@@ -502,22 +514,36 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
   ctx.fillStyle = '#09090b';
   rRect(ctx, p.x - barW * 0.5 - 1.5, by - 1.5, barW + 3, barH + 3, 3.5);
   ctx.fill();
-  ctx.strokeStyle = isColossus
-    ? bs.bossPhase === 'recover'
+  ctx.strokeStyle = isGolem
+    ? bs.bossPhase === 'crack'
       ? '#fde047'
-      : '#c084fc'
-    : isBehemoth
-      ? '#f97316'
-      : isSummoner
-        ? '#c084fc'
-        : '#fbbf24';
-  ctx.lineWidth = isColossus ? 1.6 : 1.2;
+      : '#f97316'
+    : isColossus
+      ? bs.bossPhase === 'recover'
+        ? '#fde047'
+        : '#c084fc'
+      : isBehemoth
+        ? '#f97316'
+        : isSummoner
+          ? '#c084fc'
+          : '#fbbf24';
+  ctx.lineWidth = isBigRaid ? 1.6 : 1.2;
   ctx.stroke();
 
   const fillW = barW * Math.max(0, Math.min(1, bs.hp / Math.max(1, bs.maxHp)));
   if (fillW > 0.5) {
     const hpGrad = ctx.createLinearGradient(p.x - barW * 0.5, by, p.x + barW * 0.5, by);
-    if (isColossus) {
+    if (isGolem) {
+      if (bs.bossPhase === 'crack') {
+        hpGrad.addColorStop(0, '#f59e0b');
+        hpGrad.addColorStop(0.55, '#fde047');
+        hpGrad.addColorStop(1, '#fef9c3');
+      } else {
+        hpGrad.addColorStop(0, '#78350f');
+        hpGrad.addColorStop(0.55, '#d97706');
+        hpGrad.addColorStop(1, '#fb923c');
+      }
+    } else if (isColossus) {
       if (bs.bossPhase === 'recover') {
         hpGrad.addColorStop(0, '#f59e0b');
         hpGrad.addColorStop(0.55, '#fde047');
@@ -545,14 +571,14 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
     ctx.fill();
   }
 
-  if (isColossus) {
+  if (isBigRaid) {
     const hpTxt = `${Math.max(0, Math.ceil(bs.hp)).toLocaleString()} / ${Math.ceil(bs.maxHp).toLocaleString()}`;
     ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#09090b';
     ctx.lineWidth = 2.8;
     ctx.strokeText(hpTxt, p.x, by + barH + 11 * s);
-    ctx.fillStyle = bs.bossPhase === 'recover' ? '#fef08a' : '#f8fafc';
+    ctx.fillStyle = bs.bossPhase === 'recover' || bs.bossPhase === 'crack' ? '#fef08a' : '#f8fafc';
     ctx.fillText(hpTxt, p.x, by + barH + 11 * s);
   }
 }
@@ -1084,7 +1110,7 @@ export function drawBomberUnit(ctx: CanvasRenderingContext2D, bm: RedUnit, timeS
     const bob = fusing ? 0 : Math.abs(Math.sin(timeSec * 14 + bm.animPhase)) * 2.2;
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.scale(s, s);
+    ctx.scale(s * 2, s * 2);
     // Ground shadow
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.beginPath();
@@ -1116,13 +1142,47 @@ export function drawBomberUnit(ctx: CanvasRenderingContext2D, bm: RedUnit, timeS
     ctx.restore();
   }
 
-  // Mini HP bar
-  const barW = 24 * s;
-  const by = Math.max(96, p.y - 34 * s);
+  // Raised & widened HP bar above 2x bomber sprite
+  const barW = 36 * s;
+  const by = Math.max(94, p.y - 76 * s);
   ctx.fillStyle = '#0f172a';
-  ctx.fillRect(p.x - barW * 0.5 - 1, by - 1, barW + 2, 4.8);
+  ctx.fillRect(p.x - barW * 0.5 - 1, by - 1, barW + 2, 5.5);
   ctx.fillStyle = fusing ? (flash ? '#fef08a' : '#f97316') : '#fb923c';
-  ctx.fillRect(p.x - barW * 0.5, by, barW * Math.max(0, Math.min(1, bm.hp / Math.max(1, bm.maxHp))), 2.8);
+  ctx.fillRect(p.x - barW * 0.5, by, barW * Math.max(0, Math.min(1, bm.hp / Math.max(1, bm.maxHp))), 3.5);
+}
+
+export function drawMiniGolemUnit(ctx: CanvasRenderingContext2D, mg: RedUnit, timeSec: number, skipBody = false): void {
+  const p = projectPoint(mg.x, mg.y);
+  const s = unitPerspScale(p.s);
+  if (!skipBody) {
+    const bob = Math.abs(Math.sin(timeSec * 6.5 + mg.animPhase)) * 1.6;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(s, s);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 13, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(0, -bob);
+    ctx.fillStyle = '#78716c';
+    rRect(ctx, -12, -26, 24, 24, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(-5, -18, 3.5, 2.5);
+    ctx.fillRect(1.5, -18, 3.5, 2.5);
+    ctx.restore();
+  }
+
+  // Brown-amber mini golem HP bar
+  const barW = 28 * s;
+  const by = Math.max(96, p.y - 42 * s);
+  ctx.fillStyle = '#1c1917';
+  ctx.fillRect(p.x - barW * 0.5 - 1, by - 1, barW + 2, 5.2);
+  ctx.fillStyle = '#d97706';
+  ctx.fillRect(p.x - barW * 0.5, by, barW * Math.max(0, Math.min(1, mg.hp / Math.max(1, mg.maxHp))), 3.2);
 }
 
 
@@ -1496,6 +1556,7 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
     const a = actors[i];
     if (a.kind === 'boss' && a.boss) {
       if (a.boss.bossType === 'colossus') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.colossus);
+      else if (a.boss.bossType === 'golem') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.golem);
       else if (a.boss.bossType === 'behemoth') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.behemoth);
       else if (a.boss.bossType === 'summoner') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.summoner);
       else if (a.boss.bossType === 'overlord') drawOverlordBoss(ctx, a.boss, st.timeSec, !!skipActorBody?.overlord);
@@ -1504,6 +1565,8 @@ export function drawDynamicOverlay(ctx: CanvasRenderingContext2D, st: DynamicOve
       drawCleaveElite(ctx, a.boss, st.timeSec, !!skipActorBody?.elite);
     } else if (a.kind === 'bomber' && a.boss) {
       drawBomberUnit(ctx, a.boss, st.timeSec, !!skipActorBody?.bomber);
+    } else if (a.kind === 'miniGolem' && a.boss) {
+      drawMiniGolemUnit(ctx, a.boss, st.timeSec, !!skipActorBody?.miniGolem);
     } else if (a.kind === 'hero' && a.hero) {
       const skipH =
         a.hero.heroType === 'archmage'
