@@ -431,6 +431,8 @@ export interface SaveData {
   equippedHero: HeroKey;
   heroLv: Record<HeroKey, number>;
   soldierHpLv: number;
+  chargeCritLv: number;
+  eliteGuardLv: number;
   achieveTiers: Record<AchieveTrackId, number>;
   stats: SaveStats;
   powerGems: number;
@@ -865,6 +867,8 @@ export function defaultSave(): SaveData {
     equippedHero: 'paladin',
     heroLv: { paladin: 1, archmage: 1, bannerman: 1 },
     soldierHpLv: 1,
+    chargeCritLv: 0,
+    eliteGuardLv: 0,
     achieveTiers: { stage: 0, star: 0, kills: 0, boss: 0, siege: 0, raid: 0, hero: 0 },
     stats: { totalKills: 0, bossKills: 0, siegeClears: 0, raidClears: 0, heroClears: 0 },
     powerGems: 3,
@@ -1126,6 +1130,10 @@ export function loadSave(): SaveData {
       }
       const shpLv = Number(raw.soldierHpLv);
       s.soldierHpLv = Number.isFinite(shpLv) ? getSoldierHp(shpLv) : 1;
+      const ccLv = Number(raw.chargeCritLv);
+      s.chargeCritLv = Number.isFinite(ccLv) ? Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(ccLv))) : 0;
+      const egLv = Number(raw.eliteGuardLv);
+      s.eliteGuardLv = Number.isFinite(egLv) ? Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(egLv))) : 0;
       if (raw.achieveTiers && typeof raw.achieveTiers === 'object') {
         for (const k of ACHIEVE_TRACK_KEYS) {
           const n = Number(raw.achieveTiers[k]);
@@ -1228,6 +1236,35 @@ export function soldierHpUpgCost(s: SaveData): number {
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
+export const MAX_AWAKEN_UPG_LV = 10;
+
+export function chargeCritCost(s: SaveData): number {
+  const lv = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV - 1, Math.floor(s.chargeCritLv || 0)));
+  const rounded = Math.round(4500 * Math.pow(1.48, lv));
+  return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
+
+export function eliteGuardCost(s: SaveData): number {
+  const lv = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV - 1, Math.floor(s.eliteGuardLv || 0)));
+  const rounded = Math.round(8500 * Math.pow(1.5, lv));
+  return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
+
+export function getChargeCritChance(lv: number): number {
+  const clamped = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(lv || 0)));
+  return clamped * 0.035;
+}
+
+export function getHeroAwakenBoost(lv: number): number {
+  const clamped = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(lv || 0)));
+  return clamped * 0.015;
+}
+
+export function getEliteGuardChance(lv: number): number {
+  const clamped = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(lv || 0)));
+  return clamped * 0.02;
+}
+
 export function calcUpgradeRefund(s: SaveData): number {
   let total = 0;
   const probe = defaultSave();
@@ -1239,6 +1276,18 @@ export function calcUpgradeRefund(s: SaveData): number {
       total += upgCost(probe, k);
     }
   });
+
+  const ccLv = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(s.chargeCritLv || 0)));
+  for (let i = 0; i < ccLv; i++) {
+    probe.chargeCritLv = i;
+    total += chargeCritCost(probe);
+  }
+
+  const egLv = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(s.eliteGuardLv || 0)));
+  for (let i = 0; i < egLv; i++) {
+    probe.eliteGuardLv = i;
+    total += eliteGuardCost(probe);
+  }
 
   const hpLv = getSoldierHp(s.soldierHpLv);
   for (let i = 1; i < hpLv; i++) {
@@ -1289,6 +1338,8 @@ export function resetUpgradesWithRefund(s: SaveData): number {
   const refund = calcUpgradeRefund(s);
   s.gold += refund;
   s.upg = { march: 1, multi: 1, rope: 1, gold: 1 };
+  s.chargeCritLv = 0;
+  s.eliteGuardLv = 0;
   s.soldierHpLv = 1;
   s.cannons = ['royal'];
   s.equippedCannon = 'royal';
@@ -1302,18 +1353,32 @@ export function resetUpgradesWithRefund(s: SaveData): number {
   return refund;
 }
 
+function fmtUnitFloor(abs: number, divisor: number, maxDec: 1 | 2, suffix: string): string {
+  const scale = maxDec === 2 ? 100 : 10;
+  const floored = Math.floor((abs * scale) / divisor);
+  const whole = Math.floor(floored / scale);
+  const dec = floored % scale;
+  if (dec === 0) return `${whole.toLocaleString()}${suffix}`;
+  const decStr = maxDec === 2 ? String(dec).padStart(2, '0').replace(/0+$/, '') : String(dec);
+  return `${whole.toLocaleString()}.${decStr}${suffix}`;
+}
+
 export function formatGold(amount: number): string {
   if (!Number.isFinite(amount)) return '0';
   const sign = amount < 0 ? '-' : '';
   const abs = Math.floor(Math.abs(amount));
   if (abs < 10_000) return `${sign}${abs.toLocaleString()}`;
-  if (abs >= 1_000_000) {
-    return `${sign}${Math.floor(abs / 1000).toLocaleString()}K`;
-  }
-  const tenths = Math.floor(abs / 100);
-  const whole = Math.floor(tenths / 10);
-  const dec = tenths % 10;
-  return `${sign}${dec === 0 ? whole : `${whole}.${dec}`}K`;
+  if (abs < 1_000_000) return `${sign}${fmtUnitFloor(abs, 1_000, 1, 'K')}`;
+  if (abs < 10_000_000) return `${sign}${fmtUnitFloor(abs, 1_000_000, 2, 'M')}`;
+  if (abs < 1_000_000_000) return `${sign}${fmtUnitFloor(abs, 1_000_000, 1, 'M')}`;
+  if (abs < 10_000_000_000) return `${sign}${fmtUnitFloor(abs, 1_000_000_000, 2, 'B')}`;
+  if (abs < 1_000_000_000_000) return `${sign}${fmtUnitFloor(abs, 1_000_000_000, 1, 'B')}`;
+  return `${sign}${fmtUnitFloor(abs, 1_000_000_000_000, 1, 'T')}`;
+}
+
+export function formatCompactNum(v: number): string {
+  if (!Number.isFinite(v)) return '0';
+  return Math.abs(v) < 100_000 ? Math.floor(v).toLocaleString() : formatGold(v);
 }
 
 export interface SkillStats {

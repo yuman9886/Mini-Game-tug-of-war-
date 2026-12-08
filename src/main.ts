@@ -27,6 +27,12 @@ import {
   getHeroDesc,
   getSoldierHp,
   soldierHpUpgCost,
+  MAX_AWAKEN_UPG_LV,
+  chargeCritCost,
+  eliteGuardCost,
+  getChargeCritChance,
+  getHeroAwakenBoost,
+  getEliteGuardChance,
   defaultSave,
   loadSave,
   writeSave,
@@ -35,6 +41,7 @@ import {
   calcUpgradeRefund,
   resetUpgradesWithRefund,
   formatGold,
+  formatCompactNum,
   getSkillDesc,
   getSpec,
   isRaidStage,
@@ -755,6 +762,51 @@ function syncUI(): void {
     hpBtn.className = !hpMax && S.gold >= hpCost ? 'b-gold' : 'b-off';
   }
 
+  // 2nd Awakened Upgrades (unlocked at march MAX / multi MAX)
+  const marchMax = S.upg.march >= UPG_MAX_LV.march;
+  $id('row_chargeCrit')?.classList.toggle('hidden', !marchMax);
+  if (marchMax) {
+    const ccLv = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(S.chargeCritLv || 0)));
+    const ccMax = ccLv >= MAX_AWAKEN_UPG_LV;
+    const ccCost = chargeCritCost(S);
+    const ccLvEl = $id('lv_chargeCrit');
+    if (ccLvEl) {
+      ccLvEl.textContent = ccMax ? `Lv.${ccLv} MAX` : `Lv.${ccLv}/${MAX_AWAKEN_UPG_LV}`;
+      ccLvEl.style.color = '#fde047';
+    }
+    setText(
+      'desc_chargeCrit',
+      `첫 적중 치명타 ${Math.round(getChargeCritChance(ccLv) * 100)}%(×1.8) · 영웅 이속·공속 +${(getHeroAwakenBoost(ccLv) * 100).toFixed(1)}%`,
+    );
+    const ccBtn = $id('buy_chargeCrit');
+    if (ccBtn) {
+      ccBtn.textContent = ccMax ? 'MAX' : `🪙 ${formatGold(ccCost)}`;
+      ccBtn.className = !ccMax && S.gold >= ccCost ? 'b-gold' : 'b-off';
+    }
+  }
+
+  const multiMax = S.upg.multi >= UPG_MAX_LV.multi;
+  $id('row_eliteGuard')?.classList.toggle('hidden', !multiMax);
+  if (multiMax) {
+    const egLv = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(S.eliteGuardLv || 0)));
+    const egMax = egLv >= MAX_AWAKEN_UPG_LV;
+    const egCost = eliteGuardCost(S);
+    const egLvEl = $id('lv_eliteGuard');
+    if (egLvEl) {
+      egLvEl.textContent = egMax ? `Lv.${egLv} MAX` : `Lv.${egLv}/${MAX_AWAKEN_UPG_LV}`;
+      egLvEl.style.color = '#fde047';
+    }
+    setText(
+      'desc_eliteGuard',
+      `포격 시 ${Math.round(getEliteGuardChance(egLv) * 100)}% 확률로 체력 2배·이속+15% 정예 출격`,
+    );
+    const egBtn = $id('buy_eliteGuard');
+    if (egBtn) {
+      egBtn.textContent = egMax ? 'MAX' : `🪙 ${formatGold(egCost)}`;
+      egBtn.className = !egMax && S.gold >= egCost ? 'b-gold' : 'b-off';
+    }
+  }
+
   // Upgrade sub-tabs (Stat / Cannon / Hero / Skill)
   const bStat = $id('btnUpgTabStat');
   const bCan = $id('btnUpgTabCannon');
@@ -1059,13 +1111,13 @@ function showBriefModal(info: BriefingInfo): void {
   setText(
     'briefGoal',
     info.isGolemStage
-      ? `${info.duration}초 내 태고의 거대 골렘(HP ${(info.golemBossHp ?? sp.golemBossHp).toLocaleString()}) 격파!`
+      ? `${info.duration}초 내 태고의 거대 골렘(HP ${formatCompactNum(info.golemBossHp ?? sp.golemBossHp)}) 격파!`
       : info.isHeroStage
         ? `3성소 영웅단으로 ${info.duration}초간 방벽 사수 · 5보스 격파!`
         : info.isRaid
-          ? `${info.duration}초 내 수호 거신(HP ${(info.raidBossHp ?? sp.raidBossHp).toLocaleString()}) 격파!`
+          ? `${info.duration}초 내 수호 거신(HP ${formatCompactNum(info.raidBossHp ?? sp.raidBossHp)}) 격파!`
           : info.isSiege
-            ? `상단 적 성채(HP ${info.castleMaxHp.toLocaleString()}) 파괴 시 승리!`
+            ? `상단 적 성채(HP ${formatCompactNum(info.castleMaxHp)}) 파괴 시 승리!`
             : `${info.duration}초 웨이브 격퇴 및 잔여 적군 전멸!`,
   );
   setText(
@@ -1281,6 +1333,39 @@ function buyKey(k: UpgradeKey): void {
   if (S.gold >= cost) {
     S.gold -= cost;
     S.upg[k]++;
+    disarmUpgradeReset();
+    save();
+    syncUI();
+    if (k === 'march' && S.upg.march >= UPG_MAX_LV.march) {
+      showToast('🔓 신규 2차 업그레이드 [⚔️ 돌격 치명타] 해금!');
+    } else if (k === 'multi' && S.upg.multi >= UPG_MAX_LV.multi) {
+      showToast('🔓 신규 2차 업그레이드 [👑 정예 근위병 소집] 해금!');
+    }
+  }
+}
+
+function buyChargeCrit(): void {
+  if (S.upg.march < UPG_MAX_LV.march) return;
+  const lv = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(S.chargeCritLv || 0)));
+  if (lv >= MAX_AWAKEN_UPG_LV) return;
+  const cost = chargeCritCost(S);
+  if (S.gold >= cost) {
+    S.gold -= cost;
+    S.chargeCritLv = lv + 1;
+    disarmUpgradeReset();
+    save();
+    syncUI();
+  }
+}
+
+function buyEliteGuard(): void {
+  if (S.upg.multi < UPG_MAX_LV.multi) return;
+  const lv = Math.max(0, Math.min(MAX_AWAKEN_UPG_LV, Math.floor(S.eliteGuardLv || 0)));
+  if (lv >= MAX_AWAKEN_UPG_LV) return;
+  const cost = eliteGuardCost(S);
+  if (S.gold >= cost) {
+    S.gold -= cost;
+    S.eliteGuardLv = lv + 1;
     disarmUpgradeReset();
     save();
     syncUI();
@@ -1783,7 +1868,7 @@ function renderAchievements(): void {
         : st.claimable
           ? `<button type="button" class="b-gold ach-btn" data-claim-ach="${escapeHtml(def.id)}">🪙 수령</button>`
           : '<button type="button" class="b-off ach-btn" disabled>진행중</button>';
-      return `<div class="${rowCls}"><div class="ach-ico">${def.icon}</div><div class="ach-body"><div class="ach-name">${escapeHtml(def.name)}<span class="ach-tier">Lv.${st.lv}</span></div><div class="ach-desc">${escapeHtml(st.desc)}</div><div class="ach-prog-row"><div class="ach-prog-track"><div class="ach-prog-fill" style="width:${pct}%"></div></div><span class="ach-prog-txt">${st.cur.toLocaleString()} / ${st.target.toLocaleString()}</span></div></div><div class="ach-act"><span class="ach-rew">+${formatGold(st.reward)}🪙</span>${stackHtml}${btnHtml}</div></div>`;
+      return `<div class="${rowCls}"><div class="ach-ico">${def.icon}</div><div class="ach-body"><div class="ach-name">${escapeHtml(def.name)}<span class="ach-tier">Lv.${st.lv}</span></div><div class="ach-desc">${escapeHtml(st.desc)}</div><div class="ach-prog-row"><div class="ach-prog-track"><div class="ach-prog-fill" style="width:${pct}%"></div></div><span class="ach-prog-txt">${formatCompactNum(st.cur)} / ${formatCompactNum(st.target)}</span></div></div><div class="ach-act"><span class="ach-rew">+${formatGold(st.reward)}🪙</span>${stackHtml}${btnHtml}</div></div>`;
     })
     .join('');
 }
@@ -1999,8 +2084,8 @@ function renderCodex(resetScroll = false): void {
         <span class="codex-sec-title">📊 누적 전투 통계</span>
       </div>
       <div class="codex-stat-grid">
-        <div class="codex-stat-cell"><span class="codex-stat-lbl">💀 누적 처치</span><span class="codex-stat-val">${(S.stats?.totalKills ?? 0).toLocaleString()}명</span></div>
-        <div class="codex-stat-cell"><span class="codex-stat-lbl">👹 보스 토벌</span><span class="codex-stat-val">${(S.stats?.bossKills ?? 0).toLocaleString()}기</span></div>
+        <div class="codex-stat-cell"><span class="codex-stat-lbl">💀 누적 처치</span><span class="codex-stat-val">${formatCompactNum(S.stats?.totalKills ?? 0)}명</span></div>
+        <div class="codex-stat-cell"><span class="codex-stat-lbl">👹 보스 토벌</span><span class="codex-stat-val">${formatCompactNum(S.stats?.bossKills ?? 0)}기</span></div>
         <div class="codex-stat-cell"><span class="codex-stat-lbl">🏰 공성전 승리</span><span class="codex-stat-val">${(S.stats?.siegeClears ?? 0).toLocaleString()}회</span></div>
         <div class="codex-stat-cell"><span class="codex-stat-lbl">👑 거신 레이드</span><span class="codex-stat-val">${(S.stats?.raidClears ?? 0).toLocaleString()}회</span></div>
         <div class="codex-stat-cell"><span class="codex-stat-lbl">🔱 영웅단 결전</span><span class="codex-stat-val">${(S.stats?.heroClears ?? 0).toLocaleString()}회</span></div>
@@ -2432,6 +2517,8 @@ const actions: Record<string, () => void> = {
   upgRope: () => buyKey('rope'),
   upgGold: () => buyKey('gold'),
   upgSoldierHp: () => buySoldierHp(),
+  upgChargeCrit: () => buyChargeCrit(),
+  upgEliteGuard: () => buyEliteGuard(),
   resetSave: () => {
     const refund = calcUpgradeRefund(S);
     if (refund <= 0) {
@@ -2723,6 +2810,8 @@ const actions: Record<string, () => void> = {
   devAllMax: () => {
     enterDevSandbox(S);
     S.upg = { march: UPG_MAX_LV.march, multi: UPG_MAX_LV.multi, rope: 30, gold: 30 };
+    S.chargeCritLv = MAX_AWAKEN_UPG_LV;
+    S.eliteGuardLv = MAX_AWAKEN_UPG_LV;
     S.soldierHpLv = SOLDIER_HP_MAX_LV;
     S.cannons = ['royal', 'frost', 'siege'];
     S.cannonLv = { royal: CANNON_MAX_LV, frost: CANNON_MAX_LV, siege: CANNON_MAX_LV };

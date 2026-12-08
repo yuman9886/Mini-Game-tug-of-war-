@@ -31,6 +31,9 @@ import {
   getSoldierHp,
   getMarchMult,
   getMultiChance,
+  getChargeCritChance,
+  getHeroAwakenBoost,
+  getEliteGuardChance,
   getRopeDmg,
   getSkillStats,
   projectPoint,
@@ -1494,6 +1497,8 @@ export class BattleScene extends Phaser.Scene {
     power = 1,
     variant: 'normal' | 'frost' | 'siege' = 'normal',
     bannerBuffed = false,
+    eliteGuard = false,
+    chargeCritReady = false,
   ): void {
     if (this.blue.length >= MAX_BLUE_UNITS) {
       for (let i = this.blue.length - 1; i >= 0 && i >= this.blue.length - 48; i--) {
@@ -1502,11 +1507,13 @@ export class BattleScene extends Phaser.Scene {
           !u.dead &&
           u.originLane === lane &&
           (u.variant ?? 'normal') === variant &&
-          u.power < 48 &&
+          u.power < 64 &&
           Math.abs(u.y - y) < 36
         ) {
-          u.power = Math.min(48, u.power + power);
+          u.power = Math.min(64, u.power + power);
           if (bannerBuffed) u.bannerBuffed = true;
+          if (eliteGuard) u.eliteGuard = true;
+          if (chargeCritReady) u.chargeCritReady = true;
           return;
         }
       }
@@ -1521,9 +1528,11 @@ export class BattleScene extends Phaser.Scene {
       st: 0,
       spread: Math.random() * 2 - 1,
       animPhase: Math.random() * Math.PI * 2,
-      power,
+      power: Math.min(64, power),
       variant,
       bannerBuffed,
+      eliteGuard,
+      chargeCritReady,
       dead: false,
     });
   }
@@ -2427,12 +2436,13 @@ export class BattleScene extends Phaser.Scene {
     const room = Math.max(0, MAX_BLUE_UNITS - this.blue.length);
     const actualAdd = Math.min(add, room);
     let clonePower = b.power;
+    const critReady = this.cb.getSave().chargeCritLv > 0;
     if (actualAdd < add) {
       const totalPower = b.power * m;
       const totalCount = 1 + actualAdd;
       const perUnit = Math.floor(totalPower / totalCount);
       const rem = totalPower % totalCount;
-      b.power = Math.min(48, perUnit + (rem > 0 ? 1 : 0));
+      b.power = Math.min(64, perUnit + (rem > 0 ? 1 : 0));
       clonePower = perUnit;
       for (let i = 0; i < actualAdd; i++) {
         const ox = ((i % 5) - 2) * 5.4 + (Math.random() - 0.5) * 2;
@@ -2461,10 +2471,12 @@ export class BattleScene extends Phaser.Scene {
           bannerUsed: b.bannerUsed,
           bannerBuffed: b.bannerBuffed,
           windImprint: b.windImprint,
+          eliteGuard: b.eliteGuard,
+          chargeCritReady: critReady,
           st: cloneSt ?? b.st,
           spread: Math.max(-0.92, Math.min(0.92, sp)),
           animPhase: Math.random() * Math.PI * 2,
-          power: Math.min(48, clonePower + (i + 1 < rem ? 1 : 0)),
+          power: Math.min(64, clonePower + (i + 1 < rem ? 1 : 0)),
           variant: b.variant,
           dead: false,
         });
@@ -2498,6 +2510,8 @@ export class BattleScene extends Phaser.Scene {
         bannerUsed: b.bannerUsed,
         bannerBuffed: b.bannerBuffed,
         windImprint: b.windImprint,
+        eliteGuard: b.eliteGuard,
+        chargeCritReady: critReady,
         st: cloneSt ?? b.st,
         spread: Math.max(-0.92, Math.min(0.92, sp)),
         animPhase: Math.random() * Math.PI * 2,
@@ -3068,8 +3082,11 @@ export class BattleScene extends Phaser.Scene {
           ln = sx < DIV_L ? 'LEFT' : sx > DIV_R ? 'RIGHT' : 'CENTER';
         }
         const isRoyalGuard = canSt.royalCritChance > 0 && Math.random() < canSt.royalCritChance;
-        const shotPower = unitPower * (isRoyalGuard ? 2 : 1);
-        this.spawnBlue(sx, CAN_Y - 24, ln, false, false, shotPower, variant);
+        const egChance = getEliteGuardChance(s.eliteGuardLv);
+        const isEliteGuard = egChance > 0 && Math.random() < egChance;
+        const powerMult = isEliteGuard && isRoyalGuard ? 3 : isEliteGuard || isRoyalGuard ? 2 : 1;
+        const shotPower = Math.min(64, unitPower * powerMult);
+        this.spawnBlue(sx, CAN_Y - 24, ln, false, false, shotPower, variant, false, isEliteGuard, s.chargeCritLv > 0);
       }
       this.barrels[(Math.random() * 3) | 0] = 1;
       if (!demo) {
@@ -4223,14 +4240,15 @@ export class BattleScene extends Phaser.Scene {
       b.prevX = b.x;
       const imprintSpd = b.windImprint === 'blue' ? 1.25 : b.windImprint === 'red' ? 0.75 : 1.0;
       const bannerSpd = b.bannerBuffed ? 1.2 : 1.0;
-      b.x += vx * imprintSpd * bannerSpd * dt;
-      b.y += vy * imprintSpd * bannerSpd * dt;
+      const egSpd = b.eliteGuard ? 1.15 : 1.0;
+      b.x += vx * imprintSpd * bannerSpd * egSpd * dt;
+      b.y += vy * imprintSpd * bannerSpd * egSpd * dt;
 
       const wzImp = !b.dead && !b.windImprint ? this.getWindZoneAt(b.x, b.y) : null;
       if (wzImp) {
         if (wzImp.kind === 'tailwind') {
           b.windImprint = 'blue';
-          b.power = Math.min(48, b.power + 2);
+          b.power = Math.min(64, b.power + 2);
           if (this.rings.length < 36 && Math.random() < 0.25) {
             this.rings.push({ x: b.x, y: b.y, r: 3, max: 14, col: '#38bdf8' });
           }
@@ -5641,8 +5659,10 @@ export class BattleScene extends Phaser.Scene {
       const hType: UnitHeroType = hr.heroType ?? 'paladin';
       hr.auraT = (hr.auraT ?? 0) + dt;
       hr.furyTimer = Math.max(0, (hr.furyTimer ?? 0) - dt);
-      const furyMult = (hr.furyTimer ?? 0) > 0 ? 1.35 : 1.0;
+      const heroBoost = 1 + getHeroAwakenBoost(s.chargeCritLv);
+      const furyMult = ((hr.furyTimer ?? 0) > 0 ? 1.35 : 1.0) * heroBoost;
       const heroMarchMult = sp.isHeroStage ? 1 + (getMarchMult(s.upg.march) - 1) * 0.5 : 1.0;
+      const heroSpdMult = heroMarchMult * heroBoost;
       const awkLineY = sp.isHeroStage ? 280 : NECK_Y;
 
       // 🔱 Gale Lancer dedicated AI (charge -> impact -> fight -> re-charge)
@@ -5880,7 +5900,7 @@ export class BattleScene extends Phaser.Scene {
               }
             }
           } else {
-            hr.y = Math.max(lMinY, hr.y - 38 * heroMarchMult * dt);
+            hr.y = Math.max(lMinY, hr.y - 38 * heroSpdMult * dt);
           }
         }
         continue;
@@ -5968,7 +5988,7 @@ export class BattleScene extends Phaser.Scene {
 
       const oldHeroX = hr.x;
       const xMoveScale = frontBlocked > 0 ? 1.5 : hr.y > DIV_BOT ? 5.2 : 3.2;
-      const maxDx = (frontBlocked > 0 ? 22 : 52) * heroMarchMult * dt;
+      const maxDx = (frontBlocked > 0 ? 22 : 52) * heroSpdMult * dt;
       const rawDx = (targetX - hr.x) * dt * xMoveScale;
       hr.x += Math.max(-maxDx, Math.min(maxDx, rawDx));
 
@@ -5979,31 +5999,31 @@ export class BattleScene extends Phaser.Scene {
         hr.y = Math.min(heroMaxY, hr.y + 42 * dt);
       } else if (hType === 'archmage') {
         if (nearestFwdD2 < 68 * 68) {
-          hr.y = Math.min(heroMaxY, hr.y + 22 * heroMarchMult * dt);
+          hr.y = Math.min(heroMaxY, hr.y + 22 * heroSpdMult * dt);
         } else if (nearestFwdD2 <= 122 * 122) {
           // Hold casting stance at mid-range
         } else if (frontBlocked === 0) {
           const needsAlign = !sp.isHeroStage && hr.y > DIV_BOT && hr.y < DIV_BOT + 18 && Math.abs(hr.x - openHeroLaneX) > 22;
           if (!needsAlign) {
-            hr.y = Math.max(heroMinY, hr.y - 42 * heroMarchMult * dt);
+            hr.y = Math.max(heroMinY, hr.y - 42 * heroSpdMult * dt);
           }
         }
       } else if (hType === 'bannerman') {
         if (nearestFwdD2 < 34 * 34) {
-          hr.y = Math.min(heroMaxY, hr.y + 18 * heroMarchMult * dt);
+          hr.y = Math.min(heroMaxY, hr.y + 18 * heroSpdMult * dt);
         } else if (nearestFwdD2 <= 58 * 58) {
           // Hold banner aura stance just behind the frontline
         } else if (frontBlocked === 0) {
           const needsAlign = !sp.isHeroStage && hr.y > DIV_BOT && hr.y < DIV_BOT + 18 && Math.abs(hr.x - openHeroLaneX) > 22;
           if (!needsAlign) {
-            hr.y = Math.max(heroMinY, hr.y - 32 * heroMarchMult * dt);
+            hr.y = Math.max(heroMinY, hr.y - 32 * heroSpdMult * dt);
           }
         }
       } else if (frontBlocked === 0) {
         // Wait at divider entrance briefly if still aligning horizontally to open lane
         const needsAlign = !sp.isHeroStage && hr.y > DIV_BOT && hr.y < DIV_BOT + 18 && Math.abs(hr.x - openHeroLaneX) > 22;
         if (!needsAlign) {
-          hr.y = Math.max(heroMinY, hr.y - 46.2 * heroMarchMult * dt);
+          hr.y = Math.max(heroMinY, hr.y - 46.2 * heroSpdMult * dt);
         }
       } else {
         // Blocked by enemy collision: hold frontline or yield slightly if heavily swarmed
@@ -6074,7 +6094,7 @@ export class BattleScene extends Phaser.Scene {
           this.addPop(hr.x, hr.y - 20, '🚩 군기수 임무 종료!', '#fde68a');
           continue;
         }
-        hr.cloneCd = (hr.cloneCd ?? 0.4) - dt;
+        hr.cloneCd = (hr.cloneCd ?? 0.4) - dt * heroBoost;
         if (hr.cloneCd <= 0) {
           const auraRad = hSt.auraRadius + (hr.awk ? 24 : 0);
           const auraR2 = auraRad * auraRad;
@@ -6087,7 +6107,7 @@ export class BattleScene extends Phaser.Scene {
             const dyb = bu.y - hr.y;
             if (dxb * dxb + dyb * dyb <= auraR2) {
               bu.bannerBuffed = true;
-              bu.power = Math.min(48, bu.power + (hr.awk ? 2 : 1));
+              bu.power = Math.min(64, bu.power + (hr.awk ? 2 : 1));
               this.spawnBlue(
                 bu.x + (Math.random() - 0.5) * 12,
                 bu.y + 4,
@@ -6097,6 +6117,8 @@ export class BattleScene extends Phaser.Scene {
                 bu.power,
                 bu.variant,
                 true,
+                !!bu.eliteGuard,
+                s.chargeCritLv > 0,
               );
               cloned++;
             }
@@ -6240,7 +6262,7 @@ export class BattleScene extends Phaser.Scene {
             const dxb = bu.x - hr.x;
             const dyb = bu.y - hr.y;
             if (dxb * dxb + dyb * dyb <= auraR2) {
-              bu.power = Math.min(48, bu.power + 1);
+              bu.power = Math.min(64, bu.power + 1);
               buffed++;
             }
           }
@@ -6458,9 +6480,20 @@ export class BattleScene extends Phaser.Scene {
             hitColossus = true;
             const isChilled = (col.slowTimer ?? 0) > 0 || (!demo && this.freezeTimer > 0);
             const shatterMult = bu.variant === 'frost' && isChilled ? 1 + frostSt.frostShatterBonus : 1;
+            let critMult = 1;
+            if (bu.chargeCritReady) {
+              bu.chargeCritReady = false;
+              const cc = getChargeCritChance(s.chargeCritLv);
+              if (cc > 0 && Math.random() < cc) {
+                critMult = 1.8;
+                if (this.rings.length < 36) {
+                  this.rings.push({ x: (bu.x + col.x) * 0.5, y: (bu.y + col.y) * 0.5, r: 3, max: 14, col: '#fde047' });
+                }
+              }
+            }
             const cavBonus = bu.cavalryReady ? 1 : 0;
             if (bu.cavalryReady) bu.cavalryReady = false;
-            const rawDeal = (bu.power + cavBonus) * shatterMult;
+            const rawDeal = (bu.power + cavBonus) * shatterMult * critMult;
             const weakMult =
               col.bossType === 'golem'
                 ? col.bossPhase === 'crack'
@@ -6470,7 +6503,9 @@ export class BattleScene extends Phaser.Scene {
                   ? 1.5
                   : 1.0;
             const effNeed = Math.min(col.hp, rawDeal * weakMult);
-            const powerUsed = Math.max(0, effNeed - cavBonus * shatterMult * weakMult) / (weakMult * shatterMult);
+            const powerUsed =
+              Math.max(0, effNeed - cavBonus * shatterMult * critMult * weakMult) /
+              (weakMult * shatterMult * critMult);
             bu.power = Math.max(0, bu.power - Math.min(bu.power, powerUsed));
             if (bu.power < 0.01) bu.power = 0;
             const killed = this.damageColossus(col, rawDeal, demo);
@@ -6506,7 +6541,18 @@ export class BattleScene extends Phaser.Scene {
             hitBehemoth = true;
             const isChilled = (beh.slowTimer ?? 0) > 0 || (!demo && this.freezeTimer > 0);
             const shatterMult = bu.variant === 'frost' && isChilled ? 1 + frostSt.frostShatterBonus : 1;
-            const dmgMult = (beh.bossPhase === 'recover' ? 1.25 : 1) * shatterMult;
+            let critMult = 1;
+            if (bu.chargeCritReady) {
+              bu.chargeCritReady = false;
+              const cc = getChargeCritChance(s.chargeCritLv);
+              if (cc > 0 && Math.random() < cc) {
+                critMult = 1.8;
+                if (this.rings.length < 36) {
+                  this.rings.push({ x: (bu.x + beh.x) * 0.5, y: (bu.y + beh.y) * 0.5, r: 3, max: 14, col: '#fde047' });
+                }
+              }
+            }
+            const dmgMult = (beh.bossPhase === 'recover' ? 1.25 : 1) * shatterMult * critMult;
             const effDeal = beh.hp > 0 ? Math.min(beh.hp, bu.power * dmgMult) : 0;
             beh.hp -= effDeal;
             bu.power = Math.max(0, bu.power - effDeal / dmgMult);
@@ -6570,9 +6616,21 @@ export class BattleScene extends Phaser.Scene {
               }
               const isChilled = (rr.slowTimer ?? 0) > 0 || (!demo && this.freezeTimer > 0);
               const shatterMult = bu.variant === 'frost' && isChilled ? 1 + frostSt.frostShatterBonus : 1;
-              const dmgToRed = rr.hp > 0 ? Math.min(bu.power * shatterMult, rr.hp) : 0;
+              let critMult = 1;
+              if (bu.chargeCritReady) {
+                bu.chargeCritReady = false;
+                const cc = getChargeCritChance(s.chargeCritLv);
+                if (cc > 0 && Math.random() < cc) {
+                  critMult = 1.8;
+                  if (this.rings.length < 36) {
+                    this.rings.push({ x: (bu.x + rr.x) * 0.5, y: (bu.y + rr.y) * 0.5, r: 3, max: 14, col: '#fde047' });
+                  }
+                }
+              }
+              const totalMult = shatterMult * critMult;
+              const dmgToRed = rr.hp > 0 ? Math.min(bu.power * totalMult, rr.hp) : 0;
               rr.hp -= dmgToRed;
-              bu.power = Math.max(0, bu.power - dmgToRed / shatterMult);
+              bu.power = Math.max(0, bu.power - dmgToRed / totalMult);
               if (bu.power < 0.01) bu.power = 0;
               if (bu.variant === 'frost') this.applyFrostHitChill(rr, frostSt, frostHitBudget);
               let killed = false;
@@ -7771,9 +7829,11 @@ export class BattleScene extends Phaser.Scene {
             : 0.76;
         const imprintScale = bu.windImprint === 'blue' ? 1.08 : bu.windImprint === 'red' ? 0.92 : 1.0;
         const bannerScale = bu.bannerBuffed ? 1.07 : 1.0;
+        const egScale = bu.eliteGuard ? 1.08 : 1.0;
         const depth = 10 + ((bu.y * 0.2) | 0) * 0.01 + 0.002;
-        spr.setScale(pwrScale * imprintScale * bannerScale * texScale * us).setPosition(p.x, p.y - bob);
+        spr.setScale(pwrScale * imprintScale * bannerScale * egScale * texScale * us).setPosition(p.x, p.y - bob);
         if (bu.windImprint === 'red') spr.setTint(0xfca5a5);
+        else if (bu.eliteGuard) spr.setTint(0xfde047);
         else if (bu.bannerBuffed) spr.setTint(0xfef08a);
         else if (bu.windImprint === 'blue') spr.setTint(0xbae6fd);
         else spr.clearTint();

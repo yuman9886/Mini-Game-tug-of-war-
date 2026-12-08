@@ -21,6 +21,8 @@ export interface BlueUnit {
   bannerBuffed?: boolean;
   windImprint?: 'blue' | 'red';
   cavalryReady?: boolean;
+  chargeCritReady?: boolean;
+  eliteGuard?: boolean;
   prevX?: number;
   dead: boolean;
 }

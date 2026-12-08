@@ -1,4 +1,4 @@
-import { W, H, MAP_TOP, FONT, projectPoint, unitPerspScale, wallBounds, rRect } from './stages';
+import { W, H, MAP_TOP, FONT, projectPoint, unitPerspScale, wallBounds, rRect, formatCompactNum } from './stages';
 import type { StageSpec } from './stages';
 import { drawGate } from './renderMap';
 import { SIEGE_GATE_Y } from './types';
@@ -572,7 +572,7 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
   }
 
   if (isBigRaid) {
-    const hpTxt = `${Math.max(0, Math.ceil(bs.hp)).toLocaleString()} / ${Math.ceil(bs.maxHp).toLocaleString()}`;
+    const hpTxt = `${formatCompactNum(Math.max(0, Math.ceil(bs.hp)))} / ${formatCompactNum(Math.max(0, Math.ceil(bs.maxHp)))}`;
     ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#09090b';
@@ -965,8 +965,8 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2.6;
     const label = guarded
-      ? `🛡️ 보스 수호(-45%) · 성채 ${Math.ceil(st.castleHP).toLocaleString()} / ${st.castleMaxHP.toLocaleString()}`
-      : `🏰 적 성채 ${Math.ceil(st.castleHP).toLocaleString()} / ${st.castleMaxHP.toLocaleString()}`;
+      ? `🛡️ 보스 수호(-45%) · 성채 ${formatCompactNum(Math.max(0, Math.ceil(st.castleHP)))} / ${formatCompactNum(Math.max(0, Math.ceil(st.castleMaxHP)))}`
+      : `🏰 적 성채 ${formatCompactNum(Math.max(0, Math.ceil(st.castleHP)))} / ${formatCompactNum(Math.max(0, Math.ceil(st.castleMaxHP)))}`;
     ctx.strokeText(label, W * 0.5, barY - 3.5);
     ctx.fillStyle = guarded ? '#c084fc' : '#fef08a';
     ctx.fillText(label, W * 0.5, barY - 3.5);
