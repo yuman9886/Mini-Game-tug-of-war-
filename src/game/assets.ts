@@ -16,7 +16,7 @@ export const SPRITE_MANIFEST: SpriteAssetSpec[] = [
   { key: 'unit-red-2', path: 'assets/units/red-2.webp', displayH: 31 },
   { key: 'unit-red-3', path: 'assets/units/red-3.webp', displayH: 32 },
   { key: 'unit-red-4', path: 'assets/units/red-4.webp', displayH: 34 },
-  { key: 'unit-werewolf', path: 'assets/units/red-werewolf.webp', displayH: 46 },
+  { key: 'unit-werewolf', path: 'assets/units/red-werewolf.webp', displayH: 40 },
   // Large actors (5)
   { key: 'actor-paladin', path: 'assets/units/paladin.webp', displayH: 52 },
   { key: 'actor-archmage', path: 'assets/units/hero-archmage.webp', displayH: 58 },

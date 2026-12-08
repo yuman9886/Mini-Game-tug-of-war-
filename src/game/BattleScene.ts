@@ -8333,8 +8333,8 @@ export class BattleScene extends Phaser.Scene {
           const isCustomRed = hasCustomAsset(texKey);
           const tierScale = ru.isWerewolf
             ? hasWerewolfTex
-              ? 1.08
-              : 1.24
+              ? 1.0
+              : 1.15
             : isCustomRed
               ? ru.hp >= 4
                 ? 1.04
