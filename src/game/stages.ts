@@ -1040,7 +1040,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '거신·골렘 사냥꾼',
     getCur: (s) => countUniqueModeClears(s, (st) => isRaidStage(st) || isGolemStage(st)),
     getTarget: (t) => (t === 0 ? 1 : t * 2),
-    getReward: (t) => roundAchieveGold(600 * Math.pow(t + 1, 1.7) * Math.pow(1.48, t)),
+    getReward: (t) => roundAchieveGold(600 * Math.pow(t + 1, 1.7) * Math.pow(1.40, t)),
     formatDesc: (target) => `거신·골렘 고유 토벌 ${target.toLocaleString()}회 (하드 ×2)`,
   },
   {
