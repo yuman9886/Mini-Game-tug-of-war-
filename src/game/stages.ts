@@ -1743,7 +1743,10 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const heroLateBoost =
     1 + Math.max(0, safeSt - 25) * 0.085 + Math.max(0, safeSt - 38) * 0.11;
   const heroShrineScale =
-    (1 + Math.min(safeSt - 1, 9) * 0.16 + post10 * 0.1) * (hard ? 1.12 : 1.0) * heroLateBoost;
+    Math.pow(1.12, Math.min(safeSt - 1, 14)) *
+    (1 + Math.max(0, safeSt - 15) * 0.14) *
+    (hard ? 1.15 : 1.0) *
+    heroLateBoost;
   const turLateBoost = 1 + Math.max(0, safeSt - 20) * 0.045;
   const bombScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const ramPowerScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.28) * (hard ? 1.12 : 1);
