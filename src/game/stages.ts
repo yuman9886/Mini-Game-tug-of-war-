@@ -1536,6 +1536,12 @@ export interface SkillStats {
   snipeDmg: number;
   snipeRadius: number;
   snipeCd: number;
+  snipeBomberPct: number;
+  snipeElitePct: number;
+  snipeWolfPct: number;
+  snipeBoulderPct: number;
+  snipeBossPct: number;
+  snipeRaidPct: number;
 }
 
 export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
@@ -1554,6 +1560,12 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
       snipeDmg: 0,
       snipeRadius: 0,
       snipeCd: 0,
+      snipeBomberPct: 0,
+      snipeElitePct: 0,
+      snipeWolfPct: 0,
+      snipeBoulderPct: 0,
+      snipeBossPct: 0,
+      snipeRaidPct: 0,
     };
   }
   if (id === 'poison') {
@@ -1569,6 +1581,12 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
       snipeDmg: 0,
       snipeRadius: 0,
       snipeCd: 0,
+      snipeBomberPct: 0,
+      snipeElitePct: 0,
+      snipeWolfPct: 0,
+      snipeBoulderPct: 0,
+      snipeBossPct: 0,
+      snipeRaidPct: 0,
     };
   }
   if (id === 'snipe') {
@@ -1584,6 +1602,12 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
       snipeDmg: 12 + bonus * 3,
       snipeRadius: 42 + Math.floor(bonus * 1.5),
       snipeCd: Math.max(8.5, 11.0 - bonus * 0.28),
+      snipeBomberPct: 0.30 + bonus * 0.05,
+      snipeElitePct: 0.16 + bonus * 0.02,
+      snipeWolfPct: 0.25 + bonus * 0.03,
+      snipeBoulderPct: 0.22 + bonus * 0.025,
+      snipeBossPct: 0.04 + bonus * 0.005,
+      snipeRaidPct: 0.025 + bonus * 0.0035,
     };
   }
   return {
@@ -1598,6 +1622,12 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
     snipeDmg: 0,
     snipeRadius: 0,
     snipeCd: 0,
+    snipeBomberPct: 0,
+    snipeElitePct: 0,
+    snipeWolfPct: 0,
+    snipeBoulderPct: 0,
+    snipeBossPct: 0,
+    snipeRaidPct: 0,
   };
 }
 
@@ -1631,7 +1661,7 @@ export function getSkillDesc(id: SkillKey, lv: number): string {
     return `4초 고정 독가스 · 틱당 ${fmtNum(st.poisonTickDmg)}피해(보스 1.5배) · 쿨 ${def.cd}초`;
   }
   if (id === 'snipe') {
-    return `드래그 정밀 저격(위력 ${st.snipeDmg}·반경 ${st.snipeRadius}px) · 자폭병 ×4.5(점화취소) · 정예/돌 ×1.8 · 쿨 ${fmtNum(st.snipeCd)}초`;
+    return `드래그 정밀 저격(반경 ${st.snipeRadius}px) · 정예 ${Math.round(st.snipeElitePct * 100)}%/보스 ${(st.snipeBossPct * 100).toFixed(1)}% 추가피해 · 자폭병 점화취소 · 쿨 ${fmtNum(st.snipeCd)}초`;
   }
   const dmgNote = st.meteorBonusDmg > 0 ? `추가 피해 +${st.meteorBonusDmg}, ` : '';
   return `적 밀집군에 초대형 운석 ${st.meteorCount}연발 (${dmgNote}보스 2배 피해) · 쿨 ${def.cd}초`;
@@ -1722,11 +1752,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const isSiege = !isGolem && !isRaid && !isHero && ti === 4;
   const midRopeBoost = safeSt >= 6 ? 1.1 : 1.0;
   const siegePropScale =
-    Math.pow(1.13, Math.min(safeSt - 1, 14)) *
-    (1 + Math.max(0, safeSt - 15) * 0.16 + Math.max(0, safeSt - 25) * 0.1) *
-    (hard ? 1.15 : 1.0);
-  const catapultDmgPct = Math.max(0.042, 0.075 - Math.max(0, safeSt - 5) * 0.00095);
-  const ramDmgPct = Math.max(0.08, 0.165 - Math.max(0, safeSt - 5) * 0.0022);
+    Math.pow(1.12, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.13) * (hard ? 1.12 : 1.0);
+  const catapultDmgPct = Math.max(0.062, 0.085 - Math.max(0, safeSt - 5) * 0.00065);
+  const ramDmgPct = Math.max(0.125, 0.18 - Math.max(0, safeSt - 5) * 0.0015);
   const bombLateScale =
     safeSt <= 4
       ? 1.0
@@ -1736,13 +1764,11 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const castleLateBoost =
     safeSt <= 10
       ? 1.0
-      : 1 +
-        Math.max(0, safeSt - 10) * 0.045 +
-        Math.max(0, safeSt - 20) * 0.065 +
-        Math.max(0, safeSt - 29) * 0.09;
+      : 1 + Math.max(0, safeSt - 10) * 0.03 + Math.max(0, safeSt - 20) * 0.035 + Math.max(0, safeSt - 30) * 0.045;
   const baseCastleHp = (420 + safeSt * 85) * (hard ? 1.3 : 1) * (1 + post10 * 0.12) * (cardEra ? 1.35 : 1);
   const castleMaxHp = Math.round(baseCastleHp * castleLateBoost);
   const castleGoldRate = 0.08 / castleLateBoost;
+  const siegeBossRelief = isSiege ? 0.8 : 1.0;
   const raidBossHp = Math.round(
     (480 + safeSt * 100 + Math.max(0, safeSt - 10) * 115 + Math.max(0, safeSt - 25) * 90) * (hard ? 1.25 : 1.0),
   );
@@ -1770,7 +1796,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   return {
     ti,
     neck: 3,
-    van: Math.round((isGolem ? 6 : isRaid ? 4 : isHero ? 12 : ti === 4 ? 22 : 28) * volScale),
+    van: Math.round((isGolem ? 6 : isRaid ? 4 : isHero ? 12 : ti === 4 ? 18 : 28) * volScale),
     baseRate: Math.round(
       (isGolem
         ? 1.8
@@ -1786,7 +1812,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
                   ? 11.5
                   : ti === 3
                     ? 11.0
-                    : 10.0) * volScale,
+                    : ti === 4
+                      ? 8.8
+                      : 10.0) * volScale,
     ),
     peakRate: Math.round(
       (isGolem
@@ -1803,7 +1831,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
                   ? 33
                   : ti === 3
                     ? 34
-                    : 30) * volScale,
+                    : ti === 4
+                      ? 25.5
+                      : 30) * volScale,
     ),
     duration: isGolem ? 60 : isRaid ? 45 : isHero ? 36 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
     hard,
@@ -1823,9 +1853,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     raidBossHp,
     castleMaxHp,
     castleGoldRate,
-    catapultHp: Math.round(17 * siegePropScale),
+    catapultHp: Math.round(16 * siegePropScale),
     catapultCastleDmg: Math.max(30, Math.round(castleMaxHp * catapultDmgPct)),
-    ramChargeMax: Math.round(23 * siegePropScale),
+    ramChargeMax: Math.round(21 * siegePropScale),
     ramHp: Math.round(52 * ramPowerScale),
     ramCastleDmg: Math.max(60, Math.round(castleMaxHp * ramDmgPct)),
     eliteInterval: isHero && baseEliteInterval > 0 ? Math.max(2.2, baseEliteInterval * 0.8) : baseEliteInterval,
@@ -1845,7 +1875,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
         (1 + post10 * 0.18) *
         (cardEra ? 1.32 : 1) *
         earlyBossBoost *
-        normalBossBoost,
+        normalBossBoost *
+        siegeBossRelief,
     ),
     overlordHp: Math.round(
       (20 + safeSt * 6) *
@@ -1853,7 +1884,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
         (1 + post10 * 0.2) *
         (cardEra ? 1.32 : 1) *
         earlyBossBoost *
-        normalBossBoost,
+        normalBossBoost *
+        siegeBossRelief,
     ),
     finalBossType: safeSt % 3 === 1 ? 'behemoth' : safeSt % 3 === 2 ? 'summoner' : 'overlord',
     cHP: isHero ? 0 : Math.round(baseCenterHp * topRopeScale * midRopeBoost),

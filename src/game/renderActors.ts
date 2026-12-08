@@ -965,7 +965,7 @@ export function drawSiegeCastle(ctx: CanvasRenderingContext2D, st: CastleRenderS
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 2.6;
     const label = guarded
-      ? `🛡️ 보스 수호(-45%) · 성채 ${formatCompactNum(Math.max(0, Math.ceil(st.castleHP)))} / ${formatCompactNum(Math.max(0, Math.ceil(st.castleMaxHP)))}`
+      ? `🛡️ 보스 수호(-25%) · 성채 ${formatCompactNum(Math.max(0, Math.ceil(st.castleHP)))} / ${formatCompactNum(Math.max(0, Math.ceil(st.castleMaxHP)))}`
       : `🏰 적 성채 ${formatCompactNum(Math.max(0, Math.ceil(st.castleHP)))} / ${formatCompactNum(Math.max(0, Math.ceil(st.castleMaxHP)))}`;
     ctx.strokeText(label, W * 0.5, barY - 3.5);
     ctx.fillStyle = guarded ? '#c084fc' : '#fef08a';

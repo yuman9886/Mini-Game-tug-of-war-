@@ -3208,18 +3208,44 @@ $id('lobbyTitleTap')?.addEventListener('click', () => {
 let lastTap = 0;
 let snipeSuppressClickUntil = 0;
 {
-  let ses: { pointerId: number; startX: number; startY: number; slotIdx: number; isTouch: boolean } | null = null;
+  let ses: {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+    slotIdx: number;
+    isTouch: boolean;
+    btn: HTMLElement;
+  } | null = null;
   let snipeDragging = false;
-  const endSnipe = (e: PointerEvent, fire: boolean): void => {
-    if (!ses || e.pointerId !== ses.pointerId) return;
-    const slot = ses.slotIdx;
-    const btn = $id(`skillBtn${slot}`);
+  let holdTimer: number | null = null;
+  const clearHoldTimer = (): void => {
+    if (holdTimer !== null) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  };
+  const beginDrag = (): void => {
+    if (!ses || snipeDragging) return;
+    clearHoldTimer();
+    snipeDragging = true;
+    ses.btn.classList.add('is-dragging');
+  };
+  const finishSnipe = (fire: boolean): void => {
+    if (!ses) return;
+    const cur = ses;
+    clearHoldTimer();
+    try {
+      cur.btn.releasePointerCapture(cur.pointerId);
+    } catch {}
+    battleScene.setSnipeHold(false);
     if (snipeDragging) {
-      snipeSuppressClickUntil = Date.now() + 260;
-      btn?.classList.remove('is-dragging');
+      snipeSuppressClickUntil = Date.now() + 300;
+      cur.btn.classList.remove('is-dragging');
       if (fire && battleScene.isSnipeAimValid()) {
         const pt = battleScene.getSnipeAimCoords();
-        battleScene.fireSnipeAt(slot, pt.x, pt.y, true);
+        battleScene.fireSnipeAt(cur.slotIdx, pt.x, pt.y, true);
       } else {
         battleScene.cancelSnipeAim();
         showToast('🎯 저격 조준 취소');
@@ -3228,25 +3254,73 @@ let snipeSuppressClickUntil = 0;
     ses = null;
     snipeDragging = false;
   };
-  for (let i = 0; i < 2; i++) {
-    $id(`skillBtn${i}`)?.addEventListener('pointerdown', (e) => {
-      if (S.equippedSkills[i] !== 'snipe' || !battleScene.canStartSnipeDrag(i)) return;
-      ses = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, slotIdx: i, isTouch: e.pointerType === 'touch' };
-      snipeDragging = false;
-      e.stopPropagation();
-    });
-  }
-  window.addEventListener('pointermove', (e) => {
+  const onMove = (e: PointerEvent): void => {
     if (!ses || e.pointerId !== ses.pointerId) return;
-    if (!snipeDragging) {
-      if (Math.hypot(e.clientX - ses.startX, e.clientY - ses.startY) < 10) return;
-      snipeDragging = true;
-      $id(`skillBtn${ses.slotIdx}`)?.classList.add('is-dragging');
-    }
-    battleScene.updateSnipeAim(e.clientX, e.clientY, ses.isTouch);
-  });
-  window.addEventListener('pointerup', (e) => endSnipe(e, true));
-  window.addEventListener('pointercancel', (e) => endSnipe(e, false));
+    e.preventDefault();
+    ses.curX = e.clientX;
+    ses.curY = e.clientY;
+    if (!snipeDragging && Math.hypot(e.clientX - ses.startX, e.clientY - ses.startY) >= 6) beginDrag();
+    if (snipeDragging) battleScene.updateSnipeAim(e.clientX, e.clientY, ses.isTouch);
+  };
+  const onEnd = (e: PointerEvent, fire: boolean): void => {
+    if (!ses || e.pointerId !== ses.pointerId) return;
+    finishSnipe(fire);
+  };
+  for (let i = 0; i < 2; i++) {
+    const btn = $id(`skillBtn${i}`);
+    if (!btn) continue;
+    btn.addEventListener('pointerdown', (e) => {
+      if (S.equippedSkills[i] !== 'snipe' || !battleScene.canStartSnipeDrag(i)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        btn.setPointerCapture(e.pointerId);
+      } catch {}
+      battleScene.setSnipeHold(true);
+      clearHoldTimer();
+      snipeDragging = false;
+      const cur = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        curX: e.clientX,
+        curY: e.clientY,
+        slotIdx: i,
+        isTouch: e.pointerType === 'touch',
+        btn,
+      };
+      ses = cur;
+      holdTimer = window.setTimeout(() => {
+        holdTimer = null;
+        if (ses !== cur || snipeDragging) return;
+        beginDrag();
+        battleScene.updateSnipeAim(cur.curX, cur.curY, cur.isTouch);
+      }, 160);
+    });
+    btn.addEventListener('pointermove', (e) => {
+      e.stopPropagation();
+      onMove(e);
+    });
+    btn.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      onEnd(e, true);
+    });
+    btn.addEventListener('pointercancel', (e) => {
+      e.stopPropagation();
+      onEnd(e, false);
+    });
+    btn.addEventListener(
+      'touchmove',
+      (e) => {
+        if (ses) e.preventDefault();
+      },
+      { passive: false },
+    );
+  }
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', (e) => onEnd(e, true));
+  window.addEventListener('pointercancel', (e) => onEnd(e, false));
+  window.addEventListener('blur', () => finishSnipe(false));
 }
 document.addEventListener('click', (e) => {
   const target = e.target as HTMLElement | null;

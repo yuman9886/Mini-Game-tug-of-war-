@@ -956,10 +956,18 @@ button:active {
     0 4px 0 #090e1a;
 }
 
+#skillDock,
+.skill-orb {
+  touch-action: none !important;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .skill-orb.is-dragging {
-  transform: scale(1.12);
-  opacity: 0.72;
-  box-shadow: 0 0 22px #f43f5e;
+  transform: scale(1.12) !important;
+  opacity: 0.78;
+  box-shadow: 0 0 24px #f43f5e;
 }
 
 .sk-fire,

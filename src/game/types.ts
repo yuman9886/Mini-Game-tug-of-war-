@@ -251,6 +251,7 @@ export interface PendingSnipeFx {
   baseDmg: number;
   radius: number;
   evolved: boolean;
+  pctScale: number;
 }
 
 export interface HudSkillState {
