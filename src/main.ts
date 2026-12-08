@@ -72,6 +72,7 @@ import {
   GEM_PENDING_SEC,
   AD_REWARD_ENABLED,
   syncPowerGems,
+  settlePendingGem,
   consumePowerGem,
   refillPowerGemsFull,
   formatGemTimer,
@@ -181,16 +182,17 @@ function save(): void {
   writeSave(S);
 }
 
-const initGemSync = syncPowerGems(S);
 let f5GemDeducted = false;
+let bootOfflineRecovered = 0;
 if (S.gemPending) {
-  S.gemPending = false;
-  if (consumePowerGem(S)) {
-    f5GemDeducted = true;
-  }
+  const settled = settlePendingGem(S);
+  f5GemDeducted = settled.deducted && settled.recoveredAfter === 0;
+  bootOfflineRecovered = settled.recoveredAfter;
   save();
-} else if (initGemSync.changed) {
-  save();
+} else {
+  const initGemSync = syncPowerGems(S);
+  bootOfflineRecovered = initGemSync.gained;
+  if (initGemSync.changed) save();
 }
 
 function clearTimers(): void {
@@ -605,9 +607,12 @@ function renderGemModal(st: PowerGemSyncResult): void {
   }
 }
 
-function syncGemUI(): void {
+function syncGemUI(notifyGain = false): void {
   const st = syncPowerGems(S);
   if (st.changed) save();
+  if (notifyGain && st.gained > 0) {
+    showToast(`💎 파워젬 +${st.gained} 충전되었습니다! (${st.gems}/${MAX_POWER_GEMS})`);
+  }
 
   const barEl = $id('gemBar');
   const iconsEl = $id('gemBarIcons');
@@ -647,6 +652,11 @@ function syncGemUI(): void {
         resMain.textContent = '⚔️ 다시 도전';
         resMain.className = 'b-gold';
       }
+    }
+    const badge = $id('resGemBadge');
+    if (badge && badge.classList.contains('is-loss') && st.gems >= 1 && (st.gained > 0 || badge.textContent?.includes('남은 0/'))) {
+      badge.textContent = `💎 파워젬 회복됨 (현재 ${st.gems}/${MAX_POWER_GEMS})`;
+      badge.className = 'res-gem-badge is-safe';
     }
   }
 
@@ -1200,6 +1210,7 @@ function handleFinish(res: BattleResult): void {
   sfx.setBgmTrack('lobby');
 
   S.gemPending = false;
+  S.gemPendingAt = 0;
   syncPowerGems(S);
   if (!res.win) {
     consumePowerGem(S);
@@ -1327,6 +1338,7 @@ const battleScene = new BattleScene({
   onGemPendingArm: () => {
     if (!S.gemPending) {
       S.gemPending = true;
+      S.gemPendingAt = Date.now();
       save();
     }
   },
@@ -2296,6 +2308,7 @@ const actions: Record<string, () => void> = {
     enterDevSandbox(S);
     refillPowerGemsFull(S);
     S.gemPending = false;
+    S.gemPendingAt = 0;
     save();
     syncUI();
     syncDevUI();
@@ -2306,6 +2319,7 @@ const actions: Record<string, () => void> = {
     S.powerGems = 0;
     S.gemUpdatedAt = Date.now();
     S.gemPending = false;
+    S.gemPendingAt = 0;
     save();
     syncUI();
     syncDevUI();
@@ -2498,6 +2512,7 @@ const actions: Record<string, () => void> = {
   pauseRestart: () => {
     const elapsedBattle = battleScene.getBattleTimeSec();
     S.gemPending = false;
+    S.gemPendingAt = 0;
     if (elapsedBattle > GEM_PENDING_SEC) {
       consumePowerGem(S);
       save();
@@ -2693,6 +2708,7 @@ const actions: Record<string, () => void> = {
   retreat: () => {
     const elapsedBattle = battleScene.getBattleTimeSec();
     S.gemPending = false;
+    S.gemPendingAt = 0;
     if (elapsedBattle > GEM_PENDING_SEC) {
       consumePowerGem(S);
       showToast('💎 중도 후퇴로 파워젬 1개가 소모되었습니다.');
@@ -3142,9 +3158,32 @@ window.addEventListener('pointercancel', () => {
 });
 window.addEventListener('scroll', hideIconPopover, true);
 window.addEventListener('blur', hideIconPopover);
+function flushGemBeforeHide(): void {
+  if (S.gemPending) S.gemPendingAt = Date.now();
+  syncPowerGems(S);
+  save();
+}
+function syncGemFromResume(fromStorage = false): void {
+  if (!isDevSandbox()) {
+    const disk = loadSave();
+    if (disk.powerGems !== S.powerGems || disk.gemUpdatedAt !== S.gemUpdatedAt) {
+      S.powerGems = disk.powerGems;
+      S.gemUpdatedAt = disk.gemUpdatedAt;
+    }
+  }
+  void fromStorage;
+  syncGemUI(true);
+}
 document.addEventListener('visibilitychange', () => {
   sfx.setBgmPausedByVisibility(document.hidden);
-  if (!document.hidden) syncGemUI();
+  if (document.hidden) flushGemBeforeHide();
+  else syncGemFromResume(false);
+});
+window.addEventListener('pagehide', () => flushGemBeforeHide());
+window.addEventListener('pageshow', () => syncGemFromResume(false));
+window.addEventListener('focus', () => syncGemFromResume(false));
+window.addEventListener('storage', (e) => {
+  if (e.key === 'top_lords_timber_v7') syncGemFromResume(true);
 });
 window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
 
@@ -3152,7 +3191,9 @@ showPortal();
 syncUI();
 syncDevUI();
 window.setInterval(syncGemUI, 1000);
-if (f5GemDeducted) {
+if (bootOfflineRecovered > 0) {
+  showToast(`💎 자리를 비운 동안 파워젬 +${bootOfflineRecovered} 충전! (${S.powerGems}/${MAX_POWER_GEMS})`);
+} else if (f5GemDeducted) {
   showToast('💎 이전 전투 비정상 종료로 파워젬 1개가 차감되었습니다.');
 }
 

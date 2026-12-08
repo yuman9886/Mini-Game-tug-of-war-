@@ -492,6 +492,7 @@ export interface SaveData {
   powerGems: number;
   gemUpdatedAt: number;
   gemPending: boolean;
+  gemPendingAt: number;
 }
 
 export interface ThemeInfo {
@@ -929,6 +930,7 @@ export function defaultSave(): SaveData {
     powerGems: 3,
     gemUpdatedAt: 0,
     gemPending: false,
+    gemPendingAt: 0,
   };
 }
 
@@ -1227,6 +1229,8 @@ export function loadSave(): SaveData {
       const rawGemTs = Number(raw.gemUpdatedAt);
       s.gemUpdatedAt = Number.isFinite(rawGemTs) && rawGemTs >= 0 ? Math.floor(rawGemTs) : 0;
       s.gemPending = Boolean(raw.gemPending);
+      const rawPendingAt = Number(raw.gemPendingAt);
+      s.gemPendingAt = Number.isFinite(rawPendingAt) && rawPendingAt > 0 ? Math.floor(rawPendingAt) : 0;
     }
   } catch {
     // ignore corrupted save

@@ -10,7 +10,10 @@ export interface PowerGemSyncResult {
   nextMs: number;
   fullMs: number;
   changed: boolean;
+  gained: number;
 }
+
+const CLOCK_SKEW_TOLERANCE_MS = 60_000;
 
 export function syncPowerGems(s: SaveData, now = Date.now()): PowerGemSyncResult {
   let changed = false;
@@ -28,11 +31,11 @@ export function syncPowerGems(s: SaveData, now = Date.now()): PowerGemSyncResult
       s.gemUpdatedAt = 0;
       changed = true;
     }
-    return { gems: MAX_POWER_GEMS, nextMs: 0, fullMs: 0, changed };
+    return { gems: MAX_POWER_GEMS, nextMs: 0, fullMs: 0, changed, gained: 0 };
   }
 
   const rawTs = Number(s.gemUpdatedAt);
-  if (!Number.isFinite(rawTs) || rawTs <= 0 || rawTs > now) {
+  if (!Number.isFinite(rawTs) || rawTs <= 0 || rawTs > now + CLOCK_SKEW_TOLERANCE_MS) {
     s.gemUpdatedAt = now;
     changed = true;
   }
@@ -53,7 +56,22 @@ export function syncPowerGems(s: SaveData, now = Date.now()): PowerGemSyncResult
   const fullMs =
     s.powerGems >= MAX_POWER_GEMS ? 0 : nextMs + Math.max(0, MAX_POWER_GEMS - 1 - s.powerGems) * GEM_REFILL_MS;
 
-  return { gems: s.powerGems, nextMs, fullMs, changed };
+  return { gems: s.powerGems, nextMs, fullMs, changed, gained };
+}
+
+export function settlePendingGem(
+  s: SaveData,
+  now = Date.now(),
+): { deducted: boolean; recoveredAfter: number } {
+  if (!s.gemPending) return { deducted: false, recoveredAfter: 0 };
+  s.gemPending = false;
+  const rawAt = Number(s.gemPendingAt);
+  const pendingAt =
+    Number.isFinite(rawAt) && rawAt > 0 && rawAt <= now + CLOCK_SKEW_TOLERANCE_MS ? Math.min(rawAt, now) : now;
+  s.gemPendingAt = 0;
+  const deducted = consumePowerGem(s, pendingAt);
+  const after = syncPowerGems(s, now);
+  return { deducted, recoveredAfter: after.gained };
 }
 
 export function consumePowerGem(s: SaveData, now = Date.now()): boolean {
