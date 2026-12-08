@@ -954,9 +954,28 @@ export function totalStars(s: SaveData): number {
 
 export const ACHIEVE_MAX_TIER = 999;
 
+export function isSiegeStage(st: number): boolean {
+  const safeSt = Math.max(1, Math.floor(st));
+  if (isGolemStage(safeSt) || isRaidStage(safeSt) || isHeroStage(safeSt)) return false;
+  return (safeSt - 1) % 5 === 4;
+}
+
+function countUniqueModeClears(s: SaveData, pred: (st: number) => boolean): number {
+  let sum = 0;
+  for (const [k, v] of Object.entries(s.stars ?? {})) {
+    const st = Number(k);
+    const stars = Math.floor(Number(v) || 0);
+    if (!Number.isFinite(st) || st < 1 || stars < 1 || !pred(st)) continue;
+    sum += stars >= 2 ? 2 : 1; // ★(표준) = 1점, ★★~★★★(하드코어) = 2점
+  }
+  return sum;
+}
+
 function roundAchieveGold(v: number): number {
-  const step = v < 1000 ? 50 : 100;
-  return Math.round(v / step) * step;
+  if (Number.isNaN(v) || v <= 0) return 0;
+  const capped = !Number.isFinite(v) ? 1e15 : Math.min(1e15, v);
+  const step = capped < 1_000 ? 50 : capped < 100_000 ? 100 : capped < 10_000_000 ? 1_000 : 10_000;
+  return Math.round(capped / step) * step;
 }
 
 export interface AchieveTrackDef {
@@ -976,7 +995,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '스테이지 정복',
     getCur: (s) => Math.max(0, s.unlocked - 1),
     getTarget: (t) => (t + 1) * 5,
-    getReward: (t) => roundAchieveGold(200 * Math.pow(t + 1, 2.05)),
+    getReward: (t) => roundAchieveGold(500 * Math.pow(t + 1, 2) * Math.pow(1.32, t)),
     formatDesc: (target) => `STAGE ${target} 클리어`,
   },
   {
@@ -985,7 +1004,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '별빛 수확자',
     getCur: (s) => totalStars(s),
     getTarget: (t) => (t + 1) * 10,
-    getReward: (t) => roundAchieveGold(300 * Math.pow(t + 1, 2)),
+    getReward: (t) => roundAchieveGold(600 * Math.pow(t + 1, 1.85) * Math.pow(1.24, t)),
     formatDesc: (target) => `누적 별점 ${target.toLocaleString()}개 달성`,
   },
   {
@@ -994,7 +1013,7 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '적군 섬멸',
     getCur: (s) => s.stats?.totalKills ?? 0,
     getTarget: (t) => 1000 + 1250 * t + 250 * t * t,
-    getReward: (t) => roundAchieveGold(200 + 350 * t + 220 * t * t),
+    getReward: (t) => roundAchieveGold((200 + 350 * t + 220 * t * t) * Math.pow(1.06, t)),
     formatDesc: (target) => `누적 적군 ${target.toLocaleString()}명 격파`,
   },
   {
@@ -1003,35 +1022,35 @@ export const ACHIEVE_TRACKS: AchieveTrackDef[] = [
     name: '보스 슬레이어',
     getCur: (s) => s.stats?.bossKills ?? 0,
     getTarget: (t) => (5 * (t + 1) * (t + 2)) / 2,
-    getReward: (t) => roundAchieveGold(250 + 450 * t + 250 * t * t),
+    getReward: (t) => roundAchieveGold(350 * Math.pow(t + 1, 1.7) * Math.pow(1.48, t)),
     formatDesc: (target) => `누적 보스급 ${target.toLocaleString()}기 토벌`,
   },
   {
     id: 'siege',
     icon: '🏰',
     name: '공성 파괴자',
-    getCur: (s) => s.stats?.siegeClears ?? 0,
-    getTarget: (t) => ((t + 1) * (t + 2)) / 2,
-    getReward: (t) => roundAchieveGold(250 + 500 * t + 280 * t * t),
-    formatDesc: (target) => `황제 성채 공성전 ${target.toLocaleString()}회 승리`,
+    getCur: (s) => countUniqueModeClears(s, isSiegeStage),
+    getTarget: (t) => (t === 0 ? 1 : t * 2),
+    getReward: (t) => roundAchieveGold(450 * Math.pow(t + 1, 1.7) * Math.pow(1.48, t)),
+    formatDesc: (target) => `공성전 고유 클리어 ${target.toLocaleString()}회 (하드 ×2)`,
   },
   {
     id: 'raid',
     icon: '👑',
-    name: '거신 사냥꾼',
-    getCur: (s) => s.stats?.raidClears ?? 0,
-    getTarget: (t) => ((t + 1) * (t + 2)) / 2,
-    getReward: (t) => roundAchieveGold(350 + 600 * t + 320 * t * t),
-    formatDesc: (target) => `심연의 수호 거신 레이드 ${target.toLocaleString()}회 승리`,
+    name: '거신·골렘 사냥꾼',
+    getCur: (s) => countUniqueModeClears(s, (st) => isRaidStage(st) || isGolemStage(st)),
+    getTarget: (t) => (t === 0 ? 1 : t * 2),
+    getReward: (t) => roundAchieveGold(600 * Math.pow(t + 1, 1.7) * Math.pow(1.48, t)),
+    formatDesc: (target) => `거신·골렘 고유 토벌 ${target.toLocaleString()}회 (하드 ×2)`,
   },
   {
     id: 'hero',
     icon: '🔱',
     name: '영웅단 사령관',
-    getCur: (s) => s.stats?.heroClears ?? 0,
-    getTarget: (t) => ((t + 1) * (t + 2)) / 2,
-    getReward: (t) => roundAchieveGold(450 + 700 * t + 360 * t * t),
-    formatDesc: (target) => `왕실 영웅단 결전 ${target.toLocaleString()}회 승리`,
+    getCur: (s) => countUniqueModeClears(s, isHeroStage),
+    getTarget: (t) => (t === 0 ? 1 : t * 2),
+    getReward: (t) => roundAchieveGold(750 * Math.pow(t + 1, 1.7) * Math.pow(1.68, t)),
+    formatDesc: (target) => `영웅단 고유 결전 ${target.toLocaleString()}회 (하드 ×2)`,
   },
 ];
 

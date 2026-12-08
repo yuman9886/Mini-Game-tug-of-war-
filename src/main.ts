@@ -1331,7 +1331,7 @@ function handleFinish(res: BattleResult): void {
     S.stats.bossKills += Math.max(0, Math.floor(res.bossKills || 0));
     if (res.win) {
       if (res.isSiege) S.stats.siegeClears++;
-      if (res.isRaid) S.stats.raidClears++;
+      if (res.isRaid || res.isGolemStage) S.stats.raidClears++;
       if (res.isHeroStage) S.stats.heroClears++;
     }
   }
@@ -2272,7 +2272,7 @@ function renderCodex(resetScroll = false): void {
         <div class="codex-stat-cell"><span class="codex-stat-lbl">💀 누적 처치</span><span class="codex-stat-val">${formatCompactNum(S.stats?.totalKills ?? 0)}명</span></div>
         <div class="codex-stat-cell"><span class="codex-stat-lbl">👹 보스 토벌</span><span class="codex-stat-val">${formatCompactNum(S.stats?.bossKills ?? 0)}기</span></div>
         <div class="codex-stat-cell"><span class="codex-stat-lbl">🏰 공성전 승리</span><span class="codex-stat-val">${(S.stats?.siegeClears ?? 0).toLocaleString()}회</span></div>
-        <div class="codex-stat-cell"><span class="codex-stat-lbl">👑 거신 레이드</span><span class="codex-stat-val">${(S.stats?.raidClears ?? 0).toLocaleString()}회</span></div>
+        <div class="codex-stat-cell"><span class="codex-stat-lbl">👑 거신·골렘 토벌</span><span class="codex-stat-val">${(S.stats?.raidClears ?? 0).toLocaleString()}회</span></div>
         <div class="codex-stat-cell"><span class="codex-stat-lbl">🔱 영웅단 결전</span><span class="codex-stat-val">${(S.stats?.heroClears ?? 0).toLocaleString()}회</span></div>
         <div class="codex-stat-cell"><span class="codex-stat-lbl">⭐ 3성 완벽 방어</span><span class="codex-stat-val">${threeStarCount.toLocaleString()}개</span></div>
       </div>
