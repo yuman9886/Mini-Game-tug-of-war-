@@ -96,6 +96,8 @@ import {
   submitScore,
   fetchLeaderboard,
   fetchRemoteResetEpoch,
+  fetchRemoteInfiniteGems,
+  setRemoteInfiniteGems,
 } from './game/leaderboard';
 import {
   isDevUrlFlag,
@@ -182,6 +184,10 @@ function save(): void {
   writeSave(S);
 }
 
+let globalInfiniteGems = false;
+let globalInfGemBusy = false;
+let lastGlobalInfGemFetchAt = 0;
+const DEV_ADMIN_PIN_KEY = 'cannon_rush_dev_admin_pin_v1';
 let f5GemDeducted = false;
 let bootOfflineRecovered = 0;
 if (S.gemPending) {
@@ -562,7 +568,45 @@ function renderGemIcon(full: boolean, cls = 'gem-ic-img'): string {
   return `<img class="${cls}" src="${uiAssetUrl(file)}" alt="" onerror="this.style.display='none';this.nextElementSibling?.classList.remove('hidden')" />${fb}`;
 }
 
+async function refreshGlobalInfiniteGems(force = false, notifyChange = false): Promise<void> {
+  if (!force && Date.now() - lastGlobalInfGemFetchAt < 20_000) return;
+  lastGlobalInfGemFetchAt = Date.now();
+  const remote = await fetchRemoteInfiniteGems();
+  if (remote === null) return;
+  const changed = remote !== globalInfiniteGems;
+  globalInfiniteGems = remote;
+  if (changed) {
+    syncGemUI();
+    syncDevUI();
+    if (notifyChange) {
+      showToast(remote ? '♾️ 전체 이용자 파워젬 무한 이벤트가 시작되었습니다!' : '💎 파워젬 무한 이벤트가 종료되었습니다.');
+    }
+  } else {
+    syncDevUI();
+  }
+}
+
 function renderGemModal(st: PowerGemSyncResult): void {
+  if (globalInfiniteGems) {
+    const slotsInf = $id('gemModalSlots');
+    if (slotsInf) {
+      const h: string[] = [];
+      for (let i = 0; i < MAX_POWER_GEMS; i++) {
+        h.push(`<div class="gem-slot is-full">${renderGemIcon(true, 'gem-ic-lg')}</div>`);
+      }
+      slotsInf.innerHTML = h.join('');
+    }
+    setText('gemModalTimer', '🎉 이벤트 진행 중! 전체 이용자 파워젬 무한 (무소모)');
+    const adInf = $id('btnAdRefillGem') as HTMLButtonElement | null;
+    if (adInf) {
+      const lbl = adInf.firstElementChild as HTMLElement | null;
+      if (lbl) lbl.textContent = '♾️ 현재 파워젬 무한 이벤트 중';
+      adInf.className = 'b-off gem-ad-btn';
+      adInf.disabled = true;
+    }
+    $id('gemAdSoonTag')?.classList.add('hidden');
+    return;
+  }
   const slotsEl = $id('gemModalSlots');
   if (slotsEl) {
     const pct =
@@ -619,20 +663,29 @@ function syncGemUI(notifyGain = false): void {
   if (iconsEl) {
     let html = '';
     for (let i = 0; i < MAX_POWER_GEMS; i++) {
-      html += renderGemIcon(i < st.gems, 'gem-ic-img');
+      html += renderGemIcon(globalInfiniteGems || i < st.gems, 'gem-ic-img');
     }
-    if (iconsEl.dataset.gems !== String(st.gems)) {
-      iconsEl.dataset.gems = String(st.gems);
+    const gkey = globalInfiniteGems ? 'inf' : String(st.gems);
+    if (iconsEl.dataset.gems !== gkey) {
+      iconsEl.dataset.gems = gkey;
       iconsEl.innerHTML = html;
     }
   }
-  setText('gemBarTimer', st.gems >= MAX_POWER_GEMS ? 'MAX' : formatGemTimer(st.nextMs));
-  setText('gemBarPlus', st.gems <= 0 ? '충전' : '+');
-  barEl?.classList.toggle('is-empty', st.gems <= 0);
+  if (globalInfiniteGems) {
+    setText('gemBarTimer', '♾️ 무한');
+    setText('gemBarPlus', 'EVENT');
+    barEl?.classList.remove('is-empty');
+    barEl?.classList.add('is-infinite');
+  } else {
+    barEl?.classList.remove('is-infinite');
+    setText('gemBarTimer', st.gems >= MAX_POWER_GEMS ? 'MAX' : formatGemTimer(st.nextMs));
+    setText('gemBarPlus', st.gems <= 0 ? '충전' : '+');
+    barEl?.classList.toggle('is-empty', st.gems <= 0);
+  }
 
   const startBtn = $id('btnStartGame');
   if (startBtn) {
-    if (st.gems <= 0) {
+    if (!globalInfiniteGems && st.gems <= 0) {
       startBtn.textContent = `💎 파워젬 부족 (${formatGemTimer(st.nextMs)}) · 충전`;
       startBtn.className = 'b-red';
     } else {
@@ -645,7 +698,7 @@ function syncGemUI(notifyGain = false): void {
   if (resModal && !resModal.classList.contains('hidden') && !lastWin) {
     const resMain = $id('btnResMain');
     if (resMain) {
-      if (st.gems <= 0) {
+      if (!globalInfiniteGems && st.gems <= 0) {
         resMain.textContent = `💎 파워젬 충전 (${formatGemTimer(st.nextMs)})`;
         resMain.className = 'b-red';
       } else {
@@ -1212,7 +1265,7 @@ function handleFinish(res: BattleResult): void {
   S.gemPending = false;
   S.gemPendingAt = 0;
   syncPowerGems(S);
-  if (!res.win) {
+  if (!res.win && !globalInfiniteGems) {
     consumePowerGem(S);
   }
 
@@ -1298,7 +1351,10 @@ function handleFinish(res: BattleResult): void {
   );
   const resGemBadge = $id('resGemBadge');
   if (resGemBadge) {
-    if (res.win) {
+    if (globalInfiniteGems) {
+      resGemBadge.textContent = '♾️ 이벤트 · 파워젬 무한 적용중';
+      resGemBadge.className = 'res-gem-badge is-safe';
+    } else if (res.win) {
       resGemBadge.textContent = `💎 승리 보너스 · 파워젬 보존 (${S.powerGems}/${MAX_POWER_GEMS})`;
       resGemBadge.className = 'res-gem-badge is-safe';
     } else {
@@ -1336,7 +1392,7 @@ const battleScene = new BattleScene({
   onMutatorsChange: renderHudMutatorChips,
   onBriefing: showBriefModal,
   onGemPendingArm: () => {
-    if (!S.gemPending) {
+    if (!globalInfiniteGems && !S.gemPending) {
       S.gemPending = true;
       S.gemPendingAt = Date.now();
       save();
@@ -2178,7 +2234,7 @@ function renderCodex(resetScroll = false): void {
 function launchBattleNow(): void {
   const gateSt = syncPowerGems(S);
   if (gateSt.changed) save();
-  if (gateSt.gems <= 0) {
+  if (!globalInfiniteGems && gateSt.gems <= 0) {
     $id('gimmickModal')?.classList.add('hidden');
     $id('resultModal')?.classList.add('hidden');
     $id('pauseModal')?.classList.add('hidden');
@@ -2304,6 +2360,39 @@ const actions: Record<string, () => void> = {
         adRefillBusy = false;
       });
   },
+  devToggleGlobalInfGems: () => {
+    if (globalInfGemBusy) return;
+    let pin = sessionStorage.getItem(DEV_ADMIN_PIN_KEY) ?? '';
+    if (!pin) {
+      pin = window.prompt('전체 이용자 파워젬 무한 모드를 변경하려면 관리자 비밀번호를 입력하세요:') ?? '';
+      if (!pin) return;
+    }
+    const targetEnabled = !globalInfiniteGems;
+    globalInfGemBusy = true;
+    syncDevUI();
+    void setRemoteInfiniteGems(targetEnabled, pin)
+      .then((res) => {
+        if (res.ok) {
+          sessionStorage.setItem(DEV_ADMIN_PIN_KEY, pin);
+          globalInfiniteGems = targetEnabled;
+          lastGlobalInfGemFetchAt = Date.now();
+          syncGemUI();
+          syncDevUI();
+          showToast(targetEnabled ? '🌐 전체 이용자 파워젬 무한 모드 ON!' : '🌐 전체 이용자 파워젬 무한 모드 OFF!');
+        } else if (res.reason === 'auth') {
+          sessionStorage.removeItem(DEV_ADMIN_PIN_KEY);
+          showToast('❌ 관리자 비밀번호가 올바르지 않습니다.');
+        } else if (res.reason === 'missing_rpc') {
+          showToast('⚠️ Supabase에 set_global_infinite_gems RPC를 먼저 등록해 주세요.');
+        } else {
+          showToast('⚠️ 서버 연결 실패 (잠시 후 다시 시도해 주세요)');
+        }
+      })
+      .finally(() => {
+        globalInfGemBusy = false;
+        syncDevUI();
+      });
+  },
   devGemFull: () => {
     enterDevSandbox(S);
     refillPowerGemsFull(S);
@@ -2385,7 +2474,7 @@ const actions: Record<string, () => void> = {
   gimmickStart: () => {
     const st = syncPowerGems(S);
     if (st.changed) save();
-    if (st.gems <= 0) {
+    if (!globalInfiniteGems && st.gems <= 0) {
       pendingGimmickKeys = [];
       hideIconPopover();
       $id('gimmickModal')?.classList.add('hidden');
@@ -2493,7 +2582,10 @@ const actions: Record<string, () => void> = {
     if (next) {
       const note = $id('pauseGemNote');
       if (note) {
-        if (battleScene.getBattleTimeSec() > GEM_PENDING_SEC) {
+        if (globalInfiniteGems) {
+          note.textContent = '♾️ 이벤트 · 파워젬 무한 적용중 (무소모)';
+          note.className = 'pause-gem-note is-safe';
+        } else if (battleScene.getBattleTimeSec() > GEM_PENDING_SEC) {
           note.textContent = '⚠️ 3초 이후 후퇴/재시작 시 파워젬 1개 소모';
           note.className = 'pause-gem-note is-warn';
         } else {
@@ -2513,14 +2605,14 @@ const actions: Record<string, () => void> = {
     const elapsedBattle = battleScene.getBattleTimeSec();
     S.gemPending = false;
     S.gemPendingAt = 0;
-    if (elapsedBattle > GEM_PENDING_SEC) {
+    if (!globalInfiniteGems && elapsedBattle > GEM_PENDING_SEC) {
       consumePowerGem(S);
       save();
     }
     const afterSt = syncPowerGems(S);
     if (afterSt.changed) save();
     $id('pauseModal')?.classList.add('hidden');
-    if (afterSt.gems <= 0) {
+    if (!globalInfiniteGems && afterSt.gems <= 0) {
       clearTimers();
       hideBanner();
       sfx.setBgmDucked(false);
@@ -2616,7 +2708,7 @@ const actions: Record<string, () => void> = {
     }
     const gemSt = syncPowerGems(S);
     if (gemSt.changed) save();
-    if (gemSt.gems <= 0) {
+    if (!globalInfiniteGems && gemSt.gems <= 0) {
       actions.openGemModal();
       return;
     }
@@ -2709,7 +2801,7 @@ const actions: Record<string, () => void> = {
     const elapsedBattle = battleScene.getBattleTimeSec();
     S.gemPending = false;
     S.gemPendingAt = 0;
-    if (elapsedBattle > GEM_PENDING_SEC) {
+    if (!globalInfiniteGems && elapsedBattle > GEM_PENDING_SEC) {
       consumePowerGem(S);
       showToast('💎 중도 후퇴로 파워젬 1개가 소모되었습니다.');
     }
@@ -2750,7 +2842,7 @@ const actions: Record<string, () => void> = {
   modalPrimary: () => {
     const st = syncPowerGems(S);
     if (st.changed) save();
-    if (st.gems <= 0) {
+    if (!globalInfiniteGems && st.gems <= 0) {
       actions.openGemModal();
       return;
     }
@@ -2830,6 +2922,7 @@ const actions: Record<string, () => void> = {
     showToast('🏅 내 부대 전적과 게임 주소가 복사되었습니다!');
   },
   openDev: () => {
+    void refreshGlobalInfiniteGems(true, false);
     devHardResetArm = false;
     devButtonsVisible = true;
     syncDevUI();
@@ -2965,6 +3058,19 @@ let devHardResetArm = false;
 let devButtonsVisible = isDevUrlFlag() || isDevSandbox();
 
 function syncDevUI(): void {
+  const gInfBtn = $id('btnDevGlobalInfGems');
+  if (gInfBtn) {
+    if (globalInfGemBusy) {
+      gInfBtn.textContent = '🌐 서버 반영 중...';
+      gInfBtn.className = 'b-off';
+    } else if (globalInfiniteGems) {
+      gInfBtn.textContent = '🌐 전체 유저 파워젬 무한: ON (활성)';
+      gInfBtn.className = 'b-gold';
+    } else {
+      gInfBtn.textContent = '🌐 전체 유저 파워젬 무한: OFF';
+      gInfBtn.className = 'b-off';
+    }
+  }
   const showBtn = devButtonsVisible || isDevSandbox();
   $id('btnDevLobby')?.classList.toggle('hidden', !showBtn);
   $id('btnDevHud')?.classList.toggle('hidden', !showBtn);
@@ -3172,6 +3278,7 @@ function syncGemFromResume(fromStorage = false): void {
     }
   }
   void fromStorage;
+  void refreshGlobalInfiniteGems(false, true);
   syncGemUI(true);
 }
 document.addEventListener('visibilitychange', () => {
@@ -3191,6 +3298,8 @@ showPortal();
 syncUI();
 syncDevUI();
 window.setInterval(syncGemUI, 1000);
+window.setInterval(() => void refreshGlobalInfiniteGems(false, true), 60_000);
+void refreshGlobalInfiniteGems(true, false);
 if (bootOfflineRecovered > 0) {
   showToast(`💎 자리를 비운 동안 파워젬 +${bootOfflineRecovered} 충전! (${S.powerGems}/${MAX_POWER_GEMS})`);
 } else if (f5GemDeducted) {

@@ -214,6 +214,47 @@ export async function fetchRemoteResetEpoch(): Promise<number | null> {
   }
 }
 
+export async function fetchRemoteInfiniteGems(): Promise<boolean | null> {
+  if (!isRemoteLeaderboardEnabled()) return null;
+  const base = SUPABASE_URL.replace(/\/+$/, '');
+  try {
+    const res = await fetch(`${base}/rest/v1/game_config?select=int_val&key=eq.infinite_gems&limit=1`, {
+      method: 'GET',
+      headers: restHeaders(),
+    });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ int_val?: unknown }>;
+    if (!Array.isArray(rows) || rows.length === 0) return false;
+    return Number(rows[0]?.int_val) === 1;
+  } catch {
+    return null;
+  }
+}
+
+export async function setRemoteInfiniteGems(
+  enabled: boolean,
+  secret: string,
+): Promise<{ ok: boolean; enabled?: boolean; reason?: 'auth' | 'missing_rpc' | 'network' }> {
+  if (!isRemoteLeaderboardEnabled()) return { ok: false, reason: 'network' };
+  const base = SUPABASE_URL.replace(/\/+$/, '');
+  try {
+    const res = await fetch(`${base}/rest/v1/rpc/set_global_infinite_gems`, {
+      method: 'POST',
+      headers: { ...restHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_secret: secret, p_enabled: enabled }),
+    });
+    if (res.ok) return { ok: true, enabled };
+    if (res.status === 404) return { ok: false, reason: 'missing_rpc' };
+    const txt = await res.text().catch(() => '');
+    if (res.status === 401 || res.status === 403 || txt.includes('INVALID_ADMIN_SECRET')) {
+      return { ok: false, reason: 'auth' };
+    }
+    return { ok: false, reason: 'network' };
+  } catch {
+    return { ok: false, reason: 'network' };
+  }
+}
+
 export async function fetchLeaderboard(
   mode: 'stage' | 'stars',
   limit = 50,

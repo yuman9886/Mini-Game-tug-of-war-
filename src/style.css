@@ -2717,6 +2717,20 @@ button:active {
   color: #e0f2fe;
 }
 
+.gem-bar.is-infinite {
+  border-color: #fde047;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 12px rgba(250, 204, 21, 0.55);
+}
+
+.gem-bar.is-infinite .gem-bar-timer {
+  color: #fef08a;
+}
+
+.gem-bar.is-infinite .gem-bar-plus {
+  background: linear-gradient(180deg, #38bdf8, #0284c7);
+  color: #f0f9ff;
+}
+
 .gem-bar.is-empty {
   border-color: #f87171;
   animation: gemEmptyPulse 1.8s ease-in-out infinite;
