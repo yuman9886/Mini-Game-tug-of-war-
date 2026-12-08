@@ -304,6 +304,7 @@ export class BattleScene extends Phaser.Scene {
   private ramSpawnCD = 0;
   private lastUnderlayRamCnt = 0;
   private ramFullWarnAt = -99;
+  private golemEnraged = false;
 
   private kills = 0;
   private goldAcc = 0;
@@ -1503,6 +1504,7 @@ export class BattleScene extends Phaser.Scene {
     this.rams = [];
     this.boulders = [];
     this.golemBoulders = [];
+    this.golemEnraged = false;
     this.castleVolleys = [];
     this.turOverchargeBudget = 1.2;
     this.voidOrbs = [];
@@ -1609,7 +1611,7 @@ export class BattleScene extends Phaser.Scene {
     this.boostLaneIdx = 0;
     if (!demo && s.stage >= 10) {
       if (sp.isGolemStage) {
-        this.draftTimes = this.synergyUnlocked ? [0, 16, 32, 46] : [0, 20, 40];
+        this.draftTimes = this.synergyUnlocked ? [0, 13, 26, 38] : [0, 16, 32];
       } else if (sp.isRaid) {
         this.draftTimes = this.synergyUnlocked ? [0, 14, 27, 36] : [0, 14, 27];
       } else if (this.synergyUnlocked) {
@@ -2136,7 +2138,7 @@ export class BattleScene extends Phaser.Scene {
     const effDmg = Math.min(gol.hp, rawDmg * crackMult);
     gol.hp = Math.max(0, gol.hp - effDmg);
     if (!demo) {
-      this.goldAcc += effDmg * 0.015 * this.effGoldMult();
+      this.goldAcc += effDmg * this.spec.golemGoldRate * this.effGoldMult();
     }
     if (gol.hp <= 0) {
       if (demo) {
@@ -2948,7 +2950,7 @@ export class BattleScene extends Phaser.Scene {
       : !this.spec.hard
         ? 1
         : this.spec.isGolemStage
-          ? this.spec.duration - this.timeSec >= 10 || this.deepestRedY <= NECK_Y
+          ? this.spec.duration - this.timeSec >= 8 || this.deepestRedY <= NECK_Y
             ? 3
             : 2
           : this.spec.isRaid
@@ -4252,7 +4254,7 @@ export class BattleScene extends Phaser.Scene {
       gb.t += dt;
       if (gb.t >= gb.dur) {
         if (!this.isLaneBlockedByBoulder(gb.laneIdx)) {
-          const bHp = Math.max(12, Math.round(sp.cHP * 0.4));
+          const bHp = Math.max(14, Math.round(sp.cHP * 0.5));
           this.boulders.push({ laneIdx: gb.laneIdx, wx: gb.tx, wy: gb.ty, hp: bHp, maxHp: bHp });
           this.underlayDirty = true;
         }
@@ -5412,6 +5414,53 @@ export class BattleScene extends Phaser.Scene {
         r.golemThrowCd = Math.max(0, (r.golemThrowCd ?? 7.0) - dt);
         r.golemStompCd = Math.max(0, (r.golemStompCd ?? 5.5) - dt);
         r.golemSummonCd = Math.max(0, (r.golemSummonCd ?? 4.5) - dt);
+        const enraged = r.hp <= r.maxHp * 0.5;
+        if (enraged && !this.golemEnraged && !demo) {
+          this.golemEnraged = true;
+          this.addPop(210, 174, '🔥 거대 골렘 광폭화!', '#fca5a5');
+          this.cb.onBanner?.('🔥 태고의 거대 골렘 광폭화! 패턴 가속 · 압박 강화!');
+          sfx.overlordWarn();
+          this.addShake(6.5);
+          if (this.rings.length < 36) {
+            this.rings.push({ x: 210, y: 198, r: 16, max: 110, col: '#ef4444' });
+          }
+        }
+        // Close crush aura (64px) against heroes & infantry (disabled during crack)
+        if (ph !== 'crack') {
+          for (let hi = 0; hi < this.heroes.length; hi++) {
+            const hr = this.heroes[hi];
+            if (hr.dead) continue;
+            const dxH = hr.x - r.x;
+            const dyH = hr.y - r.y;
+            if (dxH * dxH + dyH * dyH <= 64 * 64) {
+              hr.hp -= Math.max(2.8, hr.max * (enraged ? 0.055 : 0.042)) * dt;
+              if (hr.hp <= 0) {
+                hr.hp = 0;
+                hr.dead = true;
+                const hLabel =
+                  hr.heroType === 'lancer'
+                    ? '🔱 질풍 랜서'
+                    : `${(HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin).icon} ${(HERO_MAP[hr.heroType ?? 'paladin'] ?? HERO_MAP.paladin).name}`;
+                this.addPop(hr.x, hr.y - 20, `${hLabel} 전사!`, '#fda4af');
+              }
+            }
+          }
+          const auraDmg = (((1.4 + Math.max(0, this.activeStage - 25) * 0.07) * (enraged ? 1.25 : 1)) / this.mHp()) * dt;
+          for (let bi = 0; bi < this.blue.length; bi++) {
+            const bu = this.blue[bi];
+            if (bu.dead || bu.power <= 0) continue;
+            const dxB = bu.x - r.x;
+            const dyB = bu.y - r.y;
+            if (dxB * dxB + dyB * dyB <= 64 * 64) {
+              bu.power = Math.max(0, bu.power - auraDmg);
+              if (bu.power <= 0.01) {
+                bu.power = 0;
+                bu.dead = true;
+                if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
+              }
+            }
+          }
+        }
 
         // ③ Mini Golem Summon (10s CD, max 4 living)
         if (!demo && r.golemSummonCd <= 0) {
@@ -5419,10 +5468,11 @@ export class BattleScene extends Phaser.Scene {
           for (let mi = 0; mi < this.red.length; mi++) {
             if (!this.red[mi].dead && this.red[mi].isMiniGolem) miniCnt++;
           }
-          if (miniCnt < 4) {
-            const toSpawn = Math.min(2, 4 - miniCnt);
+          const maxMinis = enraged ? 5 : 4;
+          if (miniCnt < maxMinis) {
+            const toSpawn = Math.min(2, maxMinis - miniCnt);
             const xs = [135, 285];
-            const mHp = Math.max(12, Math.round(sp.eliteHp * 0.9));
+            const mHp = Math.max(14, Math.round(sp.eliteHp * 1.05));
             for (let si = 0; si < toSpawn; si++) {
               const mx = xs[si % 2] + (Math.random() - 0.5) * 14;
               const my = 215 + Math.random() * 10;
@@ -5447,7 +5497,7 @@ export class BattleScene extends Phaser.Scene {
             }
             this.addPop(210, 224, `🗿 소형 골렘 소환! +${toSpawn}`, '#fdba74');
           }
-          r.golemSummonCd = 10.0;
+          r.golemSummonCd = enraged ? 7.0 : 9.0;
         }
 
         if (ph === 'idle') {
@@ -5491,7 +5541,7 @@ export class BattleScene extends Phaser.Scene {
             this.golemBoulders.push({ sx: 210, sy: 178, tx, ty, laneIdx, t: 0, dur: 0.65 });
             if (!demo) sfx.artillery();
             r.bossPhase = 'idle';
-            r.golemThrowCd = 11.0;
+            r.golemThrowCd = enraged ? 7.5 : 10.0;
           }
         } else if (ph === 'stomp_warn') {
           const warnDt = !demo && this.freezeTimer > 0 ? dt * 0.35 : dt;
@@ -5502,14 +5552,15 @@ export class BattleScene extends Phaser.Scene {
             const slamX = 210;
             const slamY = 265;
             const slamR2 = 140 * 140;
-            const golFlat = (12 + Math.max(0, this.activeStage - 25) * 0.65) * (sp.hard ? 1.2 : 1.0);
+            const golFlat =
+              (12 + Math.max(0, this.activeStage - 25) * 0.65) * (enraged ? 1.2 : 1.0) * (sp.hard ? 1.2 : 1.0);
             for (let bi = 0; bi < this.blue.length; bi++) {
               const bu = this.blue[bi];
               if (bu.dead || bu.power <= 0) continue;
               const dx = bu.x - slamX;
               const dy = bu.y - slamY;
               if (dx * dx + dy * dy <= slamR2) {
-                const golDmg = golFlat / this.mHp() + bu.power * 0.45;
+                const golDmg = golFlat / this.mHp() + bu.power * (enraged ? 0.52 : 0.45);
                 bu.power = Math.max(0, bu.power - golDmg);
                 if (bu.power <= 0.01) {
                   bu.power = 0;
@@ -5526,7 +5577,7 @@ export class BattleScene extends Phaser.Scene {
               const dx = hr.x - slamX;
               const dy = hr.y - slamY;
               if (dx * dx + dy * dy <= slamR2) {
-                const hDmg = Math.max(22, Math.round(hr.max * 0.4));
+                const hDmg = Math.max(enraged ? 28 : 22, Math.round(hr.max * (enraged ? 0.48 : 0.4)));
                 hr.hp -= hDmg;
                 if (hr.hp <= 0) {
                   hr.dead = true;
@@ -5561,7 +5612,7 @@ export class BattleScene extends Phaser.Scene {
           r.bossPhaseT = (r.bossPhaseT ?? 0) - dt;
           if (r.bossPhaseT <= 0) {
             r.bossPhase = 'idle';
-            r.golemStompCd = 8.5;
+            r.golemStompCd = enraged ? 6.5 : 8.5;
           }
         }
         continue;
@@ -5892,7 +5943,7 @@ export class BattleScene extends Phaser.Scene {
         : r.isElite
           ? 0.85
           : r.isMiniGolem
-            ? 0.72
+            ? 0.78
             : r.isWerewolf
               ? 1.12
               : 1.0;
@@ -7528,6 +7579,7 @@ export class BattleScene extends Phaser.Scene {
         this.hudAcc = 0;
         this.cb.onHud({
           stage: s.stage,
+          isTimedBoss: sp.isRaid || sp.isGolemStage,
           timeSec: this.timeSec,
           duration: sp.duration,
           spawnRate: this.curSpawnRate,

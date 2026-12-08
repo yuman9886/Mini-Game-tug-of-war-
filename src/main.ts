@@ -370,7 +370,7 @@ function getModeIconOpts(sp: ReturnType<typeof getSpec>): IconBadgeOpts {
       fallback: '🗿',
       tone: 'gold',
       title: '🗿 거대 골렘 대관문',
-      body: '60초 5공격로 총력전 · 거암 봉쇄 철거 · 균열 ×1.35',
+      body: '50초 5공격로 총력전 · 거암 봉쇄 철거 · 균열 ×1.35',
     };
   }
   if (sp.isSiege) {
@@ -1135,7 +1135,17 @@ function syncUI(): void {
 }
 
 function showHud(hud: HudSnapshot): void {
-  setText('hudStage', `ST ${hud.stage}`);
+  const stChip = $id('hudStage');
+  if (hud.isTimedBoss) {
+    const remSec = Math.max(0, Math.ceil(hud.duration - hud.timeSec));
+    if (stChip) {
+      stChip.textContent = `ST ${hud.stage} · ⏰ ${remSec}s`;
+      stChip.className = remSec <= 10 ? 'chip b-red' : 'chip b-gold';
+    }
+  } else if (stChip) {
+    stChip.textContent = `ST ${hud.stage}`;
+    stChip.className = 'chip b-gold';
+  }
   setText('hudGold', formatGold(S.gold));
   const fuseTrack = $id('fuseTrack');
   const fuseRope = $id('fuseRope');
@@ -1261,7 +1271,7 @@ function showBriefModal(info: BriefingInfo): void {
     'briefStar',
     info.hard
       ? info.isGolemStage
-        ? '★★ 클리어 · ★★★ 10초↑ 여유/무실점 (보상 2배)'
+        ? '★★ 클리어 · ★★★ 8초↑ 여유/무실점 (보상 2배)'
         : info.isHeroStage
           ? '★★ 클리어 · ★★★ 방벽 전방 무실점 (보상 2배)'
           : info.isRaid
@@ -1369,7 +1379,7 @@ function handleFinish(res: BattleResult): void {
   const starMsg =
     res.stars === 3
       ? res.isGolemStage
-        ? '하드코어 10초↑ 여유/무실점 돌파! (★★★)'
+        ? '하드코어 8초↑ 여유/무실점 돌파! (★★★)'
         : res.isHeroStage
           ? '하드코어 방벽 전방 무실점! (★★★)'
           : res.isRaid
@@ -1916,7 +1926,7 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     fallback: '🗿',
     head: '🗿 거대 골렘 대관문',
     tipTitle: '🗿 태고의 암석 요새 (25배수 대관문)',
-    tipBody: '60초 5공격로 총력전 · 돌무더기 철거 · 땅 구르기 후 3초 균열 ×1.35!',
+    tipBody: '50초 5공격로 총력전 · 돌무더기 철거 · 땅 구르기 후 3초 균열 ×1.35!',
     chips: [
       { text: '5공격로 거암 봉쇄', tone: 'is-warn' },
       { text: '균열 3초 피해 ×1.35', tone: 'is-gold' },

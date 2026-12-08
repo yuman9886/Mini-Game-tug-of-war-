@@ -813,6 +813,7 @@ export interface StageSpec {
   isHeroStage: boolean;
   isGolemStage: boolean;
   golemBossHp: number;
+  golemGoldRate: number;
   heroShrineLeft: number;
   heroShrineMid: number;
   heroShrineRight: number;
@@ -898,7 +899,7 @@ export const THEMES: ThemeInfo[] = [
   {
     name: '태고의 암석 요새: 거대 골렘',
     badge: '25관문 · A 화포 · B x2 · C x4(밧줄) · D 3연폭탄 · E 영웅성소',
-    tip: '60초 내 <b>거대 골렘</b> 격파 · 돌무더기 철거 · 균열(×1.35) 극딜',
+    tip: '50초 내 <b>거대 골렘</b> 격파 · 돌무더기 철거 · 균열(×1.35) 극딜',
   },
 ];
 
@@ -1737,7 +1738,7 @@ export function getThemeCopy(sp: StageSpec): ThemeInfo {
     return {
       name: THEMES[7].name,
       badge: `25관문 · A 화포(${sp.turHP}) · B x2 · C x4(${sp.cHP}) · D 3연폭탄(${sp.bombDHp}) · E 영웅성소(${sp.shrineMax})`,
-      tip: `60초 내 <b>거대 골렘(${formatGold(sp.golemBossHp)})</b> 격파 · 돌무더기 철거 · 균열(×1.35) 극딜`,
+      tip: `${sp.duration}초 내 <b>거대 골렘(${formatGold(sp.golemBossHp)})</b> 격파 · 돌무더기 철거 · 균열(×1.35) 극딜`,
     };
   }
   return {
@@ -1805,17 +1806,16 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     safeSt <= 21
       ? 1.0
       : 1 + Math.max(0, safeSt - 21) * 0.025 + Math.max(0, safeSt - 35) * 0.035;
-  const baseRaidHp =
-    (480 + safeSt * 100 + Math.max(0, safeSt - 10) * 115 + Math.max(0, safeSt - 25) * 90) *
-    (hard ? 1.25 : 1.0);
+  const raidStdBase =
+    480 + safeSt * 100 + Math.max(0, safeSt - 10) * 115 + Math.max(0, safeSt - 25) * 90;
+  const baseRaidHp = raidStdBase * (hard ? 1.25 : 1.0);
   const raidBossHp = Math.round(baseRaidHp * raidLateBoost);
   const raidGoldRate = 0.06 / raidLateBoost;
   const enemyHpMult = (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0);
   const bombDmg = Math.max(3 + cycle, Math.round((2.6 + cycle * 0.35) * enemyHpMult));
   const turShellDmg = Math.max(2 + Math.floor(cycle / 2), Math.round((1.7 + cycle * 0.22) * enemyHpMult));
-  const golemBossHp = Math.round(
-    (11000 + Math.max(0, safeSt - 25) * 840 + Math.max(0, safeSt - 50) * 420) * (hard ? 1.3 : 1.0),
-  );
+  const golemBossHp = Math.round((raidStdBase * raidLateBoost * 1.45 + 5500) * (hard ? 1.3 : 1.0));
+  const golemGoldRate = 0.015 / raidLateBoost;
   const earlyBossBoost = 1 + 1.8 * Math.pow(Math.max(0, 1 - (safeSt - 1) / 29), 1.6);
   const normalBossBoost = !isGolem && !isRaid && !isHero && safeSt >= 10 ? 1 + (safeSt - 9) * 0.2 : 1.0;
   const baseEliteInterval =
@@ -1837,10 +1837,10 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   return {
     ti,
     neck: 3,
-    van: Math.round((isGolem ? 6 : isRaid ? 4 : isHero ? 12 : ti === 4 ? 18 : 28) * volScale),
+    van: Math.round((isGolem ? 8 : isRaid ? 4 : isHero ? 12 : ti === 4 ? 18 : 28) * volScale),
     baseRate: Math.round(
       (isGolem
-        ? 1.8
+        ? 2.4
         : isRaid
           ? 2.2
           : isHero
@@ -1859,7 +1859,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     ),
     peakRate: Math.round(
       (isGolem
-        ? 4.2
+        ? 5.8
         : isRaid
           ? 5.6
           : isHero
@@ -1876,7 +1876,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
                       ? 25.5
                       : 30) * volScale,
     ),
-    duration: isGolem ? 60 : isRaid ? 45 : isHero ? 36 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
+    duration: isGolem ? 50 : isRaid ? 45 : isHero ? 36 : isStage1Theme ? 24 : ti === 1 ? 32 : ti === 4 ? 42 : 34,
     hard,
     hasOverlord: isGolem || isRaid ? false : hard || safeSt >= 10,
     hasTier4: safeSt >= 10,
@@ -1888,6 +1888,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     isHeroStage: isHero,
     isGolemStage: isGolem,
     golemBossHp,
+    golemGoldRate,
     heroShrineLeft: Math.round(20 * heroShrineScale),
     heroShrineMid: Math.round(23 * heroShrineScale),
     heroShrineRight: Math.round(17 * heroShrineScale),

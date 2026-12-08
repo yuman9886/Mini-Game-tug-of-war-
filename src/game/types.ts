@@ -264,6 +264,7 @@ export interface HudSkillState {
 
 export interface HudSnapshot {
   stage: number;
+  isTimedBoss?: boolean;
   timeSec: number;
   duration: number;
   spawnRate: number;

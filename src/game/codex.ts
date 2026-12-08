@@ -199,7 +199,7 @@ export const CODEX_MODES: CodexModeDef[] = [
     fallback: '🗿',
     name: '거대 골렘 대관문',
     badge: '25배수',
-    desc: '60초 5공격로 총력전 · A 화포·D 3연폭탄·E 영웅성소 · 돌무더기 철거',
+    desc: '50초 5공격로 총력전 · A 화포·D 3연폭탄·E 영웅성소 · 돌무더기 철거',
     tone: 'gold',
   },
 ];
