@@ -7422,7 +7422,8 @@ export class BattleScene extends Phaser.Scene {
       for (let i = 0; i < this.blue.length; i++) totB += this.blue[i].power;
       const totR = this.red.length;
       this.hudAcc += dt;
-      if (this.hudAcc >= 0.08) {
+      // finishBattle() may run earlier in this frame; never re-show battle HUD after the result screen opened
+      if (this.hudAcc >= 0.08 && this.mode === 'PLAYING') {
         this.hudAcc = 0;
         this.cb.onHud({
           stage: s.stage,
