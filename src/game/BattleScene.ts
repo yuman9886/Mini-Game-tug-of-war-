@@ -294,6 +294,7 @@ export class BattleScene extends Phaser.Scene {
   private castleFlash = 0;
   private castleBossStage = 0;
   private castleVolleyCD = 6.5;
+  private turOverchargeBudget = 1.2;
   private castleBossGuarded = false;
   private catapultHP = 13;
   private catapultMax = 13;
@@ -1491,6 +1492,7 @@ export class BattleScene extends Phaser.Scene {
     this.boulders = [];
     this.golemBoulders = [];
     this.castleVolleys = [];
+    this.turOverchargeBudget = 1.2;
     this.voidOrbs = [];
     this.thunderStrikes = [];
     this.nextThunderSec = 4.5;
@@ -2986,6 +2988,7 @@ export class BattleScene extends Phaser.Scene {
     const demo = this.mode !== 'PLAYING';
     this.timeSec += dt;
     this.castleFlash = Math.max(0, this.castleFlash - dt * 3.5);
+    this.turOverchargeBudget = Math.min(1.2, this.turOverchargeBudget + 1.2 * dt);
     if (this.waveEliteCd > 0) this.waveEliteCd = Math.max(0, this.waveEliteCd - dt);
     if (!demo && !this.gemPendingFired && this.timeSec >= 3.0) {
       this.gemPendingFired = true;
@@ -3996,9 +3999,10 @@ export class BattleScene extends Phaser.Scene {
           const dy = bu.y - cv.ty;
           if (dx * dx + dy * dy <= cr2) {
             const take = Math.min(bu.power, remDmg);
-            bu.power = Math.max(0.01, bu.power - take / this.mHp());
+            bu.power = Math.max(0, bu.power - take / this.mHp());
             remDmg -= take;
-            if (bu.power <= 0) {
+            if (bu.power <= 0.01) {
+              bu.power = 0;
               bu.dead = true;
               if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
             }
@@ -4140,7 +4144,7 @@ export class BattleScene extends Phaser.Scene {
         for (let j = 0; j < this.blue.length; j++) {
           const bu = this.blue[j];
           if (bu.dead || bu.power <= 0 || bu.y >= hailMaxY) continue;
-          bu.power = Math.max(0.01, bu.power - 0.35 / this.mHp());
+          bu.power = Math.max(0, bu.power - 0.35 / this.mHp());
           if (bu.power <= 0.01) {
             bu.power = 0;
             bu.dead = true;
@@ -4177,6 +4181,22 @@ export class BattleScene extends Phaser.Scene {
           const bHp = Math.max(12, Math.round(sp.cHP * 0.4));
           this.boulders.push({ laneIdx: gb.laneIdx, wx: gb.tx, wy: gb.ty, hp: bHp, maxHp: bHp });
           this.underlayDirty = true;
+        }
+        const bSplashFlat = 6 + Math.max(0, this.activeStage - 25) * 0.3;
+        for (let bi = 0; bi < this.blue.length; bi++) {
+          const bu = this.blue[bi];
+          if (bu.dead || bu.power <= 0) continue;
+          const dx = bu.x - gb.tx;
+          const dy = bu.y - gb.ty;
+          if (dx * dx + dy * dy <= 36 * 36) {
+            const splashDmg = bSplashFlat / this.mHp() + bu.power * 0.25;
+            bu.power = Math.max(0, bu.power - splashDmg);
+            if (bu.power <= 0.01) {
+              bu.power = 0;
+              bu.dead = true;
+              if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
+            }
+          }
         }
         if (this.rings.length < 36) {
           this.rings.push({ x: gb.tx, y: gb.ty, r: 8, max: 42, col: '#f97316' });
@@ -4360,7 +4380,7 @@ export class BattleScene extends Phaser.Scene {
       canSt.propMult *
       (1 + bannerPropBonus) *
       (this.hasMut('iron_front') ? 1.35 : 1) *
-      this.mAtk();
+      (1 + (this.mAtk() - 1) * 0.35);
     const marchMult = getMarchMult(s.upg.march);
     const nbP = wallBounds(ti, NECK_Y);
     const pMid = (nbP[0] + nbP[1]) * 0.5;
@@ -4471,8 +4491,13 @@ export class BattleScene extends Phaser.Scene {
           }
         } else {
           // Overcharge captured turret slightly when shooting the sealed turret bay
-          this.turCD = Math.max(0, this.turCD - 0.06 * this.propPowerScale(b.power));
-          this.turShellCD = Math.max(0, this.turShellCD - 0.08 * this.propPowerScale(b.power));
+          const rawGain = 0.06 * this.propPowerScale(b.power);
+          const gain = Math.min(rawGain, this.turOverchargeBudget);
+          if (gain > 0) {
+            this.turOverchargeBudget -= gain;
+            this.turCD = Math.max(0, this.turCD - gain);
+            this.turShellCD = Math.max(0, this.turShellCD - gain * 1.3);
+          }
         }
         continue;
       }
@@ -4585,8 +4610,13 @@ export class BattleScene extends Phaser.Scene {
             }
           }
         } else {
-          this.turCD = Math.max(0, this.turCD - 0.06 * this.propPowerScale(b.power));
-          this.turShellCD = Math.max(0, this.turShellCD - 0.08 * this.propPowerScale(b.power));
+          const rawGain = 0.06 * this.propPowerScale(b.power);
+          const gain = Math.min(rawGain, this.turOverchargeBudget);
+          if (gain > 0) {
+            this.turOverchargeBudget -= gain;
+            this.turCD = Math.max(0, this.turCD - gain);
+            this.turShellCD = Math.max(0, this.turShellCD - gain * 1.3);
+          }
         }
         continue;
       }
@@ -4904,8 +4934,13 @@ export class BattleScene extends Phaser.Scene {
               }
             }
           } else {
-            this.turCD = Math.max(0, this.turCD - 0.06 * b.power);
-            this.turShellCD = Math.max(0, this.turShellCD - 0.08 * b.power);
+            const rawGain = 0.06 * this.propPowerScale(b.power);
+            const gain = Math.min(rawGain, this.turOverchargeBudget);
+            if (gain > 0) {
+              this.turOverchargeBudget -= gain;
+              this.turCD = Math.max(0, this.turCD - gain);
+              this.turShellCD = Math.max(0, this.turShellCD - gain * 1.3);
+            }
           }
         }
         continue;
@@ -5183,6 +5218,21 @@ export class BattleScene extends Phaser.Scene {
               }
             }
           }
+          const auraBlueDmg = ((1.2 + Math.max(0, this.activeStage - 7) * 0.06) / this.mHp()) * dt;
+          for (let bi = 0; bi < this.blue.length; bi++) {
+            const bu = this.blue[bi];
+            if (bu.dead || bu.power <= 0) continue;
+            const dxB = bu.x - r.x;
+            const dyB = bu.y - r.y;
+            if (dxB * dxB + dyB * dyB <= 62 * 62) {
+              bu.power = Math.max(0, bu.power - auraBlueDmg);
+              if (bu.power <= 0.01) {
+                bu.power = 0;
+                bu.dead = true;
+                if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
+              }
+            }
+          }
         }
         if (ph === 'idle') {
           r.bossPhaseT = (r.bossPhaseT ?? 4.5) - dt;
@@ -5205,14 +5255,18 @@ export class BattleScene extends Phaser.Scene {
             const slamX = 210;
             const slamY = 268;
             const slamR2 = 135 * 135;
+            const colFlat = (8 + Math.max(0, this.activeStage - 7) * 0.45) * (enraged ? 1.25 : 1.0) * (sp.hard ? 1.15 : 1.0);
+            const colPct = enraged ? 0.45 : 0.35;
             for (let bi = 0; bi < this.blue.length; bi++) {
               const bu = this.blue[bi];
               if (bu.dead || bu.power <= 0) continue;
               const dxb = bu.x - slamX;
               const dyb = bu.y - slamY;
               if (dxb * dxb + dyb * dyb <= slamR2) {
-                bu.power = Math.max(0.01, bu.power - 8 / this.mHp());
-                if (bu.power <= 0) {
+                const colDmg = colFlat / this.mHp() + bu.power * colPct;
+                bu.power = Math.max(0, bu.power - colDmg);
+                if (bu.power <= 0.01) {
+                  bu.power = 0;
                   bu.dead = true;
                   if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
                 } else {
@@ -5371,14 +5425,17 @@ export class BattleScene extends Phaser.Scene {
             const slamX = 210;
             const slamY = 265;
             const slamR2 = 140 * 140;
+            const golFlat = (12 + Math.max(0, this.activeStage - 25) * 0.65) * (sp.hard ? 1.2 : 1.0);
             for (let bi = 0; bi < this.blue.length; bi++) {
               const bu = this.blue[bi];
               if (bu.dead || bu.power <= 0) continue;
               const dx = bu.x - slamX;
               const dy = bu.y - slamY;
               if (dx * dx + dy * dy <= slamR2) {
-                bu.power = Math.max(0.01, bu.power - 10 / this.mHp());
-                if (bu.power <= 0) {
+                const golDmg = golFlat / this.mHp() + bu.power * 0.45;
+                bu.power = Math.max(0, bu.power - golDmg);
+                if (bu.power <= 0.01) {
+                  bu.power = 0;
                   bu.dead = true;
                   if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
                 } else {
@@ -5470,9 +5527,10 @@ export class BattleScene extends Phaser.Scene {
               const dy = bu.y - r.y;
               if (dx * dx + dy * dy <= rExp2) {
                 const take = Math.min(3, bu.power, crowdBudget);
-                bu.power = Math.max(0.01, bu.power - take / this.mHp());
+                bu.power = Math.max(0, bu.power - take / this.mHp());
                 crowdBudget -= take;
-                if (bu.power <= 0) {
+                if (bu.power <= 0.01) {
+                  bu.power = 0;
                   bu.dead = true;
                   if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
                 }
@@ -5833,14 +5891,16 @@ export class BattleScene extends Phaser.Scene {
             const slamX = r.x;
             const slamY = r.y + 30;
             const slamR2 = 126 * 126;
+            const behFlat = (6 + Math.max(0, this.activeStage - 10) * 0.28) * (sp.hard ? 1.15 : 1);
             for (let bi = 0; bi < this.blue.length; bi++) {
               const bu = this.blue[bi];
               if (bu.dead || bu.power <= 0) continue;
               const dxb = bu.x - slamX;
               const dyb = bu.y - slamY;
               if (dxb * dxb + dyb * dyb <= slamR2) {
-                bu.power = Math.max(0.01, bu.power - 6 / this.mHp());
-                if (bu.power <= 0) {
+                bu.power = Math.max(0, bu.power - (behFlat / this.mHp() + bu.power * 0.22));
+                if (bu.power <= 0.01) {
+                  bu.power = 0;
                   bu.dead = true;
                   if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
                 } else {
@@ -6006,9 +6066,10 @@ export class BattleScene extends Phaser.Scene {
                 const dyb = cb.y - r.y;
                 if (dyb >= -16 && dyb <= 34 && dxb * dxb + dyb * dyb <= clD2) {
                   const take = Math.min(cb.power, cleaveMax - cleavedPower);
-                  cb.power = Math.max(0.01, cb.power - take / this.mHp());
+                  cb.power = Math.max(0, cb.power - take / this.mHp());
                   cleavedPower += take;
-                  if (cb.power <= 0) {
+                  if (cb.power <= 0.01) {
+                    cb.power = 0;
                     cb.dead = true;
                     if (cb.variant === 'frost') this.triggerFrostDeath(cb.x, cb.y, demo);
                   }

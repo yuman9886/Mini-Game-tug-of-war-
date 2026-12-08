@@ -1736,15 +1736,15 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const effVolSt = Math.min(safeSt, 10);
   const cardEra = safeSt >= 10;
   const volScale = (1 + (effVolSt - 1) * 0.14 + post10 * 0.07) * (hard ? 1.12 : 1) * (cardEra ? 1.2 : 1);
-  const propScale = (1 + Math.min(safeSt - 1, 9) * 0.24 + post10 * 0.14) * (hard ? 1.15 : 1);
   const topRopeScale =
     Math.pow(1.13, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.14) * (hard ? 1.14 : 1.0);
   const shrineScale =
     Math.pow(1.16, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.22) * (hard ? 1.18 : 1.0);
+  const heroLateBoost =
+    1 + Math.max(0, safeSt - 25) * 0.085 + Math.max(0, safeSt - 38) * 0.11;
   const heroShrineScale =
-    Math.pow(1.12, Math.min(safeSt - 1, 14)) *
-    (1 + Math.max(0, safeSt - 15) * 0.14) *
-    (hard ? 1.15 : 1.0);
+    (1 + Math.min(safeSt - 1, 9) * 0.16 + post10 * 0.1) * (hard ? 1.12 : 1.0) * heroLateBoost;
+  const turLateBoost = 1 + Math.max(0, safeSt - 20) * 0.045;
   const bombScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const ramPowerScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.28) * (hard ? 1.12 : 1);
   const heroHpScale = (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
@@ -1889,8 +1889,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     ),
     finalBossType: safeSt % 3 === 1 ? 'behemoth' : safeSt % 3 === 2 ? 'summoner' : 'overlord',
     cHP: isHero ? 0 : Math.round(baseCenterHp * topRopeScale * midRopeBoost),
-    lHP: ti === 0 ? Math.round(14 * propScale * midRopeBoost) : 0,
-    turHP: Math.round(26 * propScale),
+    lHP: ti === 0 ? Math.round(13 * topRopeScale * midRopeBoost) : 0,
+    turHP: Math.round(28 * topRopeScale * turLateBoost),
     turReinforce: 6 + cycle * 2 + (hard ? 1 : 0),
     turInterval: Math.max(1.2, 1.7 - cycle * 0.14),
     turShells: 2 + cycle,
