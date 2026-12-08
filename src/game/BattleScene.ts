@@ -7483,7 +7483,8 @@ export class BattleScene extends Phaser.Scene {
       dh = dw / Math.max(0.1, aspect);
     }
     if (spr.texture?.key !== key) spr.setTexture(key);
-    spr.setPosition(pt.x, pt.y + cy * s).setDisplaySize(dw * s, dh * s);
+    spr.texture?.setFilter?.(Phaser.Textures.FilterMode.LINEAR);
+    spr.setPosition(Math.round(pt.x), Math.round(pt.y + cy * s)).setDisplaySize(dw * s, dh * s);
     if (!spr.visible) spr.setVisible(true);
   }
 
@@ -7519,12 +7520,12 @@ export class BattleScene extends Phaser.Scene {
       this.syncPropSprite(this.propCenterImg, 'prop-shrine-archmage', 210, -22, 74, 72, HERO_SHRINE_Y);
       this.syncPropSprite(this.propRightImg, 'prop-shrine-lancer', 316, -22, 74, 72, HERO_SHRINE_Y);
     } else if (ti === 7) {
-      this.syncPropSprite(this.propLeftImg, 'prop-turret', 82, -16, 56, 58);
-      this.syncPropSprite(this.propCenterImg, 'prop-bomb-triple', 274, -16, 54, 56);
+      this.syncPropSprite(this.propLeftImg, 'prop-turret', 82, -21, 64, 60);
+      this.syncPropSprite(this.propCenterImg, 'prop-bomb-triple', 274, -21, 62, 60);
       const eqHero = this.cb.getSave().equippedHero;
       const shrineKey =
         eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage') ? 'prop-shrine-archmage' : 'prop-shrine';
-      this.syncPropSprite(this.propRightImg, shrineKey, 338, -20, 62, 58);
+      this.syncPropSprite(this.propRightImg, shrineKey, 338, -24, 68, 60);
     } else {
       this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
       this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
@@ -7534,7 +7535,7 @@ export class BattleScene extends Phaser.Scene {
       const bImg = this.boulderImgs[bi];
       const bp = ti === 7 ? this.boulders[bi] : undefined;
       if (bp && bp.hp > 0 && hasCustomAsset('prop-boulder-pile')) {
-        this.syncPropSprite(bImg, 'prop-boulder-pile', bp.wx, -8, 52, 56, bp.wy);
+        this.syncPropSprite(bImg, 'prop-boulder-pile', bp.wx, -12, 58, 58, bp.wy);
       } else {
         this.syncPropSprite(bImg, null, 0, 0, 0, 0);
       }

@@ -1361,7 +1361,9 @@ export function drawGate(
     drawSlimPillar(gx1);
     drawSlimPillar(gx2);
     const imgW = bw + 4 * s;
-    const imgH = Math.min(signH * 1.18, Math.max(signH, imgW * (bannerImg.height / Math.max(1, bannerImg.width))));
+    const imgH = Math.min(signH * 1.15, Math.max(signH, imgW * (bannerImg.height / Math.max(1, bannerImg.width))));
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bannerImg, (gx1 + gx2) * 0.5 - imgW * 0.5, signY + signH * 0.5 - imgH * 0.5, imgW, imgH);
   } else {
     if (gateArchImg) {
@@ -2060,6 +2062,12 @@ export function drawUnderlayProps(
       uCtx.save();
       uCtx.translate(pTur.x, pTur.y);
       uCtx.scale(s, s);
+      if (!skipPropSprites) {
+        uCtx.fillStyle = 'rgba(0,0,0,0.38)';
+        uCtx.beginPath();
+        uCtx.ellipse(0, 4, 24, 7, 0, 0, Math.PI * 2);
+        uCtx.fill();
+      }
       const active = st.turHP <= 0;
       const pct = active ? 1 : Math.max(0, Math.min(1, 1 - st.turHP / Math.max(1, st.turMax)));
       if (!skipPropSprites) {
@@ -2075,21 +2083,24 @@ export function drawUnderlayProps(
         }
       }
       uCtx.fillStyle = '#0f172a';
-      rRect(uCtx, -24, 12, 48, 16, 4);
+      rRect(uCtx, -25, 11, 50, 18, 4.5);
       uCtx.fill();
+      uCtx.strokeStyle = '#334155';
+      uCtx.lineWidth = 1;
+      uCtx.stroke();
       if (pct > 0.01) {
         uCtx.fillStyle = active ? '#22c55e' : '#f59e0b';
-        rRect(uCtx, -23, 13, 46 * pct, 14, 3);
+        rRect(uCtx, -24, 12, 48 * pct, 16, 3.5);
         uCtx.fill();
       }
-      uCtx.font = '900 9.5px ' + FONT;
+      uCtx.font = '900 10.5px ' + FONT;
       uCtx.textAlign = 'center';
       uCtx.strokeStyle = '#090d16';
-      uCtx.lineWidth = 2.6;
-      const turTxt = active ? '지원 가동!' : `🔥 ${Math.ceil(st.turHP)}`;
-      uCtx.strokeText(turTxt, 0, 23.5);
+      uCtx.lineWidth = 2.0;
+      const turTxt = active ? '가동중!' : `🔥 ${Math.ceil(st.turHP)}`;
+      uCtx.strokeText(turTxt, 0, 24);
       uCtx.fillStyle = active ? '#bbf7d0' : '#fef08a';
-      uCtx.fillText(turTxt, 0, 23.5);
+      uCtx.fillText(turTxt, 0, 24);
       uCtx.restore();
     }
     // Bay D: Triple Bomb Crate
@@ -2099,6 +2110,12 @@ export function drawUnderlayProps(
       uCtx.save();
       uCtx.translate(pBD.x, pBD.y);
       uCtx.scale(s, s);
+      if (!skipPropSprites) {
+        uCtx.fillStyle = 'rgba(0,0,0,0.38)';
+        uCtx.beginPath();
+        uCtx.ellipse(0, 4, 24, 7, 0, 0, Math.PI * 2);
+        uCtx.fill();
+      }
       const pct = Math.max(0, Math.min(1, 1 - st.bombDHP / Math.max(1, st.bombDMax)));
       if (!skipPropSprites) {
         if (imgs?.bombTriple) {
@@ -2113,21 +2130,24 @@ export function drawUnderlayProps(
         }
       }
       uCtx.fillStyle = '#0f172a';
-      rRect(uCtx, -24, 12, 48, 16, 4);
+      rRect(uCtx, -25, 11, 50, 18, 4.5);
       uCtx.fill();
+      uCtx.strokeStyle = '#334155';
+      uCtx.lineWidth = 1;
+      uCtx.stroke();
       if (pct > 0.01) {
         uCtx.fillStyle = '#f43f5e';
-        rRect(uCtx, -23, 13, 46 * pct, 14, 3);
+        rRect(uCtx, -24, 12, 48 * pct, 16, 3.5);
         uCtx.fill();
       }
-      uCtx.font = '900 9.5px ' + FONT;
+      uCtx.font = '900 10.5px ' + FONT;
       uCtx.textAlign = 'center';
       uCtx.strokeStyle = '#090d16';
-      uCtx.lineWidth = 2.6;
+      uCtx.lineWidth = 2.0;
       const bTxt = `💥x3 ${Math.ceil(st.bombDHP)}`;
-      uCtx.strokeText(bTxt, 0, 23.5);
+      uCtx.strokeText(bTxt, 0, 24);
       uCtx.fillStyle = '#fecdd3';
-      uCtx.fillText(bTxt, 0, 23.5);
+      uCtx.fillText(bTxt, 0, 24);
       uCtx.restore();
     }
     // Bay E: Hero Shrine
@@ -2137,6 +2157,12 @@ export function drawUnderlayProps(
       uCtx.save();
       uCtx.translate(pSh.x, pSh.y);
       uCtx.scale(s, s);
+      if (!skipPropSprites) {
+        uCtx.fillStyle = 'rgba(0,0,0,0.38)';
+        uCtx.beginPath();
+        uCtx.ellipse(0, 4, 24, 7, 0, 0, Math.PI * 2);
+        uCtx.fill();
+      }
       const mx = Math.max(1, st.shrineMax ?? 18);
       const pct = Math.max(0, Math.min(1, 1 - st.shrine / mx));
       if (!skipPropSprites) {
@@ -2152,21 +2178,24 @@ export function drawUnderlayProps(
         }
       }
       uCtx.fillStyle = '#0f172a';
-      rRect(uCtx, -24, 12, 48, 16, 4);
+      rRect(uCtx, -25, 11, 50, 18, 4.5);
       uCtx.fill();
+      uCtx.strokeStyle = '#334155';
+      uCtx.lineWidth = 1;
+      uCtx.stroke();
       if (pct > 0.01) {
         uCtx.fillStyle = '#38bdf8';
-        rRect(uCtx, -23, 13, 46 * pct, 14, 3);
+        rRect(uCtx, -24, 12, 48 * pct, 16, 3.5);
         uCtx.fill();
       }
-      uCtx.font = '900 9.5px ' + FONT;
+      uCtx.font = '900 10.5px ' + FONT;
       uCtx.textAlign = 'center';
       uCtx.strokeStyle = '#090d16';
-      uCtx.lineWidth = 2.6;
+      uCtx.lineWidth = 2.0;
       const sTxt = `⚡ ${Math.ceil(st.shrine)}`;
-      uCtx.strokeText(sTxt, 0, 23.5);
+      uCtx.strokeText(sTxt, 0, 24);
       uCtx.fillStyle = '#fef08a';
-      uCtx.fillText(sTxt, 0, 23.5);
+      uCtx.fillText(sTxt, 0, 24);
       uCtx.restore();
     }
     // Lane C Rope
@@ -2203,19 +2232,19 @@ export function drawUnderlayProps(
         }
         const ratio = Math.max(0, Math.min(1, bp.hp / Math.max(1, bp.maxHp)));
         uCtx.fillStyle = '#0f172a';
-        rRect(uCtx, -24, -34, 48, 7, 3);
+        rRect(uCtx, -24, -38, 48, 7, 3);
         uCtx.fill();
         uCtx.fillStyle = '#f97316';
-        rRect(uCtx, -23, -33, 46 * ratio, 5, 2.5);
+        rRect(uCtx, -23, -37, 46 * ratio, 5, 2.5);
         uCtx.fill();
         uCtx.font = '900 10.5px ' + FONT;
         uCtx.textAlign = 'center';
         uCtx.strokeStyle = '#090d16';
-        uCtx.lineWidth = 2.8;
+        uCtx.lineWidth = 2.2;
         const rTxt = `🪨 ${Math.ceil(bp.hp)}`;
-        uCtx.strokeText(rTxt, 0, -37);
+        uCtx.strokeText(rTxt, 0, -42);
         uCtx.fillStyle = '#fed7aa';
-        uCtx.fillText(rTxt, 0, -37);
+        uCtx.fillText(rTxt, 0, -42);
         uCtx.restore();
       }
     }
