@@ -46,6 +46,7 @@ import {
   wallBounds,
 } from './stages';
 import type { StageSpec, StageGimmicks, SkillKey, FinalBossType, HeroKey, MutatorKey, CannonStats } from './stages';
+import { getMasteryMult } from './stages';
 import { sfx } from './audio';
 import { SpatialGrid } from './SpatialGrid';
 import { pickTacticalCards, findNewSynergies, getSynergyMatchFor } from './cards';
@@ -711,7 +712,17 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private effGoldMult(): number {
-    return this.cardGoldMult * (this.hasMut('gold_frenzy') ? 1.45 : 1);
+    return this.cardGoldMult * (this.hasMut('gold_frenzy') ? 1.45 : 1) * this.mGold();
+  }
+
+  private mAtk(): number {
+    return getMasteryMult(this.cb.getSave(), 'atk');
+  }
+  private mHp(): number {
+    return getMasteryMult(this.cb.getSave(), 'hp');
+  }
+  private mGold(): number {
+    return getMasteryMult(this.cb.getSave(), 'gold');
   }
 
   private triggerCardDraft(_sp: StageSpec): void {
@@ -742,8 +753,8 @@ export class BattleScene extends Phaser.Scene {
     const hSt = getHeroStats(hType, s.heroLv?.[hType] ?? 1);
     const hHp =
       awk && hType === 'bannerman'
-        ? Math.round(sp.heroHp * (hSt.hpMult + 0.21) * this.cardHeroHpMult)
-        : Math.round((awk ? sp.heroAwkHp : sp.heroHp) * hSt.hpMult * this.cardHeroHpMult);
+        ? Math.round(sp.heroHp * (hSt.hpMult + 0.21) * this.cardHeroHpMult * this.mHp())
+        : Math.round((awk ? sp.heroAwkHp : sp.heroHp) * hSt.hpMult * this.cardHeroHpMult * this.mHp());
     this.heroes.push({
       x,
       y,
@@ -849,7 +860,7 @@ export class BattleScene extends Phaser.Scene {
     let hHp: number;
     if (hType === 'lancer') {
       const lSt = getLancerStats(getAvgHeroLv(s));
-      hHp = Math.round(baseHp * lSt.hpMult * this.cardHeroHpMult);
+      hHp = Math.round(baseHp * lSt.hpMult * this.cardHeroHpMult * this.mHp());
       const tgt = this.pickLancerChargeTarget(x, y);
       this.heroes.push({
         x,
@@ -875,8 +886,8 @@ export class BattleScene extends Phaser.Scene {
       const hSt = getHeroStats(hType, lv);
       hHp =
         awk && hType === 'bannerman'
-          ? Math.round(sp.heroHp * (hSt.hpMult + 0.21) * this.cardHeroHpMult)
-          : Math.round(baseHp * hSt.hpMult * this.cardHeroHpMult);
+          ? Math.round(sp.heroHp * (hSt.hpMult + 0.21) * this.cardHeroHpMult * this.mHp())
+          : Math.round(baseHp * hSt.hpMult * this.cardHeroHpMult * this.mHp());
       this.heroes.push({
         x,
         y,
@@ -1045,7 +1056,7 @@ export class BattleScene extends Phaser.Scene {
     if (id === 'freeze') {
       const evo = this.isSkillEvo('freeze');
       const fDur = sk.dur + (evo ? 0.65 : 0);
-      const fDmg = sk.freezeDmg * (evo ? 2 : 1);
+      const fDmg = sk.freezeDmg * (evo ? 2 : 1) * this.mAtk();
       this.freezeEvolved = evo;
       this.freezeTimer = fDur;
       let fKills = 0;
@@ -1275,7 +1286,7 @@ export class BattleScene extends Phaser.Scene {
     this.skillCDs.snipe = sk.snipeCd * this.effCdMult();
     this.hudAcc = 1;
     const stageScale = 1 + Math.max(0, this.activeStage - 10) * 0.05;
-    const baseDmg = sk.snipeDmg * stageScale * (preciseDrag ? 1.15 : 1.0);
+    const baseDmg = sk.snipeDmg * stageScale * (preciseDrag ? 1.15 : 1.0) * this.mAtk();
     this.executeSnipeStrike(wx, wy, baseDmg, sk.snipeRadius, evo);
     if (evo) this.pendingSnipes.push({ delay: 0.25, baseDmg: baseDmg * 0.6, radius: sk.snipeRadius, evolved: true });
     return true;
@@ -2023,7 +2034,7 @@ export class BattleScene extends Phaser.Scene {
             this.damageColossus(nr, 2, demo);
             if (this.mode === 'RESULT') return;
           } else {
-            nr.hp -= 2 * this.vulnMult(nr);
+            nr.hp -= 2 * this.vulnMult(nr) * this.mAtk();
             if (nr.hp <= 0) {
               nr.dead = true;
               aKills++;
@@ -2146,7 +2157,7 @@ export class BattleScene extends Phaser.Scene {
     const effMult = isSiegeEngine ? Math.min(1.45, 1 + Math.max(0, rawMult - 1) * 0.25) : rawMult;
     const bossGuarded = this.hasLivingBoss();
     const guardMult = bossGuarded ? 0.55 : 1.0;
-    const effDmg = dmg * effMult * guardMult;
+    const effDmg = dmg * effMult * guardMult * this.mAtk();
     this.castleHP = Math.max(0, this.castleHP - effDmg);
     this.castleFlash = Math.min(1, this.castleFlash + 0.45);
     this.castleDirty = true;
@@ -2541,7 +2552,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.ramCharge <= 0) {
       this.ramCharge = sp.ramChargeMax;
       this.ramChargeMax = sp.ramChargeMax;
-      const ramHp = Math.round(sp.ramHp * this.cardHeroHpMult);
+      const ramHp = Math.round(sp.ramHp * this.cardHeroHpMult * this.mHp());
       this.rams.push({
         x: this.cRope <= 0 ? 248.5 : 171.5,
         y: CAN_Y - 34,
@@ -3312,9 +3323,10 @@ export class BattleScene extends Phaser.Scene {
               const rr = this.red[i];
               if (rr.dead) continue;
               const isBig = Boolean(rr.isBoss || rr.bossType === 'colossus' || rr.bossType === 'golem');
-              const sDmg = isBig
-                ? Math.min(180, Math.max(2, Math.round(rr.hp * 0.03)))
-                : Math.min(35, Math.max(2, Math.round(rr.hp * 0.1 + 2)));
+              const sDmg =
+                (isBig
+                  ? Math.min(180, Math.max(2, Math.round(rr.hp * 0.03)))
+                  : Math.min(35, Math.max(2, Math.round(rr.hp * 0.1 + 2)))) * this.mAtk();
               if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
                 if (this.damageColossus(rr, sDmg, false)) return;
               } else {
@@ -3714,6 +3726,7 @@ export class BattleScene extends Phaser.Scene {
               : rr.isBoss
                 ? Math.max(bm.dmg * 2, 5)
                 : bm.dmg;
+            hitDmg *= this.mAtk();
             if (!isPoison && bm.meteor && bm.evolved && (rr.isBoss || rr.bossType === 'colossus' || rr.bossType === 'golem')) {
               hitDmg *= 1.25;
             }
@@ -3836,10 +3849,10 @@ export class BattleScene extends Phaser.Scene {
               rr.poisonVulnTimer = Math.max(rr.poisonVulnTimer ?? 0, 0.7);
             }
             if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
-              this.damageColossus(rr, pc.dmg * 1.5, demo);
+              this.damageColossus(rr, pc.dmg * 1.5 * this.mAtk(), demo);
               if (this.mode === 'RESULT') return;
             } else {
-              rr.hp -= (rr.isBoss ? pc.dmg * 1.5 : pc.dmg) * this.vulnMult(rr);
+              rr.hp -= (rr.isBoss ? pc.dmg * 1.5 : pc.dmg) * this.vulnMult(rr) * this.mAtk();
               if (rr.hp <= 0) {
                 rr.dead = true;
                 pKills++;
@@ -3877,7 +3890,7 @@ export class BattleScene extends Phaser.Scene {
           const dx = rr.x - fz.x;
           const dy = rr.y - fz.y;
           if (dx * dx + dy * dy <= fr2) {
-            const tickDmg = rr.isBoss || rr.bossType === 'colossus' || rr.bossType === 'golem' ? fz.dmg * 1.5 : fz.dmg;
+            const tickDmg = (rr.isBoss || rr.bossType === 'colossus' || rr.bossType === 'golem' ? fz.dmg * 1.5 : fz.dmg) * this.mAtk();
             if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
               this.damageColossus(rr, tickDmg, demo);
               if (this.mode === 'RESULT') return;
@@ -3969,7 +3982,7 @@ export class BattleScene extends Phaser.Scene {
           const dy = bu.y - cv.ty;
           if (dx * dx + dy * dy <= cr2) {
             const take = Math.min(bu.power, remDmg);
-            bu.power -= take;
+            bu.power = Math.max(0.01, bu.power - take / this.mHp());
             remDmg -= take;
             if (bu.power <= 0) {
               bu.dead = true;
@@ -4113,7 +4126,7 @@ export class BattleScene extends Phaser.Scene {
         for (let j = 0; j < this.blue.length; j++) {
           const bu = this.blue[j];
           if (bu.dead || bu.power <= 0 || bu.y >= hailMaxY) continue;
-          bu.power -= 0.35;
+          bu.power = Math.max(0.01, bu.power - 0.35 / this.mHp());
           if (bu.power <= 0.01) {
             bu.power = 0;
             bu.dead = true;
@@ -4234,10 +4247,10 @@ export class BattleScene extends Phaser.Scene {
             const dyb = rr.y - ty;
             if (dxb * dxb + dyb * dyb <= blastR2) {
               if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
-                this.damageColossus(rr, sp.turShellDmg, demo);
+                this.damageColossus(rr, sp.turShellDmg * this.mAtk(), demo);
                 if (this.mode === 'RESULT') return;
               } else {
-                rr.hp -= sp.turShellDmg;
+                rr.hp -= sp.turShellDmg * this.mAtk();
                 if (rr.hp <= 0) {
                   rr.dead = true;
                   blastKills++;
@@ -4332,7 +4345,8 @@ export class BattleScene extends Phaser.Scene {
       this.cardPropMult *
       canSt.propMult *
       (1 + bannerPropBonus) *
-      (this.hasMut('iron_front') ? 1.35 : 1);
+      (this.hasMut('iron_front') ? 1.35 : 1) *
+      this.mAtk();
     const marchMult = getMarchMult(s.upg.march);
     const nbP = wallBounds(ti, NECK_Y);
     const pMid = (nbP[0] + nbP[1]) * 0.5;
@@ -5183,7 +5197,7 @@ export class BattleScene extends Phaser.Scene {
               const dxb = bu.x - slamX;
               const dyb = bu.y - slamY;
               if (dxb * dxb + dyb * dyb <= slamR2) {
-                bu.power -= 8;
+                bu.power = Math.max(0.01, bu.power - 8 / this.mHp());
                 if (bu.power <= 0) {
                   bu.dead = true;
                   if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
@@ -5349,7 +5363,7 @@ export class BattleScene extends Phaser.Scene {
               const dx = bu.x - slamX;
               const dy = bu.y - slamY;
               if (dx * dx + dy * dy <= slamR2) {
-                bu.power -= 10;
+                bu.power = Math.max(0.01, bu.power - 10 / this.mHp());
                 if (bu.power <= 0) {
                   bu.dead = true;
                   if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
@@ -5442,7 +5456,7 @@ export class BattleScene extends Phaser.Scene {
               const dy = bu.y - r.y;
               if (dx * dx + dy * dy <= rExp2) {
                 const take = Math.min(3, bu.power, crowdBudget);
-                bu.power -= take;
+                bu.power = Math.max(0.01, bu.power - take / this.mHp());
                 crowdBudget -= take;
                 if (bu.power <= 0) {
                   bu.dead = true;
@@ -5811,7 +5825,7 @@ export class BattleScene extends Phaser.Scene {
               const dxb = bu.x - slamX;
               const dyb = bu.y - slamY;
               if (dxb * dxb + dyb * dyb <= slamR2) {
-                bu.power -= 6;
+                bu.power = Math.max(0.01, bu.power - 6 / this.mHp());
                 if (bu.power <= 0) {
                   bu.dead = true;
                   if (bu.variant === 'frost') this.triggerFrostDeath(bu.x, bu.y, demo);
@@ -5978,7 +5992,7 @@ export class BattleScene extends Phaser.Scene {
                 const dyb = cb.y - r.y;
                 if (dyb >= -16 && dyb <= 34 && dxb * dxb + dyb * dyb <= clD2) {
                   const take = Math.min(cb.power, cleaveMax - cleavedPower);
-                  cb.power -= take;
+                  cb.power = Math.max(0.01, cb.power - take / this.mHp());
                   cleavedPower += take;
                   if (cb.power <= 0) {
                     cb.dead = true;
@@ -6133,9 +6147,9 @@ export class BattleScene extends Phaser.Scene {
       // 🔱 Gale Lancer dedicated AI (charge -> impact -> fight -> re-charge)
       if (hType === 'lancer') {
         const lSt = getLancerStats(getAvgHeroLv(s));
-        const baseDmg = Math.max(1, Math.round(sp.heroDmg + lSt.dmgAdd));
+        const baseDmg = Math.max(1, Math.round((sp.heroDmg + lSt.dmgAdd) * this.mAtk()));
         if (!hr.awk && hr.y <= awkLineY) {
-          const awkHp = Math.round(sp.heroAwkHp * lSt.hpMult * this.cardHeroHpMult);
+          const awkHp = Math.round(sp.heroAwkHp * lSt.hpMult * this.cardHeroHpMult * this.mHp());
           hr.awk = true;
           hr.hp = awkHp;
           hr.max = awkHp;
@@ -6378,13 +6392,13 @@ export class BattleScene extends Phaser.Scene {
 
       if (!hr.awk && hr.y <= awkLineY) {
         if (hType === 'bannerman') {
-          const bonusHp = Math.round(sp.heroHp * 0.21 * this.cardHeroHpMult);
+          const bonusHp = Math.round(sp.heroHp * 0.21 * this.cardHeroHpMult * this.mHp());
           hr.awk = true;
           hr.max += bonusHp;
           hr.hp = Math.min(hr.max, hr.hp + bonusHp);
           this.addPop(hr.x, hr.y - 18, '🚩 군기수 각성! +1.5초·정예 복제', '#fde047');
         } else {
-          const awkHp = Math.round(sp.heroAwkHp * hSt.hpMult * this.cardHeroHpMult);
+          const awkHp = Math.round(sp.heroAwkHp * hSt.hpMult * this.cardHeroHpMult * this.mHp());
           hr.awk = true;
           hr.hp = awkHp;
           hr.max = awkHp;
@@ -6551,7 +6565,7 @@ export class BattleScene extends Phaser.Scene {
 
       hr.sw = Math.max(0, hr.sw - dt * 3.2);
       if (hType === 'bannerman') {
-        const bannerDrainPerSec = sp.heroHp * 0.14;
+        const bannerDrainPerSec = sp.heroHp * 0.14 * this.mHp();
         hr.hp -= bannerDrainPerSec * dt;
         if (hr.hp <= 0) {
           hr.hp = 0;
@@ -6634,7 +6648,7 @@ export class BattleScene extends Phaser.Scene {
               pts.push({ x: target.x, y: target.y - 8 });
               const dmg = Math.max(
                 1,
-                Math.round((sp.heroDmg + hSt.dmgAdd) * (target.isBoss || target.isElite ? hSt.bossDmgMult : 1)),
+                Math.round((sp.heroDmg + hSt.dmgAdd) * (target.isBoss || target.isElite ? hSt.bossDmgMult : 1) * this.mAtk()),
               );
               if (target.bossType === 'colossus' || target.bossType === 'golem') {
                 this.damageColossus(target, dmg, demo);
@@ -6693,7 +6707,7 @@ export class BattleScene extends Phaser.Scene {
           // Royal Bannerman: Golden Warcry wave (AoE dmg + slow + knockback + ally power buff)
           const auraRad = hSt.auraRadius + (hr.awk ? 24 : 0);
           const auraR2 = auraRad * auraRad;
-          const warcryDmg = Math.max(1, Math.round(sp.heroDmg + hSt.dmgAdd));
+          const warcryDmg = Math.max(1, Math.round((sp.heroDmg + hSt.dmgAdd) * this.mAtk()));
           let hits = 0;
           let kl = 0;
           for (let j = 0; j < this.red.length; j++) {
@@ -6742,7 +6756,7 @@ export class BattleScene extends Phaser.Scene {
               this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
               if (!demo && this.hasSyn('golden_crusade')) {
                 this.goldAcc += kl * sp.goldPerKill * this.effGoldMult();
-                const drainCap = Math.max(1, Math.round(sp.heroHp * 0.042));
+                const drainCap = Math.max(1, Math.round(sp.heroHp * 0.042 * this.mHp()));
                 hr.hp = Math.min(hr.max, hr.hp + Math.min(drainCap, kl));
               }
             }
@@ -6763,7 +6777,7 @@ export class BattleScene extends Phaser.Scene {
           // Royal Paladin: frontline melee cleave (no screen shake)
           let hits = 0;
           let kl = 0;
-          const palDmg = Math.max(1, Math.round(sp.heroDmg + hSt.dmgAdd));
+          const palDmg = Math.max(1, Math.round((sp.heroDmg + hSt.dmgAdd) * this.mAtk()));
           const palR2 = hSt.radius * hSt.radius;
           for (let j = 0; j < this.red.length; j++) {
             const r2 = this.red[j];
@@ -6860,7 +6874,7 @@ export class BattleScene extends Phaser.Scene {
         const d2R = dxR * dxR + dyR * dyR;
         if (d2R <= 26 * 26) ramContacts++;
         if (ramAttack && ramHits < 6 && d2R <= 34 * 34 && dyR <= 22) {
-          rr.hp -= sp.heroDmg;
+          rr.hp -= sp.heroDmg * this.mAtk();
           ramHits++;
           if (rr.hp <= 0) {
             rr.dead = true;
@@ -6899,7 +6913,7 @@ export class BattleScene extends Phaser.Scene {
           const dxG = rr.x - ram.x;
           const dyG = rr.y - ram.y;
           if (dxG * dxG + dyG * dyG <= gBr2) {
-            rr.hp -= sp.bombDmg;
+            rr.hp -= sp.bombDmg * this.mAtk();
             if (rr.hp <= 0) {
               rr.dead = true;
               gKills++;
@@ -6964,7 +6978,8 @@ export class BattleScene extends Phaser.Scene {
             }
             const cavBonus = bu.cavalryReady ? 1 : 0;
             if (bu.cavalryReady) bu.cavalryReady = false;
-            const rawDeal = (bu.power + cavBonus) * shatterMult * critMult;
+            const mA = this.mAtk();
+            const rawDeal = (bu.power + cavBonus) * shatterMult * critMult * mA;
             const weakMult =
               (col.bossType === 'golem'
                 ? col.bossPhase === 'crack'
@@ -6975,8 +6990,8 @@ export class BattleScene extends Phaser.Scene {
                   : 1.0) * this.vulnMult(col);
             const effNeed = Math.min(col.hp, rawDeal * weakMult);
             const powerUsed =
-              Math.max(0, effNeed - cavBonus * shatterMult * critMult * weakMult) /
-              (weakMult * shatterMult * critMult);
+              Math.max(0, effNeed - cavBonus * shatterMult * critMult * weakMult * mA) /
+              (weakMult * shatterMult * critMult * mA);
             bu.power = Math.max(0, bu.power - Math.min(bu.power, powerUsed));
             if (bu.power < 0.01) bu.power = 0;
             const killed = this.damageColossus(col, rawDeal, demo);
@@ -7023,7 +7038,7 @@ export class BattleScene extends Phaser.Scene {
                 }
               }
             }
-            const dmgMult = (beh.bossPhase === 'recover' ? 1.25 : 1) * shatterMult * critMult * this.vulnMult(beh);
+            const dmgMult = (beh.bossPhase === 'recover' ? 1.25 : 1) * shatterMult * critMult * this.vulnMult(beh) * this.mAtk();
             const effDeal = beh.hp > 0 ? Math.min(beh.hp, bu.power * dmgMult) : 0;
             beh.hp -= effDeal;
             bu.power = Math.max(0, bu.power - effDeal / dmgMult);
@@ -7099,7 +7114,7 @@ export class BattleScene extends Phaser.Scene {
                   }
                 }
               }
-              const totalMult = shatterMult * critMult * this.vulnMult(rr);
+              const totalMult = shatterMult * critMult * this.vulnMult(rr) * this.mAtk();
               const dmgToRed = rr.hp > 0 ? Math.min(bu.power * totalMult, rr.hp) : 0;
               rr.hp -= dmgToRed;
               bu.power = Math.max(0, bu.power - dmgToRed / totalMult);

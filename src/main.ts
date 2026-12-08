@@ -5,6 +5,14 @@ import {
   H,
   UPG_MAX_LV,
   SKILL_MAX_LV,
+  MASTERY_KEYS,
+  MASTERY_MAX_LV,
+  masteryBulkCost,
+  getMasteryBonus,
+  getMasteryNextStep,
+  getMasteryMult,
+  isMasteryUnlocked,
+  isAllBasicStatsMaxed,
   getUpgStepAt,
   getMarchMult,
   getMultiChance,
@@ -63,7 +71,7 @@ import {
   countClaimableAchieves,
   totalClaimedAchieves,
 } from './game/stages';
-import type { SaveData, UpgradeKey, SkillKey, CannonKey, HeroKey, MutatorKey, AchieveTrackId } from './game/stages';
+import type { SaveData, UpgradeKey, SkillKey, MasteryKey, CannonKey, HeroKey, MutatorKey, AchieveTrackId } from './game/stages';
 import { TACTICAL_CARDS, CARD_SYNERGIES, CARD_MAP } from './game/cards';
 import { CODEX_BOSSES, CODEX_MODES, CODEX_GIMMICKS } from './game/codex';
 import {
@@ -184,6 +192,7 @@ function save(): void {
   writeSave(S);
 }
 
+let masteryBuyMult: 1 | 5 | 10 = 1;
 let globalInfiniteGems = false;
 let globalInfGemBusy = false;
 let lastGlobalInfGemFetchAt = 0;
@@ -772,7 +781,7 @@ function syncUI(): void {
     hpLvNow > 1 ? `추가 +${totalExtraPct}%·HP${hpLvNow}` : `추가 +${totalExtraPct}%`,
   );
   setText('statRope', (getRopeDmg(S.upg.rope) * canSt.propMult).toFixed(2));
-  setText('statGold', `${Math.round(getGoldMult(S.upg.gold) * 100)}%`);
+  setText('statGold', `${Math.round(getGoldMult(S.upg.gold) * getMasteryMult(S, 'gold') * 100)}%`);
 
   (['march', 'multi', 'rope', 'gold'] as UpgradeKey[]).forEach((k) => {
     const lv = S.upg[k];
@@ -872,6 +881,42 @@ function syncUI(): void {
     if (egBtn) {
       egBtn.textContent = egMax ? 'MAX' : `🪙 ${formatGold(egCost)}`;
       egBtn.className = !egMax && S.gold >= egCost ? 'b-gold' : 'b-off';
+    }
+  }
+
+  // 👑 Royal Mastery
+  {
+    const mUnlocked = isMasteryUnlocked(S);
+    const promoted = mUnlocked && isAllBasicStatsMaxed(S);
+    $id('masteryLockedCard')?.classList.toggle('hidden', mUnlocked);
+    $id('masteryPanel')?.classList.toggle('hidden', !mUnlocked);
+    $id('masterySection')?.classList.toggle('is-promoted-top', promoted);
+    $id('masteryPromotedBadge')?.classList.toggle('hidden', !promoted);
+    ([1, 5, 10] as const).forEach((m) => {
+      const b = $id(`btnMasteryMult${m}`);
+      if (b) b.className = masteryBuyMult === m ? 'b-gold mastery-mbtn' : 'b-off mastery-mbtn';
+    });
+    for (const k of MASTERY_KEYS) {
+      const lv = Math.max(0, Math.min(MASTERY_MAX_LV, Math.floor(S.mastery?.[k] ?? 0)));
+      const isMax = lv >= MASTERY_MAX_LV;
+      setText(`lv_m_${k}`, isMax ? 'Lv.999 MAX' : `Lv.${lv}`);
+      const bonusPct = (getMasteryBonus(k, lv) * 100).toFixed(1);
+      const nextPct = (getMasteryNextStep(k, lv) * 100).toFixed(1);
+      const label = k === 'atk' ? '전체 화력' : k === 'hp' ? '병사·영웅 생존력' : '전체 골드 획득';
+      setText(`desc_m_${k}`, `${label} +${bonusPct}% (다음 +${nextPct}%)`);
+      const bulk = masteryBulkCost(lv, masteryBuyMult);
+      const btn = $id(`buy_m_${k}`);
+      if (btn) {
+        if (isMax) {
+          btn.textContent = 'MAX';
+          btn.className = 'b-off';
+        } else {
+          btn.textContent =
+            bulk.steps > 1 ? `+${bulk.steps} 🪙 ${formatGold(bulk.cost)}` : `🪙 ${formatGold(bulk.cost)}`;
+          btn.className = S.gold >= bulk.cost ? 'b-gold' : 'b-off';
+        }
+        btn.style.minWidth = '86px';
+      }
     }
   }
 
@@ -1270,8 +1315,9 @@ function handleFinish(res: BattleResult): void {
   }
 
   let cBonus = 0;
+  const prevUnlocked = S.unlocked;
   if (res.win) {
-    cBonus = Math.round((45 + S.stage * 25) * (S.hard ? 2.0 : 1));
+    cBonus = Math.round((45 + S.stage * 25) * (S.hard ? 2.0 : 1) * getMasteryMult(S, 'gold'));
     if (S.stage >= S.unlocked) S.unlocked = S.stage + 1;
     const sk = starKey(S.stage, S.hard);
     S.stars[sk] = Math.max(S.stars[sk] ?? 0, res.stars);
@@ -1292,6 +1338,9 @@ function handleFinish(res: BattleResult): void {
 
   S.gold += res.unpaidGold + cBonus;
   save();
+  if (res.win && prevUnlocked < 26 && S.unlocked >= 26) {
+    showToast('👑 STAGE 25 대관문 돌파! 강화소 [👑 왕실 패권] 무한 성장 해금!');
+  }
   void submitScore(S.unlocked, totalStars(S), 0);
   syncUI();
 
@@ -1565,6 +1614,19 @@ function handleSkillAction(id: SkillKey): void {
     }
     S.equippedSkills.push(id);
   }
+  save();
+  syncUI();
+}
+
+function buyMastery(k: MasteryKey): void {
+  if (!isMasteryUnlocked(S)) return;
+  const cur = Math.max(0, Math.min(MASTERY_MAX_LV, Math.floor(S.mastery?.[k] ?? 0)));
+  const bulk = masteryBulkCost(cur, masteryBuyMult);
+  if (bulk.steps <= 0 || S.gold < bulk.cost) return;
+  S.gold -= bulk.cost;
+  if (!S.mastery) S.mastery = { atk: 0, hp: 0, gold: 0 };
+  S.mastery[k] = cur + bulk.steps;
+  disarmUpgradeReset();
   save();
   syncUI();
 }
@@ -2528,6 +2590,21 @@ const actions: Record<string, () => void> = {
   upgHero_bannerman: () => upgradeHero('bannerman'),
   skill_freeze: () => handleSkillAction('freeze'),
   skill_poison: () => handleSkillAction('poison'),
+  masteryMult1: () => {
+    masteryBuyMult = 1;
+    syncUI();
+  },
+  masteryMult5: () => {
+    masteryBuyMult = 5;
+    syncUI();
+  },
+  masteryMult10: () => {
+    masteryBuyMult = 10;
+    syncUI();
+  },
+  upgMastery_atk: () => buyMastery('atk'),
+  upgMastery_hp: () => buyMastery('hp'),
+  upgMastery_gold: () => buyMastery('gold'),
   skill_snipe: () => handleSkillAction('snipe'),
   skill_meteor: () => handleSkillAction('meteor'),
   upgSkill_freeze: () => upgradeSkill('freeze'),
@@ -2968,7 +3045,8 @@ const actions: Record<string, () => void> = {
   devSt45: () => applyDevStage(45),
   devAllMax: () => {
     enterDevSandbox(S);
-    S.upg = { march: UPG_MAX_LV.march, multi: UPG_MAX_LV.multi, rope: 30, gold: 30 };
+    S.upg = { march: UPG_MAX_LV.march, multi: UPG_MAX_LV.multi, rope: UPG_MAX_LV.rope, gold: UPG_MAX_LV.gold };
+    S.unlocked = Math.max(S.unlocked, 26);
     S.chargeCritLv = MAX_AWAKEN_UPG_LV;
     S.eliteGuardLv = MAX_AWAKEN_UPG_LV;
     S.soldierHpLv = SOLDIER_HP_MAX_LV;

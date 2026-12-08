@@ -477,6 +477,7 @@ export interface SaveData {
   skills: SkillKey[];
   equippedSkills: SkillKey[];
   skillLv: Record<SkillKey, number>;
+  mastery: Record<MasteryKey, number>;
   skillEvo: Record<SkillKey, boolean>;
   cannons: CannonKey[];
   equippedCannon: CannonKey;
@@ -612,8 +613,8 @@ export const UPG_STEP = {
 export const UPG_MAX_LV: Record<UpgradeKey, number> = {
   march: 15,
   multi: 20,
-  rope: 99,
-  gold: 99,
+  rope: 20,
+  gold: 20,
 };
 
 const UPG_DECAY: Record<UpgradeKey, number> = {
@@ -915,6 +916,7 @@ export function defaultSave(): SaveData {
     skills: [],
     equippedSkills: [],
     skillLv: { freeze: 1, poison: 1, snipe: 1, meteor: 1 },
+    mastery: { atk: 0, hp: 0, gold: 0 },
     skillEvo: { poison: false, freeze: false, snipe: false, meteor: false },
     cannons: ['royal'],
     equippedCannon: 'royal',
@@ -1153,6 +1155,12 @@ export function loadSave(): SaveData {
           s.skillLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(SKILL_MAX_LV, Math.floor(lv))) : 1;
         });
       }
+      if (raw.mastery && typeof raw.mastery === 'object') {
+        MASTERY_KEYS.forEach((k) => {
+          const mv = Number(raw.mastery[k]);
+          s.mastery[k] = Number.isFinite(mv) ? Math.max(0, Math.min(MASTERY_MAX_LV, Math.floor(mv))) : 0;
+        });
+      }
       if (raw.skillEvo && typeof raw.skillEvo === 'object') {
         (['freeze', 'poison', 'snipe', 'meteor'] as SkillKey[]).forEach((k) => {
           s.skillEvo[k] = Boolean(raw.skillEvo[k]);
@@ -1258,13 +1266,74 @@ export function upgCost(s: SaveData, k: UpgradeKey): number {
     const rounded = Math.round(95 * Math.pow(1.33, lv - 1));
     return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
   }
-  let cost = UPG_BASE[k];
-  for (let i = 1; i < lv; i++) {
-    const mult = Math.min(2.45, 1.45 + (i - 1) * 0.08);
-    cost *= mult;
+  if (k === 'rope') {
+    const rounded = Math.round(UPG_BASE.rope * Math.pow(1.48, lv - 1));
+    return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
   }
-  const rounded = Math.round(cost);
+  const rounded = Math.round(UPG_BASE.gold * Math.pow(1.5, lv - 1));
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
+
+export type MasteryKey = 'atk' | 'hp' | 'gold';
+export const MASTERY_KEYS: readonly MasteryKey[] = ['atk', 'hp', 'gold'];
+export const MASTERY_MAX_LV = 999;
+export const MASTERY_UNLOCK_STAGE = 26;
+
+export function masterySingleCost(lv: number): number {
+  const safeLv = Math.max(0, Math.min(MASTERY_MAX_LV - 1, Math.floor(lv || 0)));
+  const rounded = Math.round(30_000 * Math.pow(1.18, safeLv));
+  return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
+}
+
+export function masteryBulkCost(curLv: number, count: number): { steps: number; cost: number } {
+  const start = Math.max(0, Math.min(MASTERY_MAX_LV, Math.floor(curLv || 0)));
+  const steps = Math.min(Math.max(1, Math.floor(count)), MASTERY_MAX_LV - start);
+  let cost = 0;
+  for (let i = start; i < start + steps; i++) {
+    cost += masterySingleCost(i);
+    if (!Number.isFinite(cost) || cost >= Number.MAX_SAFE_INTEGER) {
+      cost = Number.MAX_SAFE_INTEGER;
+      break;
+    }
+  }
+  return { steps, cost };
+}
+
+export function getMasteryBonus(key: MasteryKey, rawLv: number): number {
+  const lv = Math.max(0, Math.min(MASTERY_MAX_LV, Math.floor(rawLv || 0)));
+  const t1 = Math.min(lv, 20);
+  const t2 = Math.min(Math.max(0, lv - 20), 30);
+  const t3 = Math.max(0, lv - 50);
+  if (key === 'atk') return t1 * 0.04 + t2 * 0.025 + t3 * 0.015;
+  if (key === 'hp') return t1 * 0.045 + t2 * 0.03 + t3 * 0.015;
+  return t1 * 0.05 + t2 * 0.03 + t3 * 0.02;
+}
+
+export function getMasteryNextStep(key: MasteryKey, rawLv: number): number {
+  const lv = Math.max(0, Math.floor(rawLv || 0));
+  if (lv < 20) return key === 'atk' ? 0.04 : key === 'hp' ? 0.045 : 0.05;
+  if (lv < 50) return key === 'atk' ? 0.025 : key === 'hp' ? 0.03 : 0.03;
+  return key === 'atk' ? 0.015 : key === 'hp' ? 0.015 : 0.02;
+}
+
+export function getMasteryMult(s: SaveData, key: MasteryKey): number {
+  return 1 + getMasteryBonus(key, s.mastery?.[key] ?? 0);
+}
+
+export function isMasteryUnlocked(s: SaveData): boolean {
+  return (s.unlocked ?? 1) >= MASTERY_UNLOCK_STAGE;
+}
+
+export function isAllBasicStatsMaxed(s: SaveData): boolean {
+  return (
+    s.upg.march >= UPG_MAX_LV.march &&
+    s.upg.multi >= UPG_MAX_LV.multi &&
+    s.upg.rope >= UPG_MAX_LV.rope &&
+    s.upg.gold >= UPG_MAX_LV.gold &&
+    getSoldierHp(s.soldierHpLv) >= SOLDIER_HP_MAX_LV &&
+    (s.chargeCritLv ?? 0) >= MAX_AWAKEN_UPG_LV &&
+    (s.eliteGuardLv ?? 0) >= MAX_AWAKEN_UPG_LV
+  );
 }
 
 const SKILL_UPG_BASE: Record<SkillKey, number> = { poison: 350, freeze: 750, snipe: 1000, meteor: 1200 };
@@ -1359,6 +1428,11 @@ export function calcUpgradeRefund(s: SaveData): number {
     total += soldierHpUpgCost(probe);
   }
 
+  for (const k of MASTERY_KEYS) {
+    const ml = Math.max(0, Math.min(MASTERY_MAX_LV, Math.floor(s.mastery?.[k] ?? 0)));
+    for (let i = 0; i < ml; i++) total += masterySingleCost(i);
+  }
+
   const ownedCannons = new Set<CannonKey>(s.cannons ?? ['royal']);
   for (const id of ownedCannons) {
     const def = CANNON_MAP[id];
@@ -1405,6 +1479,7 @@ export function resetUpgradesWithRefund(s: SaveData): number {
   const refund = calcUpgradeRefund(s);
   s.gold += refund;
   s.upg = { march: 1, multi: 1, rope: 1, gold: 1 };
+  s.mastery = { atk: 0, hp: 0, gold: 0 };
   s.chargeCritLv = 0;
   s.eliteGuardLv = 0;
   s.soldierHpLv = 1;

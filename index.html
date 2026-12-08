@@ -173,7 +173,7 @@
         <div class="wood card" style="display:flex;flex-direction:column;gap:8px">
           <div class="ribbon">왕실 병기 강화소</div>
 
-          <div class="row" style="margin-bottom:1px">
+          <div id="upgStatResetBar" class="row" style="margin-bottom:1px">
             <span style="font-size:11px;color:#fde68a;font-weight:800">강화 · 클래스 · 스킬 (자동 저장)</span>
             <button type="button" id="btnReset" data-act="resetSave" class="b-wood" style="padding:4px 8px;font-size:10px">🔄 강화 초기화</button>
           </div>
@@ -218,6 +218,47 @@
                 <div id="desc_soldierHp" style="font-size:10px;color:#d6b28d">기본 병사 체력 +1 (현재 HP 1 · 중장갑병 HP 2)</div>
               </div>
               <button type="button" id="buy_soldierHp" data-act="upgSoldierHp" class="b-gold" style="padding:7px 10px;font-size:11.5px;min-width:82px">🪙 22,000</button>
+            </div>
+
+            <div id="masterySection" class="mastery-section">
+              <div id="masteryLockedCard" class="well mastery-locked-card">
+                <span>🔒 👑 왕실 패권 (무한 성장)</span>
+                <span class="mastery-lock-sub">STAGE 25 거대 골렘 돌파 시 해금</span>
+              </div>
+              <div id="masteryPanel" class="well mastery-panel hidden">
+                <div class="mastery-head">
+                  <div class="mastery-title-wrap">
+                    <span class="mastery-title">👑 왕실 패권</span>
+                    <span id="masteryPromotedBadge" class="mastery-promo-badge hidden">⭐ 올마스터 · 상단 고정</span>
+                  </div>
+                  <div class="mastery-mult-group">
+                    <button type="button" id="btnMasteryMult1" data-act="masteryMult1" class="b-gold mastery-mbtn">×1</button>
+                    <button type="button" id="btnMasteryMult5" data-act="masteryMult5" class="b-off mastery-mbtn">×5</button>
+                    <button type="button" id="btnMasteryMult10" data-act="masteryMult10" class="b-off mastery-mbtn">×10</button>
+                  </div>
+                </div>
+                <div class="well row mastery-row" style="padding:7px 8px">
+                  <div style="flex:1;min-width:0">
+                    <div style="font-size:12px;font-weight:800">⚔️ 군단 화력 <span id="lv_m_atk" style="color:#fde047">Lv.0</span> <span class="mastery-inf">∞</span></div>
+                    <div id="desc_m_atk" style="font-size:10px;color:#e9d5ff">전체 화력 +0.0% (다음 +4.0%)</div>
+                  </div>
+                  <button type="button" id="buy_m_atk" data-act="upgMastery_atk" class="b-gold" style="padding:7px 8px;font-size:11px;min-width:86px">🪙 30K</button>
+                </div>
+                <div class="well row mastery-row" style="padding:7px 8px">
+                  <div style="flex:1;min-width:0">
+                    <div style="font-size:12px;font-weight:800">🛡️ 왕실 장갑 <span id="lv_m_hp" style="color:#fde047">Lv.0</span> <span class="mastery-inf">∞</span></div>
+                    <div id="desc_m_hp" style="font-size:10px;color:#e9d5ff">병사·영웅 생존력 +0.0% (다음 +4.5%)</div>
+                  </div>
+                  <button type="button" id="buy_m_hp" data-act="upgMastery_hp" class="b-gold" style="padding:7px 8px;font-size:11px;min-width:86px">🪙 30K</button>
+                </div>
+                <div class="well row mastery-row" style="padding:7px 8px">
+                  <div style="flex:1;min-width:0">
+                    <div style="font-size:12px;font-weight:800">💰 제국 징세 <span id="lv_m_gold" style="color:#fde047">Lv.0</span> <span class="mastery-inf">∞</span></div>
+                    <div id="desc_m_gold" style="font-size:10px;color:#e9d5ff">전체 골드 획득 +0.0% (다음 +5.0%)</div>
+                  </div>
+                  <button type="button" id="buy_m_gold" data-act="upgMastery_gold" class="b-gold" style="padding:7px 8px;font-size:11px;min-width:86px">🪙 30K</button>
+                </div>
+              </div>
             </div>
           </div>
 

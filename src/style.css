@@ -2972,3 +2972,96 @@ button:active {
 
 
 
+
+#upgStatResetBar {
+  order: -2;
+}
+
+.mastery-section {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mastery-section.is-promoted-top {
+  order: -1;
+}
+
+.mastery-locked-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #94a3b8;
+  border-style: dashed;
+}
+
+.mastery-lock-sub {
+  font-size: 10px;
+  color: #cbd5e1;
+}
+
+.mastery-panel {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1.5px solid rgba(192, 132, 252, 0.72);
+  background: linear-gradient(155deg, rgba(59, 7, 100, 0.56), rgba(30, 27, 75, 0.72), rgba(120, 53, 15, 0.34));
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.28),
+    0 0 14px rgba(168, 85, 247, 0.25);
+}
+
+.mastery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mastery-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.mastery-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+.mastery-promo-badge {
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fde047, #d97706);
+  color: #291408;
+}
+
+.mastery-mult-group {
+  display: flex;
+  gap: 3px;
+}
+
+.mastery-mbtn {
+  padding: 3px 6px;
+  font-size: 10px;
+  min-width: 30px;
+}
+
+.mastery-row {
+  border-color: rgba(251, 191, 36, 0.42);
+}
+
+.mastery-inf {
+  font-size: 10px;
+  color: #c084fc;
+  font-weight: 900;
+}
