@@ -23,6 +23,7 @@ import {
   projectPoint,
   wallBounds,
   rRect,
+  formatGold,
 } from './stages';
 import { BARREL_19, HERO_WALL_Y, HERO_SHRINE_Y, DIV5_1, DIV5_2, DIV5_3, DIV5_4 } from './types';
 import type { BoulderPile } from './types';
@@ -41,6 +42,8 @@ export interface UnderlayState {
   catapultMax: number;
   ramCharge: number;
   ramChargeMax: number;
+  ramActiveCnt?: number;
+  ramSpawnCD?: number;
   lRope: number;
   cRope: number;
   heroShrines?: [number, number, number];
@@ -1854,15 +1857,21 @@ export function drawUnderlayProps(
     uCtx.fillStyle = '#0f172a';
     rRect(uCtx, -23, 6, 46, 18, 5);
     uCtx.fill();
+    const isRamFull = (st.ramActiveCnt ?? 0) >= 2;
+    const isRamCd = !isRamFull && (st.ramSpawnCD ?? 0) > 0;
     if (pctD > 0.01) {
-      uCtx.fillStyle = 'rgba(96,165,250,0.5)';
+      uCtx.fillStyle = isRamFull ? 'rgba(100,116,139,0.75)' : isRamCd ? 'rgba(245,158,11,0.55)' : 'rgba(96,165,250,0.5)';
       rRect(uCtx, -22, 7, 44 * Math.min(1, pctD), 16, 4);
       uCtx.fill();
     }
     uCtx.fillStyle = '#fef08a';
     uCtx.font = '900 11.5px ' + FONT;
     uCtx.textAlign = 'center';
-    uCtx.fillText('🐏 ' + Math.ceil(st.ramCharge), 0, 19);
+    uCtx.fillText(
+      isRamFull ? '🐏 2/2' : isRamCd ? `⏳ ${(st.ramSpawnCD ?? 0).toFixed(1)}s` : `🐏 ${formatGold(Math.ceil(st.ramCharge))}`,
+      0,
+      19,
+    );
     uCtx.restore();
   } else if (ti === 5) {
     // Bay A: 2.5D Triple Staggered Bomb Battery (infinite refill)

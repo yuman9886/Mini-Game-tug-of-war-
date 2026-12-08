@@ -300,6 +300,9 @@ export class BattleScene extends Phaser.Scene {
   private catapultMax = 13;
   private ramCharge = 16;
   private ramChargeMax = 16;
+  private readonly MAX_ACTIVE_RAMS = 2;
+  private ramSpawnCD = 0;
+  private lastUnderlayRamCnt = 0;
 
   private kills = 0;
   private goldAcc = 0;
@@ -1659,6 +1662,8 @@ export class BattleScene extends Phaser.Scene {
     this.catapultMax = sp.catapultHp;
     this.ramCharge = sp.ramChargeMax;
     this.ramChargeMax = sp.ramChargeMax;
+    this.ramSpawnCD = 0;
+    this.lastUnderlayRamCnt = 0;
     this.kills = 0;
     this.goldAcc = 0;
     this.goldPaid = 0;
@@ -2585,11 +2590,25 @@ export class BattleScene extends Phaser.Scene {
   private hitRamProp(b: BlueUnit, rDmg: number, sp: StageSpec): void {
     b.dead = true;
     this.underlayDirty = true;
-    this.rings.push({ x: 325.5, y: PROP_Y, r: 4, max: 16, col: '#60a5fa' });
-    this.ramCharge = Math.max(0, this.ramCharge - rDmg * this.propPowerScale(b.power));
+    if (this.rings.length < 36) {
+      this.rings.push({ x: 325.5, y: PROP_Y, r: 4, max: 16, col: '#60a5fa' });
+    }
+    let livingRams = 0;
+    for (let i = 0; i < this.rams.length; i++) {
+      if (!this.rams[i].dead) livingRams++;
+    }
+    const blocked = livingRams >= this.MAX_ACTIVE_RAMS || this.ramSpawnCD > 0;
+    const dmg = rDmg * this.propPowerScale(b.power);
+    if (blocked) {
+      // 99% 프리차지(잔여 1)까지만 누적하고 출격 보류
+      this.ramCharge = Math.max(1, this.ramCharge - dmg);
+      return;
+    }
+    this.ramCharge = Math.max(0, this.ramCharge - dmg);
     if (this.ramCharge <= 0) {
       this.ramCharge = sp.ramChargeMax;
       this.ramChargeMax = sp.ramChargeMax;
+      this.ramSpawnCD = 2.2;
       const ramHp = Math.round(sp.ramHp * this.cardHeroHpMult * this.mHp());
       this.rams.push({
         x: this.cRope <= 0 ? 248.5 : 171.5,
@@ -3010,6 +3029,13 @@ export class BattleScene extends Phaser.Scene {
     this.timeSec += dt;
     this.castleFlash = Math.max(0, this.castleFlash - dt * 3.5);
     this.turOverchargeBudget = Math.min(1.2, this.turOverchargeBudget + 1.2 * dt);
+    if (this.ramSpawnCD > 0) {
+      const prevTenth = Math.ceil(this.ramSpawnCD * 10);
+      this.ramSpawnCD = Math.max(0, this.ramSpawnCD - dt);
+      if (Math.ceil(this.ramSpawnCD * 10) !== prevTenth || this.ramSpawnCD === 0) {
+        this.underlayDirty = true;
+      }
+    }
     if (this.waveEliteCd > 0) this.waveEliteCd = Math.max(0, this.waveEliteCd - dt);
     if (!demo && !this.gemPendingFired && this.timeSec >= 3.0) {
       this.gemPendingFired = true;
@@ -6149,11 +6175,12 @@ export class BattleScene extends Phaser.Scene {
             const dxR = rmU.x - r.x;
             const dyR = rmU.y - r.y;
             if (dxR * dxR + dyR * dyR <= 38 * 38) {
-              rmU.hp -= 4;
+              rmU.hp -= Math.max(4, Math.round(sp.ramHp * 0.09));
               hitSpecial = true;
               if (rmU.hp <= 0) {
                 rmU.hp = 0;
                 rmU.dead = true;
+                this.underlayDirty = true;
                 this.addPop(rmU.x, rmU.y - 20, '🐏 공성추 파괴!', '#fda4af');
               }
             }
@@ -7024,16 +7051,20 @@ export class BattleScene extends Phaser.Scene {
         }
       }
       if (ramContacts > 0) {
-        ram.hp -= Math.min(11, ramContacts * 1.4) * dt;
+        const ramContactCap = Math.max(11, sp.ramHp * 0.14);
+        const ramContactPerEnemy = Math.max(1.4, sp.ramHp * 0.018);
+        ram.hp -= Math.min(ramContactCap, ramContacts * ramContactPerEnemy) * dt;
         if (ram.hp <= 0) {
           ram.hp = 0;
           ram.dead = true;
+          this.underlayDirty = true;
           this.addPop(ram.x, ram.y - 20, '🐏 공성추 파괴!', '#fda4af');
           continue;
         }
       }
       if (ram.y <= SIEGE_GATE_Y + 14) {
         ram.dead = true;
+        this.underlayDirty = true;
         const gBr2 = 65 * 65;
         let gKills = 0;
         for (let j = 0; j < this.red.length; j++) {
@@ -8427,6 +8458,16 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // 1. 기물·밧줄 레이어 (변경될 때만 GPU 업로드, 3D 투영 좌표)
+    let livingRams = 0;
+    if (ti === 4) {
+      for (let i = 0; i < this.rams.length; i++) {
+        if (!this.rams[i].dead) livingRams++;
+      }
+      if (livingRams !== this.lastUnderlayRamCnt) {
+        this.lastUnderlayRamCnt = livingRams;
+        this.underlayDirty = true;
+      }
+    }
     if (this.underlayDirty) {
       this.underlayDirty = false;
       this.syncUnderlayPropSprites(ti);
@@ -8444,6 +8485,8 @@ export class BattleScene extends Phaser.Scene {
         catapultMax: this.catapultMax,
         ramCharge: this.ramCharge,
         ramChargeMax: this.ramChargeMax,
+        ramActiveCnt: livingRams,
+        ramSpawnCD: this.ramSpawnCD,
         lRope: this.lRope,
         cRope: this.cRope,
         heroShrines: this.heroShrines,

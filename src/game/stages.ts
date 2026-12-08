@@ -1881,7 +1881,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     minusBannerDmg,
     catapultHp: Math.round(16 * siegePropScale),
     catapultCastleDmg: Math.max(30, Math.round(castleMaxHp * catapultDmgPct)),
-    ramChargeMax: Math.round(21 * siegePropScale),
+    ramChargeMax: Math.round(32 * siegePropScale),
     ramHp: Math.round(52 * ramPowerScale),
     ramCastleDmg: Math.max(60, Math.round(castleMaxHp * ramDmgPct)),
     eliteInterval: isHero && baseEliteInterval > 0 ? Math.max(2.2, baseEliteInterval * 0.8) : baseEliteInterval,
