@@ -2973,8 +2973,41 @@ button:active {
 
 
 
-#upgStatResetBar {
-  order: -2;
+#screenUpgrade {
+  justify-content: flex-start;
+  min-height: 0;
+  overflow: hidden;
+  padding: 24px 12px 8px;
+}
+
+#screenUpgrade > .wood.card {
+  flex: 1;
+  min-height: 0;
+  overflow: visible;
+}
+
+#screenUpgrade > .wood.card > .ribbon,
+#upgStatResetBar,
+#screenUpgrade > .wood.card > .grid4 {
+  flex-shrink: 0;
+}
+
+#upgPaneStat,
+#upgPaneCannon,
+#upgPaneHero,
+#upgPaneSkill {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px 6px;
+}
+
+#upgPaneStat > *,
+#upgPaneCannon > *,
+#upgPaneHero > *,
+#upgPaneSkill > * {
+  flex-shrink: 0;
 }
 
 .mastery-section {
