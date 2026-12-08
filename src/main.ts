@@ -291,7 +291,7 @@ function syncSkillDock(skills: HudSkillState[]): void {
     const evo = Boolean(st.evolved);
     const evoMeta = SKILL_EVO_META[st.id];
     btn.dataset.skill = st.id;
-    btn.classList.remove('hidden', 'sk-ice', 'sk-toxic', 'sk-fire', 'ready', 'active', 'cooling');
+    btn.classList.remove('hidden', 'sk-ice', 'sk-toxic', 'sk-fire', 'sk-snipe', 'ready', 'active', 'cooling');
     btn.classList.add(`sk-${def.theme}`);
     btn.classList.toggle('is-evo', evo);
     setText(`skillIco${i}`, evo ? evoMeta.icon : def.icon);
@@ -1505,7 +1505,7 @@ function upgradeSkill(id: SkillKey): void {
   if (!S.skills.includes(id)) return;
   const curLv = Math.max(1, Math.floor(S.skillLv[id] || 1));
   if (curLv >= SKILL_MAX_LV) {
-    if (!S.skillEvo) S.skillEvo = { poison: false, freeze: false, meteor: false };
+    if (!S.skillEvo) S.skillEvo = { poison: false, freeze: false, snipe: false, meteor: false };
     if (S.skillEvo[id]) return;
     const eCost = SKILL_EVO_COST[id];
     if (S.gold < eCost) return;
@@ -2149,8 +2149,8 @@ function renderCodex(resetScroll = false): void {
         </div>
         <div class="codex-coll-cell">
           <span class="codex-coll-lbl">✨ 스킬</span>
-          <span class="codex-coll-cnt">${skillOwned} / 3</span>
-          <div class="codex-coll-bar"><div class="codex-coll-fill" style="width:${Math.min(100, Math.round((skillOwned / 3) * 100))}%"></div></div>
+          <span class="codex-coll-cnt">${skillOwned} / 4</span>
+          <div class="codex-coll-bar"><div class="codex-coll-fill" style="width:${Math.min(100, Math.round((skillOwned / 4) * 100))}%"></div></div>
         </div>
       </div>
       <div class="grid2" style="margin-top:2px">
@@ -2425,9 +2425,11 @@ const actions: Record<string, () => void> = {
   upgHero_bannerman: () => upgradeHero('bannerman'),
   skill_freeze: () => handleSkillAction('freeze'),
   skill_poison: () => handleSkillAction('poison'),
+  skill_snipe: () => handleSkillAction('snipe'),
   skill_meteor: () => handleSkillAction('meteor'),
   upgSkill_freeze: () => upgradeSkill('freeze'),
   upgSkill_poison: () => upgradeSkill('poison'),
+  upgSkill_snipe: () => upgradeSkill('snipe'),
   upgSkill_meteor: () => upgradeSkill('meteor'),
   castSkill0: () => {
     battleScene.castSkill(0);
@@ -2865,9 +2867,9 @@ const actions: Record<string, () => void> = {
     S.cannonLv = { royal: CANNON_MAX_LV, frost: CANNON_MAX_LV, siege: CANNON_MAX_LV };
     S.heroes = ['paladin', 'archmage', 'bannerman'];
     S.heroLv = { paladin: HERO_MAX_LV, archmage: HERO_MAX_LV, bannerman: HERO_MAX_LV };
-    S.skills = ['poison', 'freeze', 'meteor'];
-    S.skillLv = { poison: SKILL_MAX_LV, freeze: SKILL_MAX_LV, meteor: SKILL_MAX_LV };
-    S.skillEvo = { poison: true, freeze: true, meteor: true };
+    S.skills = ['poison', 'freeze', 'snipe', 'meteor'];
+    S.skillLv = { poison: SKILL_MAX_LV, freeze: SKILL_MAX_LV, snipe: SKILL_MAX_LV, meteor: SKILL_MAX_LV };
+    S.skillEvo = { poison: true, freeze: true, snipe: true, meteor: true };
     S.gold = Math.max(S.gold, 999_999_999);
     save();
     battleScene.startDemo(S.stage);
@@ -3004,6 +3006,48 @@ $id('lobbyTitleTap')?.addEventListener('click', () => {
 });
 
 let lastTap = 0;
+let snipeSuppressClickUntil = 0;
+{
+  let ses: { pointerId: number; startX: number; startY: number; slotIdx: number; isTouch: boolean } | null = null;
+  let snipeDragging = false;
+  const endSnipe = (e: PointerEvent, fire: boolean): void => {
+    if (!ses || e.pointerId !== ses.pointerId) return;
+    const slot = ses.slotIdx;
+    const btn = $id(`skillBtn${slot}`);
+    if (snipeDragging) {
+      snipeSuppressClickUntil = Date.now() + 260;
+      btn?.classList.remove('is-dragging');
+      if (fire && battleScene.isSnipeAimValid()) {
+        const pt = battleScene.getSnipeAimCoords();
+        battleScene.fireSnipeAt(slot, pt.x, pt.y, true);
+      } else {
+        battleScene.cancelSnipeAim();
+        showToast('🎯 저격 조준 취소');
+      }
+    }
+    ses = null;
+    snipeDragging = false;
+  };
+  for (let i = 0; i < 2; i++) {
+    $id(`skillBtn${i}`)?.addEventListener('pointerdown', (e) => {
+      if (S.equippedSkills[i] !== 'snipe' || !battleScene.canStartSnipeDrag(i)) return;
+      ses = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, slotIdx: i, isTouch: e.pointerType === 'touch' };
+      snipeDragging = false;
+      e.stopPropagation();
+    });
+  }
+  window.addEventListener('pointermove', (e) => {
+    if (!ses || e.pointerId !== ses.pointerId) return;
+    if (!snipeDragging) {
+      if (Math.hypot(e.clientX - ses.startX, e.clientY - ses.startY) < 10) return;
+      snipeDragging = true;
+      $id(`skillBtn${ses.slotIdx}`)?.classList.add('is-dragging');
+    }
+    battleScene.updateSnipeAim(e.clientX, e.clientY, ses.isTouch);
+  });
+  window.addEventListener('pointerup', (e) => endSnipe(e, true));
+  window.addEventListener('pointercancel', (e) => endSnipe(e, false));
+}
 document.addEventListener('click', (e) => {
   const target = e.target as HTMLElement | null;
   if (target && target.id === 'shareModal') {
@@ -3044,6 +3088,7 @@ document.addEventListener('click', (e) => {
   const act = btn.getAttribute('data-act');
   if (!act || !actions[act]) return;
   const isSkillCast = act === 'castSkill0' || act === 'castSkill1';
+  if (isSkillCast && Date.now() < snipeSuppressClickUntil) return;
   const now = Date.now();
   if (!isSkillCast && now - lastTap < 120) return;
   lastTap = now;

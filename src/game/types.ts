@@ -237,6 +237,22 @@ export interface PendingBomb {
   spawnFireZone?: boolean;
 }
 
+export interface SnipeBeamFx {
+  x: number;
+  y: number;
+  radius: number;
+  t: number;
+  maxT: number;
+  evolved: boolean;
+}
+
+export interface PendingSnipeFx {
+  delay: number;
+  baseDmg: number;
+  radius: number;
+  evolved: boolean;
+}
+
 export interface HudSkillState {
   id: SkillKey;
   cd: number;

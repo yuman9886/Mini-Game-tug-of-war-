@@ -455,6 +455,13 @@ class SoundFX {
     this.tone(480, 290, 0.2, 'sine', 0.08, 0.16);
   }
 
+  public skillSnipe(evolved = false): void {
+    if (!this.canPlay('skillSnipe', 180)) return;
+    this.tone(1800, 260, 0.14, 'sawtooth', 0.11, 0);
+    this.tone(130, 42, 0.26, 'triangle', 0.14, 0.05);
+    if (evolved) this.tone(2400, 880, 0.18, 'sine', 0.09, 0.02);
+  }
+
   public skillMeteor(): void {
     if (!this.canPlay('skMeteor', 200)) return;
     this.tone(320, 68, 0.32, 'sawtooth', 0.13, 0);

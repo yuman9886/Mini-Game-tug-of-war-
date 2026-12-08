@@ -113,6 +113,8 @@ import type {
   LightningArcFx,
   BoulderPile,
   GolemBoulderFx,
+  SnipeBeamFx,
+  PendingSnipeFx,
 } from './types';
 import {
   drawBlueSoldier,
@@ -198,7 +200,17 @@ export class BattleScene extends Phaser.Scene {
   private pendingBombs: PendingBomb[] = [];
   private poisonClouds: PoisonCloud[] = [];
   private fireZones: FireZone[] = [];
-  private skillCDs: Record<SkillKey, number> = { freeze: 0, poison: 0, meteor: 0 };
+  private skillCDs: Record<SkillKey, number> = { freeze: 0, poison: 0, snipe: 0, meteor: 0 };
+  private snipeAimActive = false;
+  private snipeAimSlot = -1;
+  private snipeAimX = W * 0.5;
+  private snipeAimY = 300;
+  private snipeAimValid = false;
+  private snipeLockedBomber = false;
+  private snipeSlowElapsed = 0;
+  private snipeBeams: SnipeBeamFx[] = [];
+  private pendingSnipes: PendingSnipeFx[] = [];
+  private snipeLockText!: Phaser.GameObjects.Text;
   private freezeTimer = 0;
   private freezeEvolved = false;
   private inAcidRupture = false;
@@ -361,12 +373,14 @@ export class BattleScene extends Phaser.Scene {
     this.keys[e.code] = false;
   };
   private onPointerDown = (e: PointerEvent) => {
+    if (this.snipeAimActive) return;
     if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused) return;
     sfx.unlock();
     this.dragging = true;
     this.moveCannonClient(e.clientX);
   };
   private onPointerMove = (e: PointerEvent) => {
+    if (this.snipeAimActive) return;
     if (this.dragging && this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused) {
       this.moveCannonClient(e.clientX);
     }
@@ -446,6 +460,11 @@ export class BattleScene extends Phaser.Scene {
     this.windGfx = this.add.graphics().setDepth(2);
     this.bossFxFloorGfx = this.add.graphics().setDepth(8.5);
     this.bossFxAirGfx = this.add.graphics().setDepth(19.5);
+    this.snipeLockText = this.add
+      .text(0, 0, '💣 락온!', { fontSize: '13px', color: '#fbbf24', fontStyle: 'bold', stroke: '#450a0a', strokeThickness: 3 })
+      .setOrigin(0.5, 1)
+      .setDepth(19.8)
+      .setVisible(false);
     const wKey = hasCustomAsset('vfx-wind-tail') ? 'vfx-wind-tail' : 'unit-blue';
     this.windSpr = this.add
       .image(-100, -100, wKey)
@@ -626,6 +645,7 @@ export class BattleScene extends Phaser.Scene {
     this.paused = p;
     sfx.setBgmDucked(this.paused);
     if (p) {
+      this.cancelSnipeAim();
       this.dragging = false;
       this.keys = {};
     }
@@ -1010,6 +1030,10 @@ export class BattleScene extends Phaser.Scene {
     const s = this.cb.getSave();
     const id = s.equippedSkills[slotIdx];
     if (!id || this.skillCDs[id] > 0 || (id === 'freeze' && this.freezeTimer > 0)) return false;
+    if (id === 'snipe') {
+      const tg = this.pickSmartSnipeTarget(false);
+      return this.fireSnipeAt(slotIdx, tg.x, tg.y, false);
+    }
     const def = SKILL_MAP[id];
     const sk = getSkillStats(id, s.skillLv[id] ?? 1);
     const sp = this.spec;
@@ -1116,6 +1140,223 @@ export class BattleScene extends Phaser.Scene {
       evo ? `🌋 대재앙 유성우 ${totalCount}연발 · 화염 지대 전개!` : `☄️ 왕실 운석 폭격 ${totalCount}연발!`,
     );
     return true;
+  }
+
+  public canStartSnipeDrag(slotIdx: number): boolean {
+    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused) return false;
+    return this.cb.getSave().equippedSkills[slotIdx] === 'snipe' && this.skillCDs.snipe <= 0;
+  }
+
+  public updateSnipeAim(clientX: number, clientY: number, isTouch: boolean): void {
+    const canvas = this.game?.canvas;
+    if (!canvas || this.mode !== 'PLAYING') return;
+    const s = this.cb.getSave();
+    const rect = canvas.getBoundingClientRect();
+    const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * W;
+    let sy = ((clientY - rect.top) / Math.max(1, rect.height)) * H;
+    if (isTouch) sy -= 36;
+    // invert perspective projection (screen -> world)
+    let lo = 0;
+    let hi = H;
+    for (let i = 0; i < 18; i++) {
+      const mid = (lo + hi) * 0.5;
+      if (projectPoint(W * 0.5, mid).y < sy) lo = mid;
+      else hi = mid;
+    }
+    const wy = (lo + hi) * 0.5;
+    const wx = W * 0.5 + (sx - W * 0.5) / Math.max(0.3, projectPoint(W * 0.5, wy).s);
+    this.snipeAimValid = wy < CAN_Y - 24;
+    const sk = getSkillStats('snipe', s.skillLv.snipe ?? 1);
+    let lock: RedUnit | null = null;
+    if (this.snipeAimValid) {
+      const lr = sk.snipeRadius + 18;
+      let best = lr * lr;
+      for (let i = 0; i < this.red.length; i++) {
+        const rr = this.red[i];
+        if (rr.dead || !rr.isBomber) continue;
+        const d2 = (rr.x - wx) * (rr.x - wx) + (rr.y - wy) * (rr.y - wy);
+        if (d2 <= best) {
+          best = d2;
+          lock = rr;
+        }
+      }
+    }
+    if (lock) {
+      this.snipeAimX = lock.x;
+      this.snipeAimY = lock.y;
+      this.snipeLockedBomber = true;
+    } else {
+      this.snipeAimX = Math.max(24, Math.min(W - 24, wx));
+      this.snipeAimY = Math.max(96, Math.min(CAN_Y - 24, wy));
+      this.snipeLockedBomber = false;
+    }
+    if (!this.snipeAimActive) {
+      this.snipeAimActive = true;
+      this.snipeSlowElapsed = 0;
+      this.dragging = false;
+    }
+  }
+
+  public isSnipeAimValid(): boolean {
+    return this.snipeAimActive && this.snipeAimValid;
+  }
+
+  public getSnipeAimCoords(): { x: number; y: number } {
+    return { x: this.snipeAimX, y: this.snipeAimY };
+  }
+
+  public cancelSnipeAim(): void {
+    this.snipeAimActive = false;
+    this.snipeAimSlot = -1;
+    this.snipeAimValid = false;
+    this.snipeLockedBomber = false;
+    this.snipeSlowElapsed = 0;
+    this.snipeLockText?.setVisible(false);
+  }
+
+  private pickSmartSnipeTarget(remainOnly: boolean): { x: number; y: number } {
+    const hero = this.heroes[0];
+    const hx = hero ? hero.x : this.canX;
+    const hy = hero ? hero.y : CAN_Y;
+    let best: RedUnit | null = null;
+    let bd = Infinity;
+    for (const rr of this.red) {
+      if (rr.dead || !rr.isBomber) continue;
+      const d = (rr.x - hx) ** 2 + (rr.y - hy) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = rr;
+      }
+    }
+    if (best) return { x: best.x, y: best.y };
+    if (!remainOnly) {
+      for (const rr of this.red) {
+        if (!rr.dead && rr.bossType === 'summoner') return { x: rr.x, y: rr.y };
+      }
+      let bb: BoulderPile | null = null;
+      for (const bp of this.boulders) {
+        if (bp.hp > 0 && (!bb || bp.wy > bb.wy)) bb = bp;
+      }
+      if (bb) return { x: bb.wx, y: bb.wy };
+    }
+    let hp = 0;
+    for (const rr of this.red) {
+      if (!rr.dead && (rr.isElite || rr.isBoss || rr.isMiniGolem) && rr.hp > hp) {
+        hp = rr.hp;
+        best = rr;
+      }
+    }
+    if (best) return { x: best.x, y: best.y };
+    let bestN = -1;
+    let bx = W * 0.5;
+    let by = 300;
+    for (const a of this.red) {
+      if (a.dead) continue;
+      let n = 0;
+      for (const o of this.red) {
+        if (!o.dead && (o.x - a.x) ** 2 + (o.y - a.y) ** 2 < 3600) n++;
+      }
+      if (n > bestN) {
+        bestN = n;
+        bx = a.x;
+        by = a.y;
+      }
+    }
+    return { x: bx, y: Math.min(by, CAN_Y - 30) };
+  }
+
+  public fireSnipeAt(slotIdx: number, wx: number, wy: number, preciseDrag: boolean): boolean {
+    if (!this.canStartSnipeDrag(slotIdx)) return false;
+    const s = this.cb.getSave();
+    const sk = getSkillStats('snipe', s.skillLv.snipe ?? 1);
+    const evo = this.isSkillEvo('snipe');
+    void this.snipeAimSlot;
+    this.cancelSnipeAim();
+    this.skillCDs.snipe = sk.snipeCd * this.effCdMult();
+    this.hudAcc = 1;
+    const stageScale = 1 + Math.max(0, this.activeStage - 10) * 0.05;
+    const baseDmg = sk.snipeDmg * stageScale * (preciseDrag ? 1.15 : 1.0);
+    this.executeSnipeStrike(wx, wy, baseDmg, sk.snipeRadius, evo);
+    if (evo) this.pendingSnipes.push({ delay: 0.25, baseDmg: baseDmg * 0.6, radius: sk.snipeRadius, evolved: true });
+    return true;
+  }
+
+  private executeSnipeStrike(wx: number, wy: number, baseDmg: number, radius: number, evo: boolean): void {
+    const sp = this.spec;
+    const r2 = radius * radius;
+    let kills = 0;
+    let bomberKills = 0;
+    const killOne = (rr: RedUnit): void => {
+      rr.dead = true;
+      kills++;
+      this.awardSpecialKill(rr, false, '저격 ');
+      this.triggerAcidRupture(rr, false, false);
+    };
+    for (let i = 0; i < this.red.length; i++) {
+      const rr = this.red[i];
+      if (rr.dead) continue;
+      const dx = rr.x - wx;
+      const dy = rr.y - wy;
+      if (dx * dx + dy * dy > r2) continue;
+      const vm = this.vulnMult(rr);
+      if (rr.isBomber) {
+        rr.bomberFuse = 0;
+        rr.slowTimer = Math.max(rr.slowTimer ?? 0, 1.5);
+        rr.slowStrength = Math.max(rr.slowStrength ?? 0, 0.9);
+        rr.hp -= baseDmg * 4.5 * vm;
+        if (rr.hp <= 0) {
+          killOne(rr);
+          bomberKills++;
+          this.goldAcc += 6;
+          this.addPop(rr.x, rr.y - 20, '🎯 자폭병 저격 차단!', '#fde047');
+        }
+      } else if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
+        this.damageColossus(rr, baseDmg * 1.2, false);
+        if (this.mode === 'RESULT') return;
+      } else if (rr.isBoss) {
+        rr.hp -= baseDmg * 1.2 * (evo && rr.bossType === 'summoner' ? 1.5 : 1.0) * vm;
+        if (rr.hp <= 0) killOne(rr);
+      } else if (rr.isElite || rr.isMiniGolem) {
+        rr.hp -= baseDmg * 1.8 * vm;
+        rr.slowTimer = Math.max(rr.slowTimer ?? 0, 1.0);
+        rr.slowStrength = Math.max(rr.slowStrength ?? 0, 0.75);
+        if (rr.hp <= 0) killOne(rr);
+      } else {
+        rr.hp -= baseDmg * vm;
+        rr.slowTimer = Math.max(rr.slowTimer ?? 0, 0.8);
+        rr.slowStrength = Math.max(rr.slowStrength ?? 0, 0.6);
+        if (rr.hp <= 0) killOne(rr);
+      }
+    }
+    if (kills > 0) {
+      this.kills += kills;
+      this.goldAcc += (kills + bomberKills) * sp.goldPerKill * this.effGoldMult();
+    }
+    for (let bi = this.boulders.length - 1; bi >= 0; bi--) {
+      const bp = this.boulders[bi];
+      if (bp.hp <= 0) continue;
+      const dx = bp.wx - wx;
+      const dy = bp.wy - wy;
+      if (dx * dx + dy * dy > (radius + 16) * (radius + 16)) continue;
+      bp.hp -= baseDmg * 1.8 * (evo ? 1.5 : 1.0);
+      this.underlayDirty = true;
+      if (bp.hp <= 0) {
+        this.addPop(bp.wx, bp.wy - 22, '🪨 저격으로 돌무더기 분쇄!', '#fde047');
+        swapPop(this.boulders, bi);
+      }
+    }
+    if (bomberKills > 0 && evo) {
+      this.skillCDs.snipe *= 0.65;
+      this.hudAcc = 1;
+      this.addPop(wx, wy - 36, '⚡ 쿨타임 -35%!', '#67e8f9');
+    }
+    this.snipeBeams.push({ x: wx, y: wy, radius, t: 0, maxT: 0.22, evolved: evo });
+    if (this.rings.length < 34) {
+      this.rings.push({ x: wx, y: wy, r: 6, max: radius, col: evo ? '#a78bfa' : '#f43f5e' });
+      this.rings.push({ x: wx, y: wy, r: 3, max: radius * 0.6, col: '#fde047' });
+    }
+    this.addShake(4.0);
+    sfx.skillSnipe(evo);
   }
 
   private addShake(amount: number): void {
@@ -1239,7 +1480,10 @@ export class BattleScene extends Phaser.Scene {
     this.pendingBombs = [];
     this.poisonClouds = [];
     this.fireZones = [];
-    this.skillCDs = { freeze: 0, poison: 0, meteor: 0 };
+    this.skillCDs = { freeze: 0, poison: 0, snipe: 0, meteor: 0 };
+    this.cancelSnipeAim();
+    this.snipeBeams = [];
+    this.pendingSnipes = [];
     this.freezeTimer = 0;
     this.freezeEvolved = false;
     this.inAcidRupture = false;
@@ -2619,6 +2863,9 @@ export class BattleScene extends Phaser.Scene {
     this.draftPaused = false;
     this.briefingPaused = false;
     this.dragging = false;
+    this.cancelSnipeAim();
+    this.snipeBeams = [];
+    this.pendingSnipes = [];
     const killGold = Math.ceil(this.goldAcc);
     const unpaidGold = Math.max(0, killGold - this.goldPaid);
     const stars = !win
@@ -2671,7 +2918,11 @@ export class BattleScene extends Phaser.Scene {
       this.renderFrame();
       return;
     }
-    const simDt = rawDt * GLOBAL_SIM_SPEED;
+    let simDt = rawDt * GLOBAL_SIM_SPEED;
+    if (this.snipeAimActive && this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused) {
+      this.snipeSlowElapsed += rawDt;
+      if (this.snipeSlowElapsed <= 3.5) simDt *= 0.25;
+    }
     const mult = this.mode === 'PLAYING' ? this.speedMult : 1;
     if (mult > 1.05) {
       const subDt = (simDt * mult) * 0.5;
@@ -3098,6 +3349,7 @@ export class BattleScene extends Phaser.Scene {
       }
       this.skillCDs.poison = Math.max(0, this.skillCDs.poison - dt);
       this.skillCDs.meteor = Math.max(0, this.skillCDs.meteor - dt);
+      this.skillCDs.snipe = Math.max(0, this.skillCDs.snipe - dt);
 
       // Synergy passives: absolute_zero (6s frost wave), orbital_strike (8.5s bomb), golden_crusade (20s hero)
       if (this.hasSyn('absolute_zero')) {
@@ -3411,6 +3663,21 @@ export class BattleScene extends Phaser.Scene {
       this.boostTimer = 7;
       const gateCnt = ti === 0 ? 3 : 2;
       this.boostLaneIdx = (this.boostLaneIdx + 1) % gateCnt;
+    }
+
+    for (let i = this.pendingSnipes.length - 1; i >= 0; i--) {
+      const ps = this.pendingSnipes[i];
+      ps.delay -= dt;
+      if (ps.delay <= 0) {
+        swapPop(this.pendingSnipes, i);
+        const tg = this.pickSmartSnipeTarget(true);
+        if (tg) this.executeSnipeStrike(tg.x, tg.y, ps.baseDmg, ps.radius, true);
+      }
+    }
+    for (let i = this.snipeBeams.length - 1; i >= 0; i--) {
+      const sb = this.snipeBeams[i];
+      sb.t += dt;
+      if (sb.t >= sb.maxT) swapPop(this.snipeBeams, i);
     }
 
     // Staggered bomb drop queue (Lane D triple bomber / meteor)
@@ -7079,7 +7346,10 @@ export class BattleScene extends Phaser.Scene {
           skills: s.equippedSkills.map((id) => ({
             id,
             cd: this.skillCDs[id],
-            maxCd: SKILL_MAP[id].cd * this.effCdMult(),
+            maxCd:
+              id === 'snipe'
+                ? getSkillStats('snipe', s.skillLv.snipe ?? 1).snipeCd * this.effCdMult()
+                : SKILL_MAP[id].cd * this.effCdMult(),
             active:
               id === 'freeze'
                 ? this.freezeTimer
@@ -7571,6 +7841,63 @@ export class BattleScene extends Phaser.Scene {
     const ag = this.bossFxAirGfx;
     fg.clear();
     ag.clear();
+
+    if (this.snipeAimActive) {
+      const pa = projectPoint(this.snipeAimX, this.snipeAimY);
+      const sk = getSkillStats('snipe', this.cb.getSave().skillLv.snipe ?? 1);
+      const pr = sk.snipeRadius * pa.s;
+      const spin = this.timeSec * 2.4 + this.snipeSlowElapsed * 2.4;
+      if (!this.snipeAimValid) {
+        ag.lineStyle(2.5, 0x9ca3af, 0.85);
+        ag.strokeCircle(pa.x, pa.y, pr);
+        ag.lineBetween(pa.x - pr * 0.6, pa.y - pr * 0.6, pa.x + pr * 0.6, pa.y + pr * 0.6);
+        ag.lineBetween(pa.x - pr * 0.6, pa.y + pr * 0.6, pa.x + pr * 0.6, pa.y - pr * 0.6);
+        this.snipeLockText.setVisible(false);
+      } else {
+        const col = this.snipeLockedBomber ? 0xfbbf24 : 0xf43f5e;
+        ag.fillStyle(col, 0.14);
+        ag.fillCircle(pa.x, pa.y, pr);
+        ag.lineStyle(2.5, col, 0.95);
+        ag.strokeCircle(pa.x, pa.y, pr);
+        if (this.snipeLockedBomber) {
+          ag.lineStyle(2, 0xfde047, 0.9);
+          ag.strokeCircle(pa.x, pa.y, pr * 0.72);
+        }
+        for (let k = 0; k < 4; k++) {
+          const a = spin + (k * Math.PI) / 2;
+          const c = Math.cos(a);
+          const sn = Math.sin(a);
+          ag.lineStyle(2.2, 0xfef08a, 0.95);
+          ag.lineBetween(pa.x + c * pr * 0.7, pa.y + sn * pr * 0.7, pa.x + c * pr * 1.25, pa.y + sn * pr * 1.25);
+        }
+        ag.fillStyle(0xfef08a, 0.95);
+        ag.fillCircle(pa.x, pa.y, 2.5);
+        this.snipeLockText.setPosition(pa.x, pa.y - pr - 10).setVisible(this.snipeLockedBomber);
+      }
+    } else if (this.snipeLockText?.visible) {
+      this.snipeLockText.setVisible(false);
+    }
+    for (let bi = 0; bi < this.snipeBeams.length; bi++) {
+      const sb = this.snipeBeams[bi];
+      const f = 1 - sb.t / sb.maxT;
+      const p = projectPoint(sb.x, sb.y);
+      const w = (6 + sb.radius * 0.18) * p.s;
+      if (sb.evolved) {
+        ag.fillStyle(0xa78bfa, 0.55 * f);
+        ag.fillRect(p.x - w, 0, w * 2, p.y);
+        ag.fillStyle(0x22d3ee, 0.75 * f);
+        ag.fillRect(p.x - w * 0.55, 0, w * 1.1, p.y);
+        ag.fillStyle(0xffffff, 0.95 * f);
+        ag.fillRect(p.x - w * 0.2, 0, w * 0.4, p.y);
+      } else {
+        ag.fillStyle(0xdc2626, 0.55 * f);
+        ag.fillRect(p.x - w, 0, w * 2, p.y);
+        ag.fillStyle(0xfde047, 0.9 * f);
+        ag.fillRect(p.x - w * 0.4, 0, w * 0.8, p.y);
+      }
+      ag.fillStyle(sb.evolved ? 0xe0f2fe : 0xfef08a, 0.7 * f);
+      ag.fillCircle(p.x, p.y, sb.radius * p.s * (0.5 + 0.5 * (1 - f)));
+    }
 
     for (let fi = 0; fi < this.fireZones.length; fi++) {
       const fz = this.fireZones[fi];

@@ -942,6 +942,26 @@ button:active {
   border-color: #84cc16;
 }
 
+.sk-snipe,
+.skill-orb[data-skill='snipe'] {
+  background: radial-gradient(circle at 32% 26%, #fda4af 0%, #dc2626 46%, #450a0a 100%);
+  border-color: #fbbf24;
+}
+
+.skill-orb[data-skill='snipe'].ready {
+  box-shadow:
+    0 0 0 2px #fbbf24,
+    0 0 18px rgba(220, 38, 38, 0.7),
+    inset 0 2.5px 0 rgba(255, 255, 255, 0.65),
+    0 4px 0 #090e1a;
+}
+
+.skill-orb.is-dragging {
+  transform: scale(1.12);
+  opacity: 0.72;
+  box-shadow: 0 0 22px #f43f5e;
+}
+
 .sk-fire,
 .skill-orb[data-skill='meteor'] {
   background: radial-gradient(circle at 32% 26%, #fecdd3 0%, #ef4444 46%, #7f1d1d 100%);

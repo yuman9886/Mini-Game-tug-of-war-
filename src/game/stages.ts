@@ -25,7 +25,7 @@ export const SKILL_MAX_LV = 10;
 
 export type UpgradeKey = 'march' | 'multi' | 'rope' | 'gold';
 export type PlayMode = 'std' | 'hard';
-export type SkillKey = 'freeze' | 'poison' | 'meteor';
+export type SkillKey = 'poison' | 'freeze' | 'snipe' | 'meteor';
 
 export interface SkillDef {
   id: SkillKey;
@@ -35,7 +35,7 @@ export interface SkillDef {
   cost: number;
   cd: number;
   dur: number;
-  theme: 'ice' | 'toxic' | 'fire';
+  theme: 'ice' | 'toxic' | 'fire' | 'snipe';
   desc: string;
 }
 
@@ -63,6 +63,17 @@ export const SKILLS: readonly SkillDef[] = [
     desc: '적 전체 3.5초 빙결(속도 -80%) + 전방 1피해 · 종료 후 쿨 14초',
   },
   {
+    id: 'snipe',
+    icon: '🎯',
+    name: '왕실 정밀 저격',
+    short: '저격',
+    cost: 4500,
+    cd: 11,
+    dur: 0,
+    theme: 'snipe',
+    desc: '드래그 조준(0.25× 슬로우) · 자폭병 ×4.5 즉사/점화취소 · 정예/돌무더기 ×1.8',
+  },
+  {
     id: 'meteor',
     icon: '☄️',
     name: '왕실 운석 폭격',
@@ -78,12 +89,14 @@ export const SKILLS: readonly SkillDef[] = [
 export const SKILL_MAP: Record<SkillKey, SkillDef> = {
   poison: SKILLS[0],
   freeze: SKILLS[1],
-  meteor: SKILLS[2],
+  snipe: SKILLS[2],
+  meteor: SKILLS[3],
 };
 
 export const SKILL_EVO_COST: Record<SkillKey, number> = {
   poison: 25000,
   freeze: 55000,
+  snipe: 75000,
   meteor: 95000,
 };
 
@@ -107,6 +120,12 @@ export const SKILL_EVO_META: Record<SkillKey, SkillEvoMeta> = {
     short: '빙하',
     desc: '지속 +0.65초·즉발 ×2 · 자폭병 점화 정지 · 종료 시 빙하 파쇄',
   },
+  snipe: {
+    icon: '⚡',
+    name: '심판의 레일건',
+    short: '레일건',
+    desc: '0.25초 후 60% 추가 저격 · 자폭병 처치 시 쿨 35% 환급 · 돌무더기·소환군주 +50%',
+  },
   meteor: {
     icon: '🌋',
     name: '대재앙 유성우',
@@ -116,7 +135,7 @@ export const SKILL_EVO_META: Record<SkillKey, SkillEvoMeta> = {
 };
 
 function normalizeSkillKey(v: unknown): SkillKey | null {
-  if (v === 'freeze' || v === 'poison' || v === 'meteor') return v;
+  if (v === 'freeze' || v === 'poison' || v === 'snipe' || v === 'meteor') return v;
   if (v === 'overdrive') return 'poison';
   return null;
 }
@@ -894,8 +913,8 @@ export function defaultSave(): SaveData {
     upg: { march: 1, multi: 1, rope: 1, gold: 1 },
     skills: [],
     equippedSkills: [],
-    skillLv: { freeze: 1, poison: 1, meteor: 1 },
-    skillEvo: { poison: false, freeze: false, meteor: false },
+    skillLv: { freeze: 1, poison: 1, snipe: 1, meteor: 1 },
+    skillEvo: { poison: false, freeze: false, snipe: false, meteor: false },
     cannons: ['royal'],
     equippedCannon: 'royal',
     cannonLv: { royal: 1, frost: 1, siege: 1 },
@@ -1126,14 +1145,14 @@ export function loadSave(): SaveData {
         s.equippedSkills = eq;
       }
       if (raw.skillLv && typeof raw.skillLv === 'object') {
-        (['freeze', 'poison', 'meteor'] as SkillKey[]).forEach((k) => {
+        (['freeze', 'poison', 'snipe', 'meteor'] as SkillKey[]).forEach((k) => {
           const rawVal = k === 'poison' ? (raw.skillLv.poison ?? raw.skillLv.overdrive) : raw.skillLv[k];
           const lv = Number(rawVal);
           s.skillLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(SKILL_MAX_LV, Math.floor(lv))) : 1;
         });
       }
       if (raw.skillEvo && typeof raw.skillEvo === 'object') {
-        (['freeze', 'poison', 'meteor'] as SkillKey[]).forEach((k) => {
+        (['freeze', 'poison', 'snipe', 'meteor'] as SkillKey[]).forEach((k) => {
           s.skillEvo[k] = Boolean(raw.skillEvo[k]);
         });
       }
@@ -1244,8 +1263,8 @@ export function upgCost(s: SaveData, k: UpgradeKey): number {
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
-const SKILL_UPG_BASE: Record<SkillKey, number> = { poison: 350, freeze: 750, meteor: 1200 };
-const SKILL_UPG_MULT: Record<SkillKey, number> = { poison: 1.48, freeze: 1.52, meteor: 1.56 };
+const SKILL_UPG_BASE: Record<SkillKey, number> = { poison: 350, freeze: 750, snipe: 1000, meteor: 1200 };
+const SKILL_UPG_MULT: Record<SkillKey, number> = { poison: 1.48, freeze: 1.52, snipe: 1.53, meteor: 1.56 };
 
 export function skillUpgCost(s: SaveData, k: SkillKey): number {
   const lv = Math.max(1, Math.min(SKILL_MAX_LV, Math.floor(s.skillLv[k] || 1)));
@@ -1393,8 +1412,8 @@ export function resetUpgradesWithRefund(s: SaveData): number {
   s.heroLv = { paladin: 1, archmage: 1, bannerman: 1 };
   s.skills = [];
   s.equippedSkills = [];
-  s.skillLv = { freeze: 1, poison: 1, meteor: 1 };
-  s.skillEvo = { poison: false, freeze: false, meteor: false };
+  s.skillLv = { freeze: 1, poison: 1, snipe: 1, meteor: 1 };
+  s.skillEvo = { poison: false, freeze: false, snipe: false, meteor: false };
   return refund;
 }
 
@@ -1435,6 +1454,9 @@ export interface SkillStats {
   meteorBonusDmg: number;
   meteorRadius: number;
   meteorCount: number;
+  snipeDmg: number;
+  snipeRadius: number;
+  snipeCd: number;
 }
 
 export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
@@ -1450,6 +1472,9 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
       meteorBonusDmg: 0,
       meteorRadius: 0,
       meteorCount: 0,
+      snipeDmg: 0,
+      snipeRadius: 0,
+      snipeCd: 0,
     };
   }
   if (id === 'poison') {
@@ -1462,6 +1487,24 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
       meteorBonusDmg: 0,
       meteorRadius: 0,
       meteorCount: 0,
+      snipeDmg: 0,
+      snipeRadius: 0,
+      snipeCd: 0,
+    };
+  }
+  if (id === 'snipe') {
+    return {
+      dur: 0,
+      freezeDmg: 0,
+      freezeSlow: 0,
+      poisonRadius: 0,
+      poisonTickDmg: 0,
+      meteorBonusDmg: 0,
+      meteorRadius: 0,
+      meteorCount: 0,
+      snipeDmg: 12 + bonus * 3,
+      snipeRadius: 42 + Math.floor(bonus * 1.5),
+      snipeCd: Math.max(8.5, 11.0 - bonus * 0.28),
     };
   }
   return {
@@ -1473,6 +1516,9 @@ export function getSkillStats(id: SkillKey, rawLv: number): SkillStats {
     meteorBonusDmg: Math.floor(bonus / 2),
     meteorRadius: Math.min(86, 72 + bonus * 1.5),
     meteorCount: Math.min(6, 4 + Math.floor(bonus / 6)),
+    snipeDmg: 0,
+    snipeRadius: 0,
+    snipeCd: 0,
   };
 }
 
@@ -1504,6 +1550,9 @@ export function getSkillDesc(id: SkillKey, lv: number): string {
   }
   if (id === 'poison') {
     return `4초 고정 독가스 · 틱당 ${fmtNum(st.poisonTickDmg)}피해(보스 1.5배) · 쿨 ${def.cd}초`;
+  }
+  if (id === 'snipe') {
+    return `드래그 정밀 저격(위력 ${st.snipeDmg}·반경 ${st.snipeRadius}px) · 자폭병 ×4.5(점화취소) · 정예/돌 ×1.8 · 쿨 ${fmtNum(st.snipeCd)}초`;
   }
   const dmgNote = st.meteorBonusDmg > 0 ? `추가 피해 +${st.meteorBonusDmg}, ` : '';
   return `적 밀집군에 초대형 운석 ${st.meteorCount}연발 (${dmgNote}보스 2배 피해) · 쿨 ${def.cd}초`;
