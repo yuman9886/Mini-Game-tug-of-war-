@@ -303,6 +303,7 @@ export class BattleScene extends Phaser.Scene {
   private readonly MAX_ACTIVE_RAMS = 2;
   private ramSpawnCD = 0;
   private lastUnderlayRamCnt = 0;
+  private ramFullWarnAt = -99;
 
   private kills = 0;
   private goldAcc = 0;
@@ -1664,6 +1665,7 @@ export class BattleScene extends Phaser.Scene {
     this.ramChargeMax = sp.ramChargeMax;
     this.ramSpawnCD = 0;
     this.lastUnderlayRamCnt = 0;
+    this.ramFullWarnAt = -99;
     this.kills = 0;
     this.goldAcc = 0;
     this.goldPaid = 0;
@@ -2602,6 +2604,10 @@ export class BattleScene extends Phaser.Scene {
     if (blocked) {
       // 99% 프리차지(잔여 1)까지만 누적하고 출격 보류
       this.ramCharge = Math.max(1, this.ramCharge - dmg);
+      if (livingRams >= this.MAX_ACTIVE_RAMS && this.mode === 'PLAYING' && this.timeSec - this.ramFullWarnAt >= 3.0) {
+        this.ramFullWarnAt = this.timeSec;
+        this.addPop(325.5, PROP_Y - 30, '🐏 최대 2대 출격 중!', '#f87171');
+      }
       return;
     }
     this.ramCharge = Math.max(0, this.ramCharge - dmg);
