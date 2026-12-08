@@ -242,7 +242,7 @@ export const CODEX_GIMMICKS: CodexGimmickDef[] = [
     name: '바람 지대',
     unlockStage: 21,
     badge: 'ST 21+',
-    desc: '파랑(+2·HP+2·가속) / 빨강(÷2·약화·감속)',
+    desc: '파랑(+2·HP+35%(최소+2)·가속) / 빨강(÷2·약화·감속)',
     tone: 'blue',
   },
 ];

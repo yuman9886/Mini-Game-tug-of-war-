@@ -817,6 +817,8 @@ export interface StageSpec {
   heroShrineMid: number;
   heroShrineRight: number;
   raidBossHp: number;
+  raidGoldRate: number;
+  goblinHp: number;
   castleMaxHp: number;
   castleGoldRate: number;
   cursedBannerHp: number; // 💀 저주 배너 정화 요구 체력
@@ -1758,7 +1760,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const midRopeBoost = safeSt >= 6 ? 1.1 : 1.0;
   const siegePropScale =
     Math.pow(1.12, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.13) * (hard ? 1.12 : 1.0);
-  const catapultDmgPct = Math.max(0.062, 0.085 - Math.max(0, safeSt - 5) * 0.00065);
+  const catapultDmgPct = Math.max(0.043, 0.06 - Math.max(0, safeSt - 5) * 0.00045);
   const ramDmgPct = Math.max(0.125, 0.18 - Math.max(0, safeSt - 5) * 0.0015);
   const bombLateScale =
     safeSt <= 4
@@ -1776,12 +1778,22 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const siegeBossRelief = isSiege ? 0.8 : 1.0;
   const cursedLateBoost =
     1 + Math.max(0, safeSt - 15) * 0.055 + Math.max(0, safeSt - 28) * 0.065;
+  const goblinHp = Math.round(13 * topRopeScale * cursedLateBoost);
   const cursedBannerHp = Math.round(19 * topRopeScale * cursedLateBoost);
   const minusBannerBase = safeSt <= 15 ? 1 : 1 + Math.floor((safeSt - 11) / 8);
   const minusBannerDmg = hard && safeSt >= 31 ? minusBannerBase + 1 : minusBannerBase;
-  const raidBossHp = Math.round(
-    (480 + safeSt * 100 + Math.max(0, safeSt - 10) * 115 + Math.max(0, safeSt - 25) * 90) * (hard ? 1.25 : 1.0),
-  );
+  const raidLateBoost =
+    safeSt <= 21
+      ? 1.0
+      : 1 + Math.max(0, safeSt - 21) * 0.025 + Math.max(0, safeSt - 35) * 0.035;
+  const baseRaidHp =
+    (480 + safeSt * 100 + Math.max(0, safeSt - 10) * 115 + Math.max(0, safeSt - 25) * 90) *
+    (hard ? 1.25 : 1.0);
+  const raidBossHp = Math.round(baseRaidHp * raidLateBoost);
+  const raidGoldRate = 0.06 / raidLateBoost;
+  const enemyHpMult = (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0);
+  const bombDmg = Math.max(3 + cycle, Math.round((2.6 + cycle * 0.35) * enemyHpMult));
+  const turShellDmg = Math.max(2 + Math.floor(cycle / 2), Math.round((1.7 + cycle * 0.22) * enemyHpMult));
   const golemBossHp = Math.round(
     (11000 + Math.max(0, safeSt - 25) * 840 + Math.max(0, safeSt - 50) * 420) * (hard ? 1.3 : 1.0),
   );
@@ -1861,6 +1873,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     heroShrineMid: Math.round(23 * heroShrineScale),
     heroShrineRight: Math.round(17 * heroShrineScale),
     raidBossHp,
+    raidGoldRate,
+    goblinHp,
     castleMaxHp,
     castleGoldRate,
     cursedBannerHp,
@@ -1879,7 +1893,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     eliteCleaveMax: Math.min(10, 4 + Math.floor(safeSt / 4)),
     bomberInterval,
     bomberHp,
-    enemyHpMult: (cardEra ? 1.35 + post10 * 0.3 : 1.0) * (hard ? 1.25 : 1.0),
+    enemyHpMult,
     rampShift: Math.min(0.16, (safeSt - 1) * 0.018),
     bossHp: Math.round(
       (14 + safeSt * 4) *
@@ -1906,15 +1920,19 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     turReinforce: 6 + cycle * 2 + (hard ? 1 : 0),
     turInterval: Math.max(1.2, 1.7 - cycle * 0.14),
     turShells: 2 + cycle,
-    turShellDmg: 2 + Math.floor(cycle / 2),
+    turShellDmg,
     shrineMax: Math.round(18 * shrineScale),
     heroHp,
     heroAwkHp: Math.round(heroHp * 1.45),
     heroCleave: 16 + cycle * 4,
-    heroDmg: 2 + Math.floor(safeSt / 5) + Math.floor(Math.max(0, safeSt - 10) * 0.35),
+    heroDmg:
+      2 +
+      Math.floor(safeSt / 5) +
+      Math.floor(Math.max(0, safeSt - 10) * 0.35) +
+      Math.floor(Math.max(0, safeSt - 25) * 0.45),
     bombAHp: Math.round(10 * bombScale * bombLateScale),
     bombDHp: Math.round(22 * bombScale * bombLateScale),
-    bombDmg: 3 + cycle,
+    bombDmg,
     bombRadius: Math.min(68, 50 + cycle * 5),
     goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + post10 * 0.18) * getGoldMult(safeGoldLv) * (hard ? 1.5 : 1),
   };

@@ -25,7 +25,7 @@ export const TACTICAL_CARDS: TacticalCardDef[] = [
     icon: '💥',
     name: '폭발 병사',
     tag: '공격',
-    desc: '처치 시 18% 반경 26px 광역 1피해 폭발',
+    desc: '처치 시 18% 반경 26px 광역 폭발 (병사 체력 40% 피해)',
     tone: 'atk',
   },
   {
@@ -136,21 +136,21 @@ export const CARD_SYNERGIES: SynergyDef[] = [
     pair: ['explosive', 'rapid_fire'],
     icon: '🌋',
     name: '연쇄 화염 폭풍',
-    desc: '폭발 35%·반경 38·피해 2 + 처치 시 1회 연쇄 폭발',
+    desc: '폭발 35%·반경 38·병사 체력 70% 피해 + 처치 시 1회 연쇄 폭발',
   },
   {
     id: 'cavalry',
     pair: ['extra_volley', 'swift_march'],
     icon: '⚔️',
     name: '왕실 기병 돌격',
-    desc: '병목 통과 시 20% +1명 + 첫 충돌 피해+1·넉백',
+    desc: '병목 통과 시 20% +1명 + 첫 충돌 병력 35% 추가피해·넉백',
   },
   {
     id: 'absolute_zero',
     pair: ['chill_aura', 'skill_haste'],
     icon: '🧊',
     name: '절대영도 결계',
-    desc: '적 둔화 -30% + 6초마다 병목 전방 서리 파동',
+    desc: '적 둔화 -30% + 6초마다 병목 전방 서리 파동 (스테이지 비례 피해)',
   },
   {
     id: 'orbital_strike',

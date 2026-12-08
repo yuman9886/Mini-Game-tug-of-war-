@@ -454,7 +454,7 @@ function buildStageIconBadges(stage: number, sp: ReturnType<typeof getSpec>, inc
         fallback: '🌪️',
         tone: 'blue',
         title: '🌪️ 바람 지대',
-        body: '파랑(+2·HP+2·가속) / 빨강(÷2·HP÷2·감속)',
+        body: '파랑(+2·HP+35%(최소+2)·가속) / 빨강(÷2·HP÷2·감속)',
       }),
     );
   }
@@ -1872,9 +1872,9 @@ const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
     fallback: '🌪️',
     head: '🌪️ 바람 지대',
     tipTitle: '🌪️ 바람 지대',
-    tipBody: '파랑(+2·HP+2·가속) / 빨강(÷2·HP÷2·감속)',
+    tipBody: '파랑(+2·HP+35%(최소+2)·가속) / 빨강(÷2·HP÷2·감속)',
     chips: [
-      { text: '파랑 +2·HP+2·가속', tone: 'is-buff' },
+      { text: '파랑 +2·HP+35%(최소+2)·가속', tone: 'is-buff' },
       { text: '빨강 ÷2·약화·감속', tone: 'is-warn' },
     ],
   },
