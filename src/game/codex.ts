@@ -209,10 +209,10 @@ export const CODEX_GIMMICKS: CodexGimmickDef[] = [
     id: 'moving',
     file: 'icon-gm-moving.webp',
     fallback: '⚠️',
-    name: '이동 -1 배너',
+    name: '이동 감산 배너',
     unlockStage: 6,
     badge: 'ST 6+',
-    desc: '입구 왕복 장애물 · 통과 아군 병력 -1 (피해서 사격)',
+    desc: '입구 왕복 장애물 · 통과 아군 병력 -1~ 감산 (후반 스테이지일수록 증가 · 피해서 사격)',
     tone: 'danger',
   },
   {

@@ -431,8 +431,8 @@ function buildStageIconBadges(stage: number, sp: ReturnType<typeof getSpec>, inc
         file: 'icon-gm-moving.webp',
         fallback: '⚠️',
         tone: 'danger',
-        title: '⚠️ 이동 -1 배너',
-        body: '입구 왕복 장애물 · 통과 아군 병력 -1 (피해서 사격)',
+        title: `⚠️ 이동 -${sp.minusBannerDmg} 배너`,
+        body: `입구 왕복 장애물 · 통과 아군 병력 -${sp.minusBannerDmg} (피해서 사격)`,
       }),
     );
   }
@@ -1819,6 +1819,19 @@ interface GimmickTipMeta {
   chips: Array<{ text: string; tone: 'is-buff' | 'is-warn' | 'is-gold' | 'is-mut' }>;
 }
 
+function movingTipMeta(n: number): GimmickTipMeta {
+  return {
+    ...GIMMICK_TIP_META.moving,
+    head: `⚠️ -${n} 배너`,
+    tipTitle: `⚠️ 이동 -${n} 배너`,
+    tipBody: `입구 왕복 장애물 · 통과 아군 병력 -${n} (피해서 사격)`,
+    chips: [
+      { text: `통과 병력 -${n}`, tone: 'is-warn' },
+      { text: '피해서 사격', tone: 'is-gold' },
+    ],
+  };
+}
+
 const GIMMICK_TIP_META: Record<GimmickTipKey, GimmickTipMeta> = {
   moving: {
     file: 'icon-gm-moving.webp',
@@ -2855,7 +2868,7 @@ const actions: Record<string, () => void> = {
     if (listEl) {
       listEl.innerHTML = pending
         .map((k) => {
-          const meta = GIMMICK_TIP_META[k];
+          const meta = k === 'moving' ? movingTipMeta(getSpec(S.stage, S.hard, S.upg.gold).minusBannerDmg) : GIMMICK_TIP_META[k];
           const cls = k === newKey ? 'gm-tip-card is-new' : 'gm-tip-card';
           const chipsHtml = meta.chips
             .map((c) => `<span class="eff-chip ${c.tone}">${escapeHtml(c.text)}</span>`)

@@ -819,6 +819,8 @@ export interface StageSpec {
   raidBossHp: number;
   castleMaxHp: number;
   castleGoldRate: number;
+  cursedBannerHp: number; // 💀 저주 배너 정화 요구 체력
+  minusBannerDmg: number; // ⚠️ 이동 감산 배너 통과 시 병력 차감량
   catapultHp: number;
   catapultCastleDmg: number;
   ramChargeMax: number;
@@ -1772,6 +1774,11 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const castleMaxHp = Math.round(baseCastleHp * castleLateBoost);
   const castleGoldRate = 0.08 / castleLateBoost;
   const siegeBossRelief = isSiege ? 0.8 : 1.0;
+  const cursedLateBoost =
+    1 + Math.max(0, safeSt - 15) * 0.055 + Math.max(0, safeSt - 28) * 0.065;
+  const cursedBannerHp = Math.round(19 * topRopeScale * cursedLateBoost);
+  const minusBannerBase = safeSt <= 15 ? 1 : 1 + Math.floor((safeSt - 11) / 8);
+  const minusBannerDmg = hard && safeSt >= 31 ? minusBannerBase + 1 : minusBannerBase;
   const raidBossHp = Math.round(
     (480 + safeSt * 100 + Math.max(0, safeSt - 10) * 115 + Math.max(0, safeSt - 25) * 90) * (hard ? 1.25 : 1.0),
   );
@@ -1856,6 +1863,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     raidBossHp,
     castleMaxHp,
     castleGoldRate,
+    cursedBannerHp,
+    minusBannerDmg,
     catapultHp: Math.round(16 * siegePropScale),
     catapultCastleDmg: Math.max(30, Math.round(castleMaxHp * catapultDmgPct)),
     ramChargeMax: Math.round(21 * siegePropScale),

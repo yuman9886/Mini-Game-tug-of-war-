@@ -46,7 +46,7 @@ import {
   wallBounds,
 } from './stages';
 import type { StageSpec, StageGimmicks, SkillKey, FinalBossType, HeroKey, MutatorKey, CannonStats } from './stages';
-import { getMasteryMult } from './stages';
+import { getMasteryMult, formatGold } from './stages';
 import { sfx } from './audio';
 import { SpatialGrid } from './SpatialGrid';
 import { pickTacticalCards, findNewSynergies, getSynergyMatchFor } from './cards';
@@ -1540,11 +1540,7 @@ export class BattleScene extends Phaser.Scene {
     this.gimmicks = getStageGimmicks(st);
     this.movingBannerActive = this.gimmicks.movingBanner;
     this.cursedSlotIdx = 0;
-    const purifyScale =
-      Math.pow(1.095, Math.min(Math.max(1, st) - 1, 14)) *
-      (1 + Math.max(0, st - 15) * 0.08) *
-      (sp.hard ? 1.1 : 1.0);
-    this.bannerPurifyMax = Math.round(24 * purifyScale);
+    this.bannerPurifyMax = sp.cursedBannerHp;
     this.bannerPurifyHp = this.bannerPurifyMax;
     this.bannerPurifiedTimer = 0;
     this.cursedIdleTimer = 0;
@@ -4897,13 +4893,17 @@ export class BattleScene extends Phaser.Scene {
         Math.abs(b.x - this.bannerX) <= this.bannerHalfW
       ) {
         if (!this.gimmicks.cursedBanner) {
+          const minusDmg = sp.minusBannerDmg;
           b.bannerUsed = true;
-          b.power -= 1;
-          if (b.power <= 0) b.dead = true;
+          b.power -= minusDmg;
+          if (b.power <= 0.01) {
+            b.power = 0;
+            b.dead = true;
+          }
           if (this.rings.length < 36 && Math.random() < 0.35) {
             this.rings.push({ x: b.x, y: MOVING_BANNER_Y, r: 4, max: 14, col: '#f43f5e' });
           }
-          if (Math.random() < 0.22) this.addPop(b.x, MOVING_BANNER_Y - 10, '-1', '#fda4af');
+          if (Math.random() < 0.22) this.addPop(b.x, MOVING_BANNER_Y - 10, `-${minusDmg}`, '#fda4af');
         } else if (this.bannerPurifiedTimer > 0) {
           b.bannerUsed = true;
           this.multBlue(b, 2, '✨x2', '#fde047', undefined, true);
@@ -7896,10 +7896,10 @@ export class BattleScene extends Phaser.Scene {
     }
 
     const lbl = isCursed
-      ? `💀 ${Math.ceil(this.bannerPurifyHp)}`
+      ? `💀 ${formatGold(Math.ceil(this.bannerPurifyHp))}`
       : this.gimmicks.cursedBanner
         ? `✨x2 ${Math.ceil(this.bannerPurifiedTimer)}s`
-        : '⚠️ -1';
+        : `⚠️ -${this.spec.minusBannerDmg}`;
     const fontPx = Math.max(10, Math.round(12.5 * s));
     this.movingBannerTxt.setPosition(midX, midY).setFontSize(fontPx).setAlpha(blinkAlpha);
     if (this.movingBannerTxt.text !== lbl) this.movingBannerTxt.setText(lbl);
