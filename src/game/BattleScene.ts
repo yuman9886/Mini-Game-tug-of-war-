@@ -95,6 +95,7 @@ import type {
   TracerFx,
   BombDropFx,
   PoisonCloud,
+  FireZone,
   PendingBomb,
   HudSkillState,
   HudSnapshot,
@@ -196,8 +197,11 @@ export class BattleScene extends Phaser.Scene {
   private bombs: BombDropFx[] = [];
   private pendingBombs: PendingBomb[] = [];
   private poisonClouds: PoisonCloud[] = [];
+  private fireZones: FireZone[] = [];
   private skillCDs: Record<SkillKey, number> = { freeze: 0, poison: 0, meteor: 0 };
   private freezeTimer = 0;
+  private freezeEvolved = false;
+  private inAcidRupture = false;
 
   private draftPaused = false;
   private briefingPaused = false;
@@ -1015,19 +1019,24 @@ export class BattleScene extends Phaser.Scene {
     this.hudAcc = 1;
 
     if (id === 'freeze') {
-      this.freezeTimer = sk.dur;
+      const evo = this.isSkillEvo('freeze');
+      const fDur = sk.dur + (evo ? 0.65 : 0);
+      const fDmg = sk.freezeDmg * (evo ? 2 : 1);
+      this.freezeEvolved = evo;
+      this.freezeTimer = fDur;
       let fKills = 0;
       for (let i = 0; i < this.red.length; i++) {
         const rr = this.red[i];
         if (rr.dead) continue;
         if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
-          if (this.damageColossus(rr, sk.freezeDmg, false)) return true;
-        } else if (!rr.isBoss || rr.hp <= sk.freezeDmg) {
-          rr.hp -= sk.freezeDmg;
+          if (this.damageColossus(rr, fDmg, false)) return true;
+        } else if (!rr.isBoss || rr.hp <= fDmg * this.vulnMult(rr)) {
+          rr.hp -= fDmg * this.vulnMult(rr);
           if (rr.hp <= 0) {
             rr.dead = true;
             fKills++;
             this.awardSpecialKill(rr, false, '빙결 ');
+            this.triggerAcidRupture(rr, false);
           }
         }
       }
@@ -1036,41 +1045,60 @@ export class BattleScene extends Phaser.Scene {
         this.goldAcc += fKills * sp.goldPerKill * this.effGoldMult();
       }
       this.rings.push({ x: W * 0.5, y: NECK_Y - 60, r: 12, max: 170, col: '#38bdf8' });
-      this.addPop(W * 0.5, NECK_Y - 70, fKills > 0 ? `❄️ 빙결! ${fKills}처치` : '❄️ 전장 동결!', '#7dd3fc');
+      this.addPop(
+        W * 0.5,
+        NECK_Y - 70,
+        fKills > 0 ? `${evo ? '🧊 절대영도!' : '❄️ 빙결!'} ${fKills}처치` : evo ? '🧊 절대영도 빙하!' : '❄️ 전장 동결!',
+        '#7dd3fc',
+      );
       sfx.skillFreeze();
       this.addShake(3.2);
-      const durTxt = sk.dur.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
-      this.cb.onBanner?.(`❄️ 혹한의 동결! 적군 ${durTxt}초 빙결!`);
+      const durTxt = fDur.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+      this.cb.onBanner?.(
+        evo
+          ? `🧊 절대영도 빙하! ${durTxt}초 빙결 · 자폭 점화 정지!`
+          : `❄️ 혹한의 동결! 적군 ${durTxt}초 빙결!`,
+      );
       return true;
     }
 
     if (id === 'poison') {
-      const target = this.pickBombTarget(sk.poisonRadius);
+      const evo = this.isSkillEvo('poison');
+      const pRad = evo ? 86 : sk.poisonRadius;
+      const pDur = evo ? 5.0 : sk.dur;
+      const target = this.pickBombTarget(pRad);
       this.bombs.push({
         tx: target.x,
         ty: target.y,
         t: 0,
         dur: 0.4,
         dmg: sk.poisonTickDmg,
-        radius: sk.poisonRadius,
+        radius: pRad,
         triple: false,
-        poisonDur: sk.dur,
+        poisonDur: pDur,
         poisonTickDmg: sk.poisonTickDmg,
+        evolved: evo,
       });
-      this.rings.push({ x: this.canX, y: CAN_Y - 12, r: 8, max: 54, col: '#4ade80' });
-      this.addPop(this.canX, CAN_Y - 40, '☠️ 독가스 투하!', '#bef264');
+      this.rings.push({ x: this.canX, y: CAN_Y - 12, r: 8, max: 54, col: evo ? '#a3e635' : '#4ade80' });
+      this.addPop(this.canX, CAN_Y - 40, evo ? '☣️ 황산 안개 투하!' : '☠️ 독가스 투하!', '#bef264');
       sfx.skillPoison();
       this.addShake(2.4);
-      const durTxt = sk.dur.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
-      this.cb.onBanner?.(`☠️ 독가스 폭탄! ${durTxt}초간 범위 독성 피해!`);
+      const durTxt = pDur.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+      this.cb.onBanner?.(
+        evo
+          ? `☣️ 역병의 황산 안개! ${durTxt}초 부식 취약 +20% · 맹독 파열!`
+          : `☠️ 독가스 폭탄! ${durTxt}초간 범위 독성 피해!`,
+      );
       return true;
     }
 
+    const evo = this.isSkillEvo('meteor');
+    const totalCount = sk.meteorCount + (evo ? 1 : 0);
     const cycle = Math.floor((s.stage - 1) / 5);
     const mDmg = 5 + cycle + sk.meteorBonusDmg;
-    const mRad = sk.meteorRadius;
-    this.launchBomb(mDmg, mRad, true, true);
-    for (let mi = 1; mi < sk.meteorCount; mi++) {
+    const mRad = sk.meteorRadius + (evo ? 10 : 0);
+    this.launchBomb(mDmg, mRad, true, true, evo, evo && 0 >= totalCount - 2);
+    for (let mi = 1; mi < totalCount; mi++) {
       this.pendingBombs.push({
         delay: 0.26 * mi,
         dmg: mDmg,
@@ -1078,11 +1106,15 @@ export class BattleScene extends Phaser.Scene {
         triple: true,
         seq: mi + 1,
         meteor: true,
+        evolved: evo,
+        spawnFireZone: evo && mi >= totalCount - 2,
       });
     }
     sfx.skillMeteor();
     this.addShake(5.0);
-    this.cb.onBanner?.(`☄️ 왕실 운석 폭격 ${sk.meteorCount}연발!`);
+    this.cb.onBanner?.(
+      evo ? `🌋 대재앙 유성우 ${totalCount}연발 · 화염 지대 전개!` : `☄️ 왕실 운석 폭격 ${totalCount}연발!`,
+    );
     return true;
   }
 
@@ -1206,8 +1238,11 @@ export class BattleScene extends Phaser.Scene {
     this.bombs = [];
     this.pendingBombs = [];
     this.poisonClouds = [];
+    this.fireZones = [];
     this.skillCDs = { freeze: 0, poison: 0, meteor: 0 };
     this.freezeTimer = 0;
+    this.freezeEvolved = false;
+    this.inAcidRupture = false;
     this.waveEliteCd = 0;
     this.gemPendingFired = false;
     this.draftPaused = false;
@@ -1719,10 +1754,56 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  private isSkillEvo(id: SkillKey): boolean {
+    return Boolean(this.cb.getSave().skillEvo?.[id]);
+  }
+
+  private vulnMult(rr: RedUnit): number {
+    return (rr.poisonVulnTimer ?? 0) > 0 ? 1.2 : 1.0;
+  }
+
+  private triggerAcidRupture(deadUnit: RedUnit, demo: boolean, inEvolvedCloud = false): void {
+    if (this.inAcidRupture) return;
+    if (!inEvolvedCloud && !((deadUnit.poisonVulnTimer ?? 0) > 0)) return;
+    this.inAcidRupture = true;
+    try {
+      const r2 = 26 * 26;
+      let aKills = 0;
+      for (let i = 0; i < this.red.length; i++) {
+        const nr = this.red[i];
+        if (nr.dead) continue;
+        const dx = nr.x - deadUnit.x;
+        const dy = nr.y - deadUnit.y;
+        if (dx * dx + dy * dy <= r2) {
+          if (nr.bossType === 'colossus' || nr.bossType === 'golem') {
+            this.damageColossus(nr, 2, demo);
+            if (this.mode === 'RESULT') return;
+          } else {
+            nr.hp -= 2 * this.vulnMult(nr);
+            if (nr.hp <= 0) {
+              nr.dead = true;
+              aKills++;
+              this.awardSpecialKill(nr, demo, '파열 ');
+            }
+          }
+        }
+      }
+      if (aKills > 0) {
+        this.kills += aKills;
+        this.goldAcc += aKills * this.spec.goldPerKill * this.effGoldMult();
+      }
+      if (this.rings.length < 36) {
+        this.rings.push({ x: deadUnit.x, y: deadUnit.y, r: 4, max: 26, col: '#a3e635' });
+      }
+    } finally {
+      this.inAcidRupture = false;
+    }
+  }
+
   private damageColossus(col: RedUnit, rawDmg: number, demo: boolean): boolean {
     if (col.bossType === 'golem') return this.damageGolem(col, rawDmg, demo);
     if (col.dead || rawDmg <= 0) return false;
-    const weakMult = col.bossPhase === 'recover' ? 1.5 : 1.0;
+    const weakMult = (col.bossPhase === 'recover' ? 1.5 : 1.0) * this.vulnMult(col);
     const effDmg = Math.min(col.hp, rawDmg * weakMult);
     col.hp = Math.max(0, col.hp - effDmg);
     if (!demo) {
@@ -1755,7 +1836,7 @@ export class BattleScene extends Phaser.Scene {
 
   private damageGolem(gol: RedUnit, rawDmg: number, demo: boolean): boolean {
     if (gol.dead || rawDmg <= 0) return false;
-    const crackMult = gol.bossPhase === 'crack' ? 1.35 : 1.0;
+    const crackMult = (gol.bossPhase === 'crack' ? 1.35 : 1.0) * this.vulnMult(gol);
     const effDmg = Math.min(gol.hp, rawDmg * crackMult);
     gol.hp = Math.max(0, gol.hp - effDmg);
     if (!demo) {
@@ -2105,7 +2186,14 @@ export class BattleScene extends Phaser.Scene {
     return { x: bestX, y: Math.min(BREACH_Y - 12, bestY + 12) };
   }
 
-  private launchBomb(dmg: number, radius: number, triple: boolean, meteor = false): void {
+  private launchBomb(
+    dmg: number,
+    radius: number,
+    triple: boolean,
+    meteor = false,
+    evolved = false,
+    spawnFireZone = false,
+  ): void {
     const target = this.pickBombTarget(radius);
     this.bombs.push({
       tx: target.x,
@@ -2116,6 +2204,8 @@ export class BattleScene extends Phaser.Scene {
       radius,
       triple,
       meteor,
+      evolved,
+      spawnFireZone,
     });
     if (!meteor) {
       const srcX = this.spec.ti === 7 ? 274 : triple && this.spec.ti !== 5 ? 325.5 : 94.5;
@@ -2964,6 +3054,44 @@ export class BattleScene extends Phaser.Scene {
         if (this.freezeTimer <= 0) {
           this.skillCDs.freeze = SKILL_MAP.freeze.cd * this.effCdMult();
           this.hudAcc = 1;
+          if (this.freezeEvolved) {
+            this.freezeEvolved = false;
+            let sKills = 0;
+            for (let i = 0; i < this.red.length; i++) {
+              const rr = this.red[i];
+              if (rr.dead) continue;
+              const isBig = Boolean(rr.isBoss || rr.bossType === 'colossus' || rr.bossType === 'golem');
+              const sDmg = isBig
+                ? Math.min(180, Math.max(2, Math.round(rr.hp * 0.03)))
+                : Math.min(35, Math.max(2, Math.round(rr.hp * 0.1 + 2)));
+              if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
+                if (this.damageColossus(rr, sDmg, false)) return;
+              } else {
+                rr.hp -= sDmg * this.vulnMult(rr);
+                if (rr.hp <= 0) {
+                  rr.dead = true;
+                  sKills++;
+                  this.awardSpecialKill(rr, false, '파쇄 ');
+                  this.triggerAcidRupture(rr, false);
+                }
+              }
+            }
+            if (sKills > 0) {
+              this.kills += sKills;
+              this.goldAcc += sKills * sp.goldPerKill * this.effGoldMult();
+            }
+            if (this.rings.length < 36) {
+              this.rings.push({ x: W * 0.5, y: NECK_Y - 50, r: 12, max: 160, col: '#7dd3fc' });
+            }
+            this.addPop(
+              W * 0.5,
+              NECK_Y - 62,
+              sKills > 0 ? `🧊 절대영도 빙하 파쇄! ${sKills}처치` : '🧊 절대영도 빙하 파쇄!',
+              '#7dd3fc',
+            );
+            sfx.skillFreeze();
+            this.addShake(4.0);
+          }
         }
       } else {
         this.skillCDs.freeze = Math.max(0, this.skillCDs.freeze - dt);
@@ -3290,7 +3418,7 @@ export class BattleScene extends Phaser.Scene {
       const pb = this.pendingBombs[i];
       pb.delay -= dt;
       if (pb.delay <= 0) {
-        this.launchBomb(pb.dmg, pb.radius, pb.triple, !!pb.meteor);
+        this.launchBomb(pb.dmg, pb.radius, pb.triple, !!pb.meteor, !!pb.evolved, !!pb.spawnFireZone);
         swapPop(this.pendingBombs, i);
       }
     }
@@ -3309,53 +3437,73 @@ export class BattleScene extends Phaser.Scene {
           const dx = rr.x - bm.tx;
           const dy = rr.y - bm.ty;
           if (dx * dx + dy * dy <= br2) {
-            const hitDmg = isPoison
+            if (isPoison && bm.evolved) {
+              rr.poisonVulnTimer = Math.max(rr.poisonVulnTimer ?? 0, 0.7);
+            }
+            let hitDmg = isPoison
               ? rr.isBoss
                 ? bm.dmg * 1.5
                 : bm.dmg
               : rr.isBoss
                 ? Math.max(bm.dmg * 2, 5)
                 : bm.dmg;
+            if (!isPoison && bm.meteor && bm.evolved && (rr.isBoss || rr.bossType === 'colossus' || rr.bossType === 'golem')) {
+              hitDmg *= 1.25;
+            }
             if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
               this.damageColossus(rr, hitDmg, demo);
               if (this.mode === 'RESULT') return;
             } else {
-              rr.hp -= hitDmg;
+              rr.hp -= hitDmg * this.vulnMult(rr);
               if (rr.hp <= 0) {
                 rr.dead = true;
                 bKills++;
                 this.awardSpecialKill(rr, demo, '폭격 ');
+                this.triggerAcidRupture(rr, demo, isPoison && Boolean(bm.evolved));
               }
             }
           }
         }
         if (isPoison) {
+          const evoP = Boolean(bm.evolved);
           this.poisonClouds.push({
             x: bm.tx,
             y: bm.ty,
             radius: bm.radius,
-            rem: 4.0,
-            maxDur: 4.0,
+            rem: evoP ? 5.0 : 4.0,
+            maxDur: evoP ? 5.0 : 4.0,
             tickCd: 0.5,
-            ticksLeft: 7,
+            ticksLeft: evoP ? 9 : 7,
             dmg: bm.poisonTickDmg ?? 1,
+            evolved: evoP,
           });
           if (this.rings.length < 36) {
-            this.rings.push({ x: bm.tx, y: bm.ty, r: 8, max: bm.radius, col: '#4ade80' });
+            this.rings.push({ x: bm.tx, y: bm.ty, r: 8, max: bm.radius, col: evoP ? '#a3e635' : '#4ade80' });
             this.rings.push({ x: bm.tx, y: bm.ty, r: 4, max: bm.radius * 0.65, col: '#bef264' });
           }
           if (bKills > 0) {
             this.kills += bKills;
             this.goldAcc += bKills * sp.goldPerKill * this.effGoldMult();
-            this.addPop(bm.tx, bm.ty - 14, `☠️ 독가스 ${bKills}처치!`, '#bef264');
+            this.addPop(bm.tx, bm.ty - 14, `${evoP ? '☣️ 황산 안개' : '☠️ 독가스'} ${bKills}처치!`, '#bef264');
           } else {
-            this.addPop(bm.tx, bm.ty - 12, '☠️ 독가스 전개!', '#86efac');
+            this.addPop(bm.tx, bm.ty - 12, evoP ? '☣️ 황산 안개 전개!' : '☠️ 독가스 전개!', '#86efac');
           }
           if (!demo) {
             sfx.skillPoison();
             this.addShake(2.6);
           }
         } else {
+          if (bm.spawnFireZone) {
+            this.fireZones.push({
+              x: bm.tx,
+              y: bm.ty,
+              radius: 60,
+              rem: 3.0,
+              maxDur: 3.0,
+              tickCd: 0.5,
+              dmg: 3,
+            });
+          }
           if (this.rings.length < 36) {
             this.rings.push({ x: bm.tx, y: bm.ty, r: 8, max: bm.radius, col: bm.triple ? '#f43f5e' : '#fb923c' });
             this.rings.push({ x: bm.tx, y: bm.ty, r: 4, max: bm.radius * 0.62, col: '#fde047' });
@@ -3381,15 +3529,15 @@ export class BattleScene extends Phaser.Scene {
             this.goldAcc += bKills * sp.goldPerKill * this.effGoldMult();
             this.addPop(bm.tx, bm.ty - 14, `💥 ${bKills}처치!`, '#fde047');
           } else {
-            this.addPop(bm.tx, bm.ty - 12, '💥 폭격!', '#fb923c');
+            this.addPop(bm.tx, bm.ty - 12, bm.spawnFireZone ? '🌋 화염 지대!' : '💥 폭격!', '#fb923c');
           }
           if (!demo) {
             sfx.artillery();
             this.addShake(bm.triple ? 3.8 : 4.4);
           }
           if (bm.meteor && sp.isSiege && bm.ty <= SIEGE_GATE_Y + 52) {
-            const cDmg = bm.dmg * 3;
-            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `☄️ 성채 강타 -${cDmg}!`, '#fde047');
+            const cDmg = Math.round(bm.dmg * 3 * (bm.evolved ? 1.25 : 1));
+            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `${bm.evolved ? '🌋' : '☄️'} 성채 강타 -${cDmg}!`, '#fde047');
             swapPop(this.bombs, i);
             this.damageCastle(cDmg, bm.tx, SIEGE_GATE_Y + 4, demo);
             if (this.mode === 'RESULT') return;
@@ -3400,7 +3548,7 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Active poison gas clouds (periodic fixed-area DoT: 1 impact + 7 ticks = 8 total hits)
+    // Active poison gas clouds (periodic fixed-area DoT: normal 8 hits, evolved 10 hits + vuln + acid rupture)
     for (let i = this.poisonClouds.length - 1; i >= 0; i--) {
       const pc = this.poisonClouds[i];
       pc.rem -= dt;
@@ -3417,15 +3565,19 @@ export class BattleScene extends Phaser.Scene {
           const dx = rr.x - pc.x;
           const dy = rr.y - pc.y;
           if (dx * dx + dy * dy <= pr2) {
+            if (pc.evolved) {
+              rr.poisonVulnTimer = Math.max(rr.poisonVulnTimer ?? 0, 0.7);
+            }
             if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
               this.damageColossus(rr, pc.dmg * 1.5, demo);
               if (this.mode === 'RESULT') return;
             } else {
-              rr.hp -= rr.isBoss ? pc.dmg * 1.5 : pc.dmg;
+              rr.hp -= (rr.isBoss ? pc.dmg * 1.5 : pc.dmg) * this.vulnMult(rr);
               if (rr.hp <= 0) {
                 rr.dead = true;
                 pKills++;
                 this.awardSpecialKill(rr, demo, '독살 ');
+                this.triggerAcidRupture(rr, demo, Boolean(pc.evolved));
               }
             }
           }
@@ -3435,11 +3587,54 @@ export class BattleScene extends Phaser.Scene {
           this.goldAcc += pKills * sp.goldPerKill * this.effGoldMult();
         }
         if (this.rings.length < 36) {
-          this.rings.push({ x: pc.x, y: pc.y, r: 10, max: pc.radius, col: '#84cc16' });
+          this.rings.push({ x: pc.x, y: pc.y, r: 10, max: pc.radius, col: pc.evolved ? '#a3e635' : '#84cc16' });
         }
       }
       if (pc.rem <= 0 && (pc.ticksLeft ?? 0) <= 0) {
         swapPop(this.poisonClouds, i);
+      }
+    }
+
+    // Active evolved meteor fire zones (3s burning lava pools, 0.5s tick, 3 dmg / 4.5 boss)
+    for (let i = this.fireZones.length - 1; i >= 0; i--) {
+      const fz = this.fireZones[i];
+      fz.rem -= dt;
+      fz.tickCd -= dt;
+      if (fz.tickCd <= 0 && fz.rem > 0) {
+        fz.tickCd += 0.5;
+        const fr2 = fz.radius * fz.radius;
+        let fzKills = 0;
+        for (let j = 0; j < this.red.length; j++) {
+          const rr = this.red[j];
+          if (rr.dead) continue;
+          const dx = rr.x - fz.x;
+          const dy = rr.y - fz.y;
+          if (dx * dx + dy * dy <= fr2) {
+            const tickDmg = rr.isBoss || rr.bossType === 'colossus' || rr.bossType === 'golem' ? fz.dmg * 1.5 : fz.dmg;
+            if (rr.bossType === 'colossus' || rr.bossType === 'golem') {
+              this.damageColossus(rr, tickDmg, demo);
+              if (this.mode === 'RESULT') return;
+            } else {
+              rr.hp -= tickDmg * this.vulnMult(rr);
+              if (rr.hp <= 0) {
+                rr.dead = true;
+                fzKills++;
+                this.awardSpecialKill(rr, demo, '화염 ');
+                this.triggerAcidRupture(rr, demo);
+              }
+            }
+          }
+        }
+        if (fzKills > 0) {
+          this.kills += fzKills;
+          this.goldAcc += fzKills * sp.goldPerKill * this.effGoldMult();
+        }
+        if (this.rings.length < 36) {
+          this.rings.push({ x: fz.x, y: fz.y, r: 8, max: fz.radius * 0.85, col: '#f97316' });
+        }
+      }
+      if (fz.rem <= 0) {
+        swapPop(this.fireZones, i);
       }
     }
 
@@ -4663,6 +4858,7 @@ export class BattleScene extends Phaser.Scene {
     for (let i = 0; i < this.red.length; i++) {
       const r = this.red[i];
       if (r.dead) continue;
+      if ((r.poisonVulnTimer ?? 0) > 0) r.poisonVulnTimer = Math.max(0, (r.poisonVulnTimer ?? 0) - dt);
       if (r.bossType === 'colossus') {
         r.x = 210;
         r.y = 205;
@@ -4947,8 +5143,10 @@ export class BattleScene extends Phaser.Scene {
         if ((r.bomberFuse ?? 0) > 0) {
           r.vx = 0;
           r.vy = 0;
-          r.bomberFuse = (r.bomberFuse ?? 0) - dt;
-          if (r.bomberFuse <= 0) {
+          if (!(this.freezeTimer > 0 && this.freezeEvolved)) {
+            r.bomberFuse = (r.bomberFuse ?? 0) - dt;
+          }
+          if ((r.bomberFuse ?? 0) <= 0) {
             r.dead = true;
             const rExp2 = 52 * 52;
             const heroDmg = Math.round(sp.heroHp * 0.5);
@@ -5717,13 +5915,14 @@ export class BattleScene extends Phaser.Scene {
                 this.damageColossus(r2, cDmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
-                r2.hp -= cDmg;
+                r2.hp -= cDmg * this.vulnMult(r2);
                 if (r2.hp <= 0) {
                   r2.dead = true;
                   cKills++;
                   this.awardSpecialKill(r2, demo, '돌격 ');
                   this.tryPlagueSplit(r2, false);
                   this.triggerHeroExplode(r2.x, r2.y, demo);
+                  this.triggerAcidRupture(r2, demo);
                 } else if (!r2.isBoss) {
                   r2.x += (rdx >= 0 ? 1 : -1) * 14;
                   const wbR = wallBounds(ti, r2.y);
@@ -5761,12 +5960,13 @@ export class BattleScene extends Phaser.Scene {
                   this.damageColossus(r2, iDmg, demo);
                   if (this.mode === 'RESULT') return;
                 } else {
-                  r2.hp -= iDmg;
+                  r2.hp -= iDmg * this.vulnMult(r2);
                   if (r2.hp <= 0) {
                     r2.dead = true;
                     impKills++;
                     this.awardSpecialKill(r2, demo, '창격 ');
                     this.triggerHeroExplode(r2.x, r2.y, demo);
+                    this.triggerAcidRupture(r2, demo);
                   }
                 }
               }
@@ -5863,13 +6063,14 @@ export class BattleScene extends Phaser.Scene {
                       this.damageColossus(r2, baseDmg, demo);
                       if (this.mode === 'RESULT') return;
                     } else {
-                      r2.hp -= baseDmg;
+                      r2.hp -= baseDmg * this.vulnMult(r2);
                       if (r2.hp <= 0) {
                         r2.dead = true;
                         tKills++;
                         this.awardSpecialKill(r2, demo, '창격 ');
                         this.tryPlagueSplit(r2, false);
                         this.triggerHeroExplode(r2.x, r2.y, demo);
+                        this.triggerAcidRupture(r2, demo);
                       } else if (!r2.isBoss && !r2.isMiniGolem) {
                         r2.y = Math.max(topMinY, r2.y - 8);
                       }
@@ -6172,7 +6373,7 @@ export class BattleScene extends Phaser.Scene {
                 this.damageColossus(target, dmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
-                target.hp -= dmg;
+                target.hp -= dmg * this.vulnMult(target);
                 if (hr.awk) {
                   target.slowTimer = Math.max(target.slowTimer ?? 0, 0.85);
                   target.slowStrength = Math.max(target.slowStrength ?? 0, 0.45);
@@ -6182,6 +6383,7 @@ export class BattleScene extends Phaser.Scene {
                   kl++;
                   this.awardSpecialKill(target, demo, '번개 ');
                   this.triggerHeroExplode(target.x, target.y, demo);
+                  this.triggerAcidRupture(target, demo);
                 }
               }
               let nextIdx = -1;
@@ -6241,12 +6443,13 @@ export class BattleScene extends Phaser.Scene {
                 this.damageColossus(r2, hitDmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
-                r2.hp -= hitDmg;
+                r2.hp -= hitDmg * this.vulnMult(r2);
                 if (r2.hp <= 0) {
                   r2.dead = true;
                   kl++;
                   this.awardSpecialKill(r2, demo, '함성 ');
                   this.triggerHeroExplode(r2.x, r2.y, demo);
+                  this.triggerAcidRupture(r2, demo);
                 } else if (!r2.isBoss && !r2.isMiniGolem) {
                   r2.y = Math.max(topMinY, r2.y - 28);
                   const wbR = wallBounds(ti, r2.y);
@@ -6306,13 +6509,14 @@ export class BattleScene extends Phaser.Scene {
                 this.damageColossus(r2, palDmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
-                r2.hp -= palDmg;
+                r2.hp -= palDmg * this.vulnMult(r2);
                 if (r2.hp <= 0) {
                   r2.dead = true;
                   kl++;
                   this.awardSpecialKill(r2, demo, '');
                   this.tryPlagueSplit(r2, false);
                   this.triggerHeroExplode(r2.x, r2.y, demo);
+                  this.triggerAcidRupture(r2, demo);
                 } else if (!r2.isBoss && !r2.isMiniGolem) {
                   // Slight knockback exclusively from the swiping attack
                   r2.y = Math.max(topMinY, r2.y - 7);
@@ -6495,13 +6699,13 @@ export class BattleScene extends Phaser.Scene {
             if (bu.cavalryReady) bu.cavalryReady = false;
             const rawDeal = (bu.power + cavBonus) * shatterMult * critMult;
             const weakMult =
-              col.bossType === 'golem'
+              (col.bossType === 'golem'
                 ? col.bossPhase === 'crack'
                   ? 1.35
                   : 1.0
                 : col.bossPhase === 'recover'
                   ? 1.5
-                  : 1.0;
+                  : 1.0) * this.vulnMult(col);
             const effNeed = Math.min(col.hp, rawDeal * weakMult);
             const powerUsed =
               Math.max(0, effNeed - cavBonus * shatterMult * critMult * weakMult) /
@@ -6552,7 +6756,7 @@ export class BattleScene extends Phaser.Scene {
                 }
               }
             }
-            const dmgMult = (beh.bossPhase === 'recover' ? 1.25 : 1) * shatterMult * critMult;
+            const dmgMult = (beh.bossPhase === 'recover' ? 1.25 : 1) * shatterMult * critMult * this.vulnMult(beh);
             const effDeal = beh.hp > 0 ? Math.min(beh.hp, bu.power * dmgMult) : 0;
             beh.hp -= effDeal;
             bu.power = Math.max(0, bu.power - effDeal / dmgMult);
@@ -6565,6 +6769,7 @@ export class BattleScene extends Phaser.Scene {
               this.kills++;
               this.goldAcc += sp.goldPerKill * this.effGoldMult();
               this.awardSpecialKill(beh, demo, '');
+              this.triggerAcidRupture(beh, demo);
             }
             if (bu.power <= 0) {
               bu.dead = true;
@@ -6627,7 +6832,7 @@ export class BattleScene extends Phaser.Scene {
                   }
                 }
               }
-              const totalMult = shatterMult * critMult;
+              const totalMult = shatterMult * critMult * this.vulnMult(rr);
               const dmgToRed = rr.hp > 0 ? Math.min(bu.power * totalMult, rr.hp) : 0;
               rr.hp -= dmgToRed;
               bu.power = Math.max(0, bu.power - dmgToRed / totalMult);
@@ -6645,6 +6850,7 @@ export class BattleScene extends Phaser.Scene {
                   if (!demo) sfx.hit();
                   this.tryPlagueSplit(rr, false);
                 }
+                this.triggerAcidRupture(rr, demo);
                 const siegeProc = bu.variant === 'siege' && Math.random() < canSt.siegeExplodeChance;
                 const cardProc = !demo && this.cardExplodeChance > 0 && Math.random() < this.cardExplodeChance;
                 if (siegeProc || cardProc) {
@@ -6880,6 +7086,7 @@ export class BattleScene extends Phaser.Scene {
                 : id === 'poison'
                   ? this.poisonClouds.reduce((m, c) => Math.max(m, c.rem), 0)
                   : 0,
+            evolved: this.isSkillEvo(id),
           })),
         });
       }
@@ -7364,6 +7571,26 @@ export class BattleScene extends Phaser.Scene {
     const ag = this.bossFxAirGfx;
     fg.clear();
     ag.clear();
+
+    for (let fi = 0; fi < this.fireZones.length; fi++) {
+      const fz = this.fireZones[fi];
+      const pf = projectPoint(fz.x, fz.y);
+      const rx = Math.max(20, Math.abs(projectPoint(fz.x + fz.radius, fz.y).x - pf.x));
+      const ry = Math.max(
+        12,
+        (Math.abs(projectPoint(fz.x, fz.y + fz.radius).y - pf.y) +
+          Math.abs(pf.y - projectPoint(fz.x, fz.y - fz.radius).y)) *
+          0.5,
+      );
+      const fade = Math.min(1, Math.max(0.18, fz.rem / 0.6));
+      const pulse = 0.88 + 0.12 * Math.sin(this.timeSec * 11 + fi * 1.7);
+      fg.fillStyle(0xef4444, 0.22 * fade);
+      fg.fillEllipse(pf.x, pf.y, rx * 2 * pulse, ry * 2 * pulse);
+      fg.fillStyle(0xf97316, 0.28 * fade);
+      fg.fillEllipse(pf.x, pf.y, rx * 1.35 * pulse, ry * 1.35 * pulse);
+      fg.lineStyle(2.2, 0xfde047, 0.85 * fade);
+      fg.strokeEllipse(pf.x, pf.y, rx * 2, ry * 2);
+    }
 
     for (let i = 0; i < this.red.length; i++) {
       const r = this.red[i];

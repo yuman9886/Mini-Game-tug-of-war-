@@ -73,6 +73,7 @@ export interface RedUnit {
   cleaveSw?: number;
   slowTimer?: number;
   slowStrength?: number;
+  poisonVulnTimer?: number;
   animPhase: number;
   dead: boolean;
 }
@@ -199,6 +200,8 @@ export interface BombDropFx {
   poisonDur?: number;
   poisonTickDmg?: number;
   siegeCastleDmg?: number;
+  evolved?: boolean;
+  spawnFireZone?: boolean;
 }
 
 export interface PoisonCloud {
@@ -210,6 +213,17 @@ export interface PoisonCloud {
   tickCd: number;
   ticksLeft?: number;
   dmg: number;
+  evolved?: boolean;
+}
+
+export interface FireZone {
+  x: number;
+  y: number;
+  radius: number;
+  rem: number;
+  maxDur: number;
+  tickCd: number;
+  dmg: number;
 }
 
 export interface PendingBomb {
@@ -219,6 +233,8 @@ export interface PendingBomb {
   triple: boolean;
   seq: number;
   meteor?: boolean;
+  evolved?: boolean;
+  spawnFireZone?: boolean;
 }
 
 export interface HudSkillState {
@@ -226,6 +242,7 @@ export interface HudSkillState {
   cd: number;
   maxCd: number;
   active: number;
+  evolved?: boolean;
 }
 
 export interface HudSnapshot {

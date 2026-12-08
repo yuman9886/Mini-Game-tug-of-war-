@@ -81,6 +81,40 @@ export const SKILL_MAP: Record<SkillKey, SkillDef> = {
   meteor: SKILLS[2],
 };
 
+export const SKILL_EVO_COST: Record<SkillKey, number> = {
+  poison: 25000,
+  freeze: 55000,
+  meteor: 95000,
+};
+
+export interface SkillEvoMeta {
+  icon: string;
+  name: string;
+  short: string;
+  desc: string;
+}
+
+export const SKILL_EVO_META: Record<SkillKey, SkillEvoMeta> = {
+  poison: {
+    icon: '☣️',
+    name: '역병의 황산 안개',
+    short: '황산',
+    desc: '5초(10틱)·반경 86px · 안개 적 받는 피해 +20% · 처치 시 맹독 파열(2피해)',
+  },
+  freeze: {
+    icon: '🧊',
+    name: '절대영도 빙하',
+    short: '빙하',
+    desc: '지속 +0.65초·즉발 ×2 · 자폭병 점화 정지 · 종료 시 빙하 파쇄',
+  },
+  meteor: {
+    icon: '🌋',
+    name: '대재앙 유성우',
+    short: '유성우',
+    desc: '운석 +1발(7발)·반경+10 · 마지막 2지점 3초 화염지대 · 보스/성채 +25%',
+  },
+};
+
 function normalizeSkillKey(v: unknown): SkillKey | null {
   if (v === 'freeze' || v === 'poison' || v === 'meteor') return v;
   if (v === 'overdrive') return 'poison';
@@ -424,6 +458,7 @@ export interface SaveData {
   skills: SkillKey[];
   equippedSkills: SkillKey[];
   skillLv: Record<SkillKey, number>;
+  skillEvo: Record<SkillKey, boolean>;
   cannons: CannonKey[];
   equippedCannon: CannonKey;
   cannonLv: Record<CannonKey, number>;
@@ -860,6 +895,7 @@ export function defaultSave(): SaveData {
     skills: [],
     equippedSkills: [],
     skillLv: { freeze: 1, poison: 1, meteor: 1 },
+    skillEvo: { poison: false, freeze: false, meteor: false },
     cannons: ['royal'],
     equippedCannon: 'royal',
     cannonLv: { royal: 1, frost: 1, siege: 1 },
@@ -1096,6 +1132,11 @@ export function loadSave(): SaveData {
           s.skillLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(SKILL_MAX_LV, Math.floor(lv))) : 1;
         });
       }
+      if (raw.skillEvo && typeof raw.skillEvo === 'object') {
+        (['freeze', 'poison', 'meteor'] as SkillKey[]).forEach((k) => {
+          s.skillEvo[k] = Boolean(raw.skillEvo[k]);
+        });
+      }
       if (Array.isArray(raw.cannons)) {
         const ownedC: CannonKey[] = ['royal'];
         for (const item of raw.cannons) {
@@ -1329,6 +1370,9 @@ export function calcUpgradeRefund(s: SaveData): number {
       probe.skillLv[id] = i;
       total += skillUpgCost(probe, id);
     }
+    if (s.skillEvo?.[id]) {
+      total += SKILL_EVO_COST[id];
+    }
   }
 
   return Number.isFinite(total) ? Math.max(0, Math.round(total)) : Number.MAX_SAFE_INTEGER;
@@ -1350,6 +1394,7 @@ export function resetUpgradesWithRefund(s: SaveData): number {
   s.skills = [];
   s.equippedSkills = [];
   s.skillLv = { freeze: 1, poison: 1, meteor: 1 };
+  s.skillEvo = { poison: false, freeze: false, meteor: false };
   return refund;
 }
 

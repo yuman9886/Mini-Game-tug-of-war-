@@ -13,6 +13,8 @@ import {
   getGoldMult,
   SKILLS,
   SKILL_MAP,
+  SKILL_EVO_COST,
+  SKILL_EVO_META,
   CANNONS,
   CANNON_MAP,
   CANNON_MAX_LV,
@@ -286,11 +288,14 @@ function syncSkillDock(skills: HudSkillState[]): void {
       continue;
     }
     const def = SKILL_MAP[st.id];
+    const evo = Boolean(st.evolved);
+    const evoMeta = SKILL_EVO_META[st.id];
     btn.dataset.skill = st.id;
     btn.classList.remove('hidden', 'sk-ice', 'sk-toxic', 'sk-fire', 'ready', 'active', 'cooling');
     btn.classList.add(`sk-${def.theme}`);
-    setText(`skillIco${i}`, def.icon);
-    setText(`skillLbl${i}`, def.short);
+    btn.classList.toggle('is-evo', evo);
+    setText(`skillIco${i}`, evo ? evoMeta.icon : def.icon);
+    setText(`skillLbl${i}`, evo ? evoMeta.short : def.short);
     const deg = st.active > 0 && st.cd <= 0 ? 0 : st.cd > 0 ? Math.min(360, Math.round((st.cd / Math.max(0.1, st.maxCd)) * 360)) : 0;
     btn.style.setProperty('--cd-deg', `${deg}deg`);
     if (st.active > 0 && st.cd <= 0) {
@@ -938,25 +943,45 @@ function syncUI(): void {
   setText('skillSlotCount', String(S.equippedSkills.length));
   for (let i = 0; i < 2; i++) {
     const eqId = S.equippedSkills[i];
-    setText(`skillSlot${i}`, eqId ? `${i + 1}: ${SKILL_MAP[eqId].icon} ${SKILL_MAP[eqId].short}` : `${i + 1}: 비어있음`);
+    if (eqId) {
+      const evo = Boolean(S.skillEvo?.[eqId]);
+      const ico = evo ? SKILL_EVO_META[eqId].icon : SKILL_MAP[eqId].icon;
+      const sh = evo ? SKILL_EVO_META[eqId].short : SKILL_MAP[eqId].short;
+      setText(`skillSlot${i}`, `${i + 1}: ${ico} ${sh}`);
+    } else {
+      setText(`skillSlot${i}`, `${i + 1}: 비어있음`);
+    }
   }
   for (const sk of SKILLS) {
     const owned = S.skills.includes(sk.id);
     const lv = Math.max(1, Math.min(SKILL_MAX_LV, S.skillLv[sk.id] || 1));
     const isMax = lv >= SKILL_MAX_LV;
+    const evo = Boolean(S.skillEvo?.[sk.id]);
+    const evoMeta = SKILL_EVO_META[sk.id];
     const eqIdx = S.equippedSkills.indexOf(sk.id);
     const lvEl = $id(`lvSkill_${sk.id}`);
     const descEl = $id(`descSkill_${sk.id}`);
+    const evoDescEl = $id(`evoDescSkill_${sk.id}`);
     const stEl = $id(`stSkill_${sk.id}`);
     const btn = $id(`btnSkill_${sk.id}`);
     const upgBtn = $id(`upgSkill_${sk.id}`);
     if (lvEl) {
-      lvEl.textContent = isMax ? `Lv.${lv} MAX` : `Lv.${lv}/${SKILL_MAX_LV}`;
-      lvEl.style.color = isMax ? '#fde047' : '#93c5fd';
+      lvEl.textContent = evo ? '✨ 진화' : isMax ? `Lv.${lv} MAX` : `Lv.${lv}/${SKILL_MAX_LV}`;
+      lvEl.style.color = evo || isMax ? '#fde047' : '#93c5fd';
       lvEl.classList.toggle('hidden', !owned);
     }
     if (descEl) {
       descEl.textContent = getSkillDesc(sk.id, owned ? lv : 1);
+    }
+    if (evoDescEl) {
+      if (owned && (isMax || evo)) {
+        evoDescEl.textContent = evo
+          ? `✨ ${evoMeta.name} · ${evoMeta.desc}`
+          : `✨ Lv.10 진화: ${evoMeta.name} — ${evoMeta.desc}`;
+        evoDescEl.classList.remove('hidden');
+      } else {
+        evoDescEl.classList.add('hidden');
+      }
     }
     if (stEl) {
       if (eqIdx !== -1) {
@@ -985,9 +1010,13 @@ function syncUI(): void {
     if (upgBtn) {
       if (!owned) {
         upgBtn.className = 'b-off hidden';
-      } else if (isMax) {
-        upgBtn.textContent = 'MAX';
+      } else if (evo) {
+        upgBtn.textContent = '진화 완료';
         upgBtn.className = 'b-off';
+      } else if (isMax) {
+        const eCost = SKILL_EVO_COST[sk.id];
+        upgBtn.textContent = `✨ 진화 🪙 ${formatGold(eCost)}`;
+        upgBtn.className = S.gold >= eCost ? 'b-evo' : 'b-off';
       } else {
         const uCost = skillUpgCost(S, sk.id);
         upgBtn.textContent = `강화 🪙 ${formatGold(uCost)}`;
@@ -1475,7 +1504,20 @@ function handleSkillAction(id: SkillKey): void {
 function upgradeSkill(id: SkillKey): void {
   if (!S.skills.includes(id)) return;
   const curLv = Math.max(1, Math.floor(S.skillLv[id] || 1));
-  if (curLv >= SKILL_MAX_LV) return;
+  if (curLv >= SKILL_MAX_LV) {
+    if (!S.skillEvo) S.skillEvo = { poison: false, freeze: false, meteor: false };
+    if (S.skillEvo[id]) return;
+    const eCost = SKILL_EVO_COST[id];
+    if (S.gold < eCost) return;
+    S.gold -= eCost;
+    S.skillEvo[id] = true;
+    disarmUpgradeReset();
+    save();
+    syncUI();
+    sfx.goblinKill();
+    showToast(`✨ [${SKILL_EVO_META[id].name}] 초월 진화 완료!`);
+    return;
+  }
   const cost = skillUpgCost(S, id);
   if (S.gold < cost) return;
   S.gold -= cost;
@@ -2163,7 +2205,13 @@ function launchBattleNow(): void {
   resetHudCards();
   $id('hudBar')?.classList.remove('hidden');
   syncSkillDock(
-    S.equippedSkills.map((id) => ({ id, cd: 0, maxCd: SKILL_MAP[id].cd, active: 0 })),
+    S.equippedSkills.map((id) => ({
+      id,
+      cd: 0,
+      maxCd: SKILL_MAP[id].cd,
+      active: 0,
+      evolved: Boolean(S.skillEvo?.[id]),
+    })),
   );
   void submitScore(S.unlocked, totalStars(S), 0);
   battleScene.startBattle(S.stage);
@@ -2819,6 +2867,7 @@ const actions: Record<string, () => void> = {
     S.heroLv = { paladin: HERO_MAX_LV, archmage: HERO_MAX_LV, bannerman: HERO_MAX_LV };
     S.skills = ['poison', 'freeze', 'meteor'];
     S.skillLv = { poison: SKILL_MAX_LV, freeze: SKILL_MAX_LV, meteor: SKILL_MAX_LV };
+    S.skillEvo = { poison: true, freeze: true, meteor: true };
     S.gold = Math.max(S.gold, 999_999_999);
     save();
     battleScene.startDemo(S.stage);
