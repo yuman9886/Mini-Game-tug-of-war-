@@ -477,6 +477,7 @@
           <div class="rc-row"><span>클리어 / 생존 보너스</span><span id="rcClearGold">+0</span></div>
           <div class="rc-row" style="border-top:1.5px dashed rgba(255,255,255,.22);padding-top:6px;margin:0;color:#fde047;font-size:13.5px;font-weight:900"><span>총 획득 코인</span><span id="rcTotal">+0</span></div>
         </div>
+        <button type="button" id="btnResDoubleGold" data-act="adDoubleGold" class="b-gold hidden" style="width:100%;padding:10px;font-size:12.5px;margin-bottom:8px">📺 광고 보고 2배 받기</button>
         <button type="button" id="btnResMain" data-act="modalPrimary" class="b-gold" style="width:100%;padding:11px;font-size:14px;margin-bottom:8px">다음 스테이지 ▶</button>
         <div class="grid2">
           <button type="button" data-act="modalUpgrade" class="b-blue" style="padding:9px;font-size:12px">⚒️ 강화소</button>
@@ -566,6 +567,32 @@
           <span id="gemAdSoonTag" class="gem-soon-tag">준비중</span>
         </button>
         <button type="button" data-act="closeGemModal" class="b-wood" style="width:100%;padding:9px;font-size:12px;margin-top:7px">닫기</button>
+      </div>
+    </div>
+
+    <!-- Battle Revive Modal -->
+    <div id="reviveModal" class="modal-bg hidden" style="z-index:62">
+      <div class="wood modal-box revive-modal-box">
+        <div class="ribbon">🔄 왕실 부활</div>
+        <div id="reviveTitle" class="revive-title">💥 방어선 붕괴 — 부활하시겠습니까?</div>
+        <div id="reviveMsg" class="revive-msg">전방 적군 일소 · 영웅 지원 · 스킬 쿨 초기화</div>
+        <div class="revive-timer">
+          <div class="revive-track"><div id="reviveBar" class="revive-bar"></div></div>
+          <span id="reviveCount" class="revive-count">5초</span>
+        </div>
+        <button type="button" id="btnReviveAd" data-act="adRevive" class="b-gold" style="width:100%;padding:11px;font-size:13px;margin-bottom:7px">📺 광고 보고 1회 부활 (파워젬 보존)</button>
+        <button type="button" id="btnReviveDecline" data-act="declineRevive" class="b-wood" style="width:100%;padding:9px;font-size:12px">포기하고 결과 보기</button>
+      </div>
+    </div>
+
+    <!-- Rewarded Ad Simulation Modal -->
+    <div id="adSimModal" class="modal-bg hidden" style="z-index:75">
+      <div class="wood modal-box ad-sim-box">
+        <button type="button" id="btnAdSimCancel" class="medallion ad-sim-close" aria-label="닫기">✕</button>
+        <div id="adSimTitle" class="ribbon">📺 보상 광고</div>
+        <div id="adSimMsg" class="ad-sim-msg">보급 준비 중…</div>
+        <div class="revive-track"><div id="adSimBar" class="ad-sim-bar"></div></div>
+        <div id="adSimCount" class="ad-sim-count">3s</div>
       </div>
     </div>
 

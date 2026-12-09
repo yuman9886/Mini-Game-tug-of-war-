@@ -288,6 +288,13 @@ export interface BattleResult {
   bossKills: number;
   killGold: number;
   unpaidGold: number;
+  revived?: boolean;
+}
+
+export interface ReviveOfferInfo {
+  stage: number;
+  reason: 'breach' | 'timeout';
+  isTimedBoss: boolean;
 }
 
 export interface BriefingInfo {
@@ -313,6 +320,7 @@ export interface BattleCallbacks {
   onHud: (hud: HudSnapshot) => void;
   onFinish: (result: BattleResult) => void;
   onBanner?: (text: string) => void;
+  onReviveOffer?: (info: ReviveOfferInfo) => void;
   onPlayerMove?: () => void;
   onCardOffer?: (cards: TacticalCardDef[], synergyHints?: Partial<Record<CardKey, SynergyDef>>) => void;
   onSynergy?: (syn: SynergyDef) => void;

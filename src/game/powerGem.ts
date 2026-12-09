@@ -3,7 +3,7 @@ import type { SaveData } from './stages';
 export const MAX_POWER_GEMS = 3;
 export const GEM_REFILL_MS = 5 * 60 * 1000;
 export const GEM_PENDING_SEC = 3.0;
-export const AD_REWARD_ENABLED = false;
+export { AD_REWARD_ENABLED } from './ads';
 
 export interface PowerGemSyncResult {
   gems: number;
@@ -95,21 +95,5 @@ export function formatGemTimer(ms: number): string {
   return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
-/**
- * Rewarded ad bridge for Power Gem full refill.
- * Replace the body of this function when integrating AdSense H5 / Poki / Toss Apps-in-Toss / AdMob SDK
- * and flip AD_REWARD_ENABLED = true.
- */
-export async function requestRewardedAd(
-  _placement: 'gem_refill',
-  devSimulate = false,
-): Promise<{ rewarded: boolean; reason?: 'unavailable' | 'dismissed' }> {
-  if (devSimulate) {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 450));
-    return { rewarded: true };
-  }
-  if (!AD_REWARD_ENABLED) {
-    return { rewarded: false, reason: 'unavailable' };
-  }
-  return { rewarded: false, reason: 'unavailable' };
-}
+// Rewarded ad bridge lives in ./ads (re-exported for existing imports).
+export { requestRewardedAd } from './ads';

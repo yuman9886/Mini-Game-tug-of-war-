@@ -305,6 +305,8 @@ export class BattleScene extends Phaser.Scene {
   private lastUnderlayRamCnt = 0;
   private ramFullWarnAt = -99;
   private golemEnraged = false;
+  private revivePaused = false;
+  private reviveUsed = false;
 
   private kills = 0;
   private goldAcc = 0;
@@ -369,7 +371,7 @@ export class BattleScene extends Phaser.Scene {
   private actorPool: Phaser.GameObjects.Image[] = [];
 
   private onKeyDown = (e: KeyboardEvent) => {
-    if (this.draftPaused || this.briefingPaused) return;
+    if (this.draftPaused || this.briefingPaused || this.revivePaused) return;
     this.keys[e.code] = true;
     sfx.unlock();
     if (this.mode === 'PLAYING' && !this.paused) {
@@ -382,14 +384,14 @@ export class BattleScene extends Phaser.Scene {
   };
   private onPointerDown = (e: PointerEvent) => {
     if (this.snipeAimActive || this.snipeHold) return;
-    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused) return;
+    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused || this.revivePaused) return;
     sfx.unlock();
     this.dragging = true;
     this.moveCannonClient(e.clientX);
   };
   private onPointerMove = (e: PointerEvent) => {
     if (this.snipeAimActive || this.snipeHold) return;
-    if (this.dragging && this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused) {
+    if (this.dragging && this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused && !this.revivePaused) {
       this.moveCannonClient(e.clientX);
     }
   };
@@ -649,7 +651,7 @@ export class BattleScene extends Phaser.Scene {
       sfx.setBgmDucked(false);
       return;
     }
-    if (this.draftPaused || this.briefingPaused) return;
+    if (this.draftPaused || this.briefingPaused || this.revivePaused) return;
     this.paused = p;
     sfx.setBgmDucked(this.paused);
     if (p) {
@@ -1053,7 +1055,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   public castSkill(slotIdx: number): boolean {
-    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused) return false;
+    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused || this.revivePaused) return false;
     const s = this.cb.getSave();
     const id = s.equippedSkills[slotIdx];
     if (!id || this.skillCDs[id] > 0 || (id === 'freeze' && this.freezeTimer > 0)) return false;
@@ -1170,7 +1172,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   public canStartSnipeDrag(slotIdx: number): boolean {
-    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused) return false;
+    if (this.mode !== 'PLAYING' || this.paused || this.draftPaused || this.briefingPaused || this.revivePaused) return false;
     return this.cb.getSave().equippedSkills[slotIdx] === 'snipe' && this.skillCDs.snipe <= 0;
   }
 
@@ -1505,6 +1507,8 @@ export class BattleScene extends Phaser.Scene {
     this.boulders = [];
     this.golemBoulders = [];
     this.golemEnraged = false;
+    this.revivePaused = false;
+    this.reviveUsed = false;
     this.castleVolleys = [];
     this.turOverchargeBudget = 1.2;
     this.voidOrbs = [];
@@ -2964,6 +2968,8 @@ export class BattleScene extends Phaser.Scene {
               : this.deepestRedY <= NECK_Y
                 ? 3
                 : 2;
+    const finalStars = win && this.spec.hard && this.reviveUsed ? Math.min(2, stars) : stars;
+    this.revivePaused = false;
     if (win) {
       sfx.win();
     } else {
@@ -2978,25 +2984,89 @@ export class BattleScene extends Phaser.Scene {
       isGolemStage: this.spec.isGolemStage,
       raidTimeout: this.raidTimeoutLoss,
       timeSec: this.timeSec,
-      stars,
+      stars: finalStars,
       kills: this.kills,
       bossKills: this.bossKills,
       killGold,
       unpaidGold,
+      revived: this.reviveUsed,
     });
+  }
+
+  private tryOfferRevive(reason: 'breach' | 'timeout'): void {
+    if (this.mode === 'PLAYING' && !this.reviveUsed) {
+      this.revivePaused = true;
+      this.dragging = false;
+      this.snipeHold = false;
+      this.cancelSnipeAim();
+      this.cb.onReviveOffer?.({
+        stage: this.activeStage,
+        reason,
+        isTimedBoss: this.spec.isRaid || this.spec.isGolemStage,
+      });
+      return;
+    }
+    this.finishBattle(false);
+  }
+
+  public applyRevive(): void {
+    if (!this.revivePaused || this.mode !== 'PLAYING') return;
+    this.reviveUsed = true;
+    this.revivePaused = false;
+    const sp = this.spec;
+    if (sp.isRaid || sp.isGolemStage) {
+      this.raidTimeoutLoss = false;
+      this.spec = { ...sp, duration: sp.duration + 15 };
+    } else {
+      const safeCutY = (sp.isHeroStage ? HERO_WALL_Y : BREACH_Y) - 170;
+      for (let i = 0; i < this.red.length; i++) {
+        const r = this.red[i];
+        if (r.dead) continue;
+        if (!r.isBoss) {
+          if (r.y >= safeCutY) r.dead = true;
+        } else if (r.bossType !== 'colossus' && r.bossType !== 'golem') {
+          r.y = Math.min(r.y, sp.isHeroStage ? 190 : 220);
+          r.prevY = r.y;
+        }
+      }
+      this.freezeTimer = Math.max(this.freezeTimer, 3.5);
+    }
+    if (this.spec.isHeroStage) {
+      this.spawnArenaHero(this.spec, 'paladin', 190, HERO_WALL_Y - 14, false, '부활 ');
+      this.spawnArenaHero(this.spec, 'lancer', 230, HERO_WALL_Y - 14, false, '부활 ');
+    } else {
+      this.spawnEquippedHero(this.spec, this.getOpenHeroLaneX(this.spec.ti), CAN_Y - 16, false, '부활 ');
+    }
+    (Object.keys(this.skillCDs) as SkillKey[]).forEach((k) => {
+      this.skillCDs[k] = 0;
+    });
+    this.hudAcc = 1;
+    if (this.rings.length < 36) {
+      this.rings.push({ x: W * 0.5, y: NECK_Y, r: 16, max: 180, col: '#fde047' });
+      this.rings.push({ x: W * 0.5, y: NECK_Y, r: 8, max: 120, col: '#fef08a' });
+    }
+    sfx.goblinKill();
+    this.addShake(5.5);
+    this.cb.onBanner?.('✨ 왕실 부활 발동! 전선 재구축!');
+  }
+
+  public declineRevive(): void {
+    if (!this.revivePaused) return;
+    this.revivePaused = false;
+    this.finishBattle(false);
   }
 
   update(_time: number, delta: number): void {
     if (!this.ready) return;
     const rawDt = Math.min(0.05, Math.max(0.001, delta / 1000));
-    if (this.mode === 'RESULT' || this.paused || this.draftPaused || this.briefingPaused) {
+    if (this.mode === 'RESULT' || this.paused || this.draftPaused || this.briefingPaused || this.revivePaused) {
       this.shakeAmt = Math.max(0, this.shakeAmt - rawDt * 24);
       this.applyCameraShake();
       this.renderFrame();
       return;
     }
     let simDt = rawDt * GLOBAL_SIM_SPEED;
-    if (this.snipeAimActive && this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused) {
+    if (this.snipeAimActive && this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused && !this.revivePaused) {
       this.snipeSlowElapsed += rawDt;
       if (this.snipeSlowElapsed <= 3.5) simDt *= 0.25;
     }
@@ -3004,7 +3074,7 @@ export class BattleScene extends Phaser.Scene {
     if (mult > 1.05) {
       const subDt = (simDt * mult) * 0.5;
       this.stepSim(subDt, false);
-      if (this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused) {
+      if (this.mode === 'PLAYING' && !this.paused && !this.draftPaused && !this.briefingPaused && !this.revivePaused) {
         this.stepSim(subDt, true);
       }
     } else {
@@ -5754,7 +5824,7 @@ export class BattleScene extends Phaser.Scene {
             r.dead = true;
             continue;
           }
-          this.finishBattle(false);
+          this.tryOfferRevive('breach');
           return;
         }
         if (demo && r.y >= breachY) r.dead = true;
@@ -5971,7 +6041,7 @@ export class BattleScene extends Phaser.Scene {
           r.dead = true;
           continue;
         }
-        this.finishBattle(false);
+        this.tryOfferRevive('breach');
         return;
       }
       if (demo && r.y >= breachY) r.dead = true;
@@ -7610,7 +7680,7 @@ export class BattleScene extends Phaser.Scene {
           this.addPop(210, 220, '⏰ 제한시간 초과! 거신 폭주!', '#fda4af');
           sfx.overlordWarn();
           this.addShake(7.5);
-          this.finishBattle(false);
+          this.tryOfferRevive('timeout');
           return;
         }
       }
@@ -7620,7 +7690,7 @@ export class BattleScene extends Phaser.Scene {
           this.addPop(210, 220, '⏰ 제한시간 초과! 대관문 붕괴!', '#fda4af');
           sfx.overlordWarn();
           this.addShake(7.5);
-          this.finishBattle(false);
+          this.tryOfferRevive('timeout');
           return;
         }
       }

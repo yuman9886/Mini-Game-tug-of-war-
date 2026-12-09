@@ -3106,3 +3106,78 @@ button:active {
   color: #c084fc;
   font-weight: 900;
 }
+
+/* Battle revive & rewarded ad simulation modals */
+.revive-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fde047;
+  margin-bottom: 6px;
+}
+
+.revive-msg {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fef3c7;
+  line-height: 1.45;
+  margin-bottom: 10px;
+}
+
+.revive-timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+
+.revive-track {
+  flex: 1;
+  height: 10px;
+  border-radius: 6px;
+  background: #0f172a;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.revive-bar {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #f43f5e, #fbbf24);
+}
+
+.revive-count {
+  min-width: 30px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fca5a5;
+}
+
+.ad-sim-box {
+  position: relative;
+}
+
+.ad-sim-close {
+  position: absolute;
+  top: -13px;
+  right: -11px;
+}
+
+.ad-sim-msg {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #fef3c7;
+  margin: 4px 0 12px;
+}
+
+.ad-sim-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #22c55e, #a3e635);
+}
+
+.ad-sim-count {
+  margin-top: 9px;
+  font-size: 15px;
+  font-weight: 900;
+  color: #fde047;
+}

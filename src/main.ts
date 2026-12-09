@@ -70,6 +70,7 @@ import {
   getAchieveTrackState,
   countClaimableAchieves,
   totalClaimedAchieves,
+  syncDailyReset,
 } from './game/stages';
 import type { SaveData, UpgradeKey, SkillKey, MasteryKey, CannonKey, HeroKey, MutatorKey, AchieveTrackId } from './game/stages';
 import { TACTICAL_CARDS, CARD_SYNERGIES, CARD_MAP } from './game/cards';
@@ -88,6 +89,7 @@ import {
 } from './game/powerGem';
 import type { PowerGemSyncResult } from './game/powerGem';
 import { BattleScene } from './game/BattleScene';
+import type { ReviveOfferInfo } from './game/types';
 import type {
   HudSnapshot,
   HudSkillState,
@@ -1300,7 +1302,79 @@ function showBriefModal(info: BriefingInfo): void {
   $id('briefModal')?.classList.remove('hidden');
 }
 
+const DAILY_DOUBLE_GOLD_MAX = 5;
+let lastWinGoldTotal = 0;
+let lastWinDoubled = false;
+let adDoubleGoldBusy = false;
+
+function syncDoubleGoldBtn(): void {
+  const btn = $id('btnResDoubleGold') as HTMLButtonElement | null;
+  if (!btn) return;
+  if (lastWinDoubled) {
+    btn.classList.remove('hidden');
+    btn.className = 'b-off';
+    btn.disabled = true;
+    btn.textContent = '✅ 2배 보상 수령 완료!';
+    return;
+  }
+  const canShow = lastWin && lastWinGoldTotal > 0 && S.dailyDoubleGoldCnt < DAILY_DOUBLE_GOLD_MAX;
+  btn.className = canShow ? 'b-gold' : 'b-gold hidden';
+  btn.disabled = !canShow;
+  if (canShow) {
+    btn.textContent = `📺 광고 보고 +${formatGold(lastWinGoldTotal)}🪙 더 받기 (오늘 ${DAILY_DOUBLE_GOLD_MAX - S.dailyDoubleGoldCnt}/${DAILY_DOUBLE_GOLD_MAX})`;
+  }
+}
+
+const REVIVE_WINDOW_MS = 5000;
+let reviveTimer: number | null = null;
+let reviveRemainMs = 0;
+let reviveAdBusy = false;
+
+function stopReviveTimer(): void {
+  if (reviveTimer !== null) {
+    window.clearInterval(reviveTimer);
+    reviveTimer = null;
+  }
+}
+
+function renderReviveCountdown(): void {
+  setText('reviveCount', `${Math.max(0, Math.ceil(reviveRemainMs / 1000))}초`);
+  const bar = $id('reviveBar');
+  if (bar) bar.style.width = `${Math.max(0, Math.min(100, (reviveRemainMs / REVIVE_WINDOW_MS) * 100)).toFixed(1)}%`;
+}
+
+function startReviveTimer(): void {
+  stopReviveTimer();
+  reviveTimer = window.setInterval(() => {
+    reviveRemainMs -= 100;
+    renderReviveCountdown();
+    if (reviveRemainMs <= 0) {
+      stopReviveTimer();
+      actions.declineRevive();
+    }
+  }, 100);
+}
+
+function showReviveOffer(info: ReviveOfferInfo): void {
+  hideIconPopover();
+  $id('pauseModal')?.classList.add('hidden');
+  setText(
+    'reviveMsg',
+    info.reason === 'timeout'
+      ? '⏰ 제한시간 초과! 부활 시 제한시간 +15초 연장 · 영웅 지원 · 스킬 쿨 초기화'
+      : '🏰 방어선 돌파! 부활 시 전방 적군 일소 · 3.5초 빙결 · 영웅 지원 · 스킬 쿨 초기화',
+  );
+  setText('reviveTitle', info.reason === 'timeout' ? '⏰ 시간 초과 — 부활하시겠습니까?' : '💥 방어선 붕괴 — 부활하시겠습니까?');
+  reviveRemainMs = REVIVE_WINDOW_MS;
+  reviveAdBusy = false;
+  renderReviveCountdown();
+  $id('reviveModal')?.classList.remove('hidden');
+  startReviveTimer();
+}
+
 function handleFinish(res: BattleResult): void {
+  stopReviveTimer();
+  $id('reviveModal')?.classList.add('hidden');
   hideBanner();
   dismissTutorial();
   $id('pauseModal')?.classList.add('hidden');
@@ -1432,6 +1506,11 @@ function handleFinish(res: BattleResult): void {
   setText('rcKillGold', `+${formatGold(res.killGold)}`);
   setText('rcClearGold', `+${formatGold(cBonus)}`);
   setText('rcTotal', `+${formatGold(res.killGold + cBonus)} 🪙`);
+  if (syncDailyReset(S)) save();
+  lastWinGoldTotal = res.win ? Math.max(0, Math.round(res.killGold + cBonus)) : 0;
+  lastWinDoubled = false;
+  adDoubleGoldBusy = false;
+  syncDoubleGoldBtn();
   $id('resultModal')?.classList.remove('hidden');
   syncGemUI();
 }
@@ -1450,6 +1529,7 @@ const battleScene = new BattleScene({
   },
   onMutatorsChange: renderHudMutatorChips,
   onBriefing: showBriefModal,
+  onReviveOffer: showReviveOffer,
   onGemPendingArm: () => {
     if (!globalInfiniteGems && !S.gemPending) {
       S.gemPending = true;
@@ -2383,6 +2463,49 @@ function launchBattleNow(): void {
 let adRefillBusy = false;
 
 const actions: Record<string, () => void> = {
+  adRevive: () => {
+    if (reviveAdBusy || reviveTimer === null) return;
+    reviveAdBusy = true;
+    stopReviveTimer();
+    void requestRewardedAd('battle_revive', isDevAdSim()).then((res) => {
+      reviveAdBusy = false;
+      if ($id('reviveModal')?.classList.contains('hidden')) return;
+      if (res.rewarded) {
+        $id('reviveModal')?.classList.add('hidden');
+        battleScene.applyRevive();
+      } else {
+        startReviveTimer();
+      }
+    });
+  },
+  declineRevive: () => {
+    if (reviveAdBusy) return;
+    stopReviveTimer();
+    $id('reviveModal')?.classList.add('hidden');
+    battleScene.declineRevive();
+  },
+  adDoubleGold: () => {
+    if (adDoubleGoldBusy || lastWinDoubled || !lastWin || lastWinGoldTotal <= 0) return;
+    if (syncDailyReset(S)) save();
+    if (S.dailyDoubleGoldCnt >= DAILY_DOUBLE_GOLD_MAX) {
+      syncDoubleGoldBtn();
+      return;
+    }
+    adDoubleGoldBusy = true;
+    const amount = lastWinGoldTotal;
+    void requestRewardedAd('double_gold', isDevAdSim()).then((res) => {
+      adDoubleGoldBusy = false;
+      if (!res.rewarded || lastWinDoubled) return;
+      S.gold += amount;
+      S.dailyDoubleGoldCnt++;
+      lastWinDoubled = true;
+      save();
+      syncUI();
+      setText('rcTotal', `+${formatGold(amount * 2)} 🪙`);
+      syncDoubleGoldBtn();
+      sfx.goblinKill();
+    });
+  },
   tabPortal: () => showPortal(),
   openStageSelect: () => showStageSelect(true),
   openUpgradeFromHome: () => showUpgrade(),
@@ -2437,7 +2560,7 @@ const actions: Record<string, () => void> = {
           syncUI();
           sfx.goblinKill();
           showToast('💎 파워젬이 가득 충전되었습니다! (3/3)');
-        } else if (res.reason === 'unavailable') {
+        } else if (res.reason === 'disabled') {
           showToast('📺 광고 충전 기능은 곧 오픈됩니다! (5분마다 1개 자동 충전)');
         }
       })
@@ -3445,6 +3568,7 @@ function flushGemBeforeHide(): void {
   save();
 }
 function syncGemFromResume(fromStorage = false): void {
+  if (syncDailyReset(S)) save();
   if (!isDevSandbox()) {
     const disk = loadSave();
     if (disk.powerGems !== S.powerGems || disk.gemUpdatedAt !== S.gemUpdatedAt) {
@@ -3470,6 +3594,7 @@ window.addEventListener('storage', (e) => {
 window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
 
 showPortal();
+if (syncDailyReset(S)) save();
 syncUI();
 syncDevUI();
 window.setInterval(syncGemUI, 1000);

@@ -494,6 +494,9 @@ export interface SaveData {
   gemUpdatedAt: number;
   gemPending: boolean;
   gemPendingAt: number;
+  dailyDate: string; // 'YYYY-MM-DD' (로컬 날짜)
+  dailyDoubleGoldCnt: number; // 오늘 골드 2배 광고 사용 횟수 (최대 5)
+  dailyRubyAdCnt: number; // 오늘 무료 루비 광고 사용 횟수 (최대 3)
 }
 
 export interface ThemeInfo {
@@ -938,7 +941,39 @@ export function defaultSave(): SaveData {
     gemUpdatedAt: 0,
     gemPending: false,
     gemPendingAt: 0,
+    dailyDate: '',
+    dailyDoubleGoldCnt: 0,
+    dailyRubyAdCnt: 0,
   };
+}
+
+export function getLocalDateKey(now = Date.now()): string {
+  const d = new Date(now);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function syncDailyReset(s: SaveData, now = Date.now()): boolean {
+  const today = getLocalDateKey(now);
+  if (!s.dailyDate || today > s.dailyDate) {
+    s.dailyDate = today;
+    s.dailyDoubleGoldCnt = 0;
+    s.dailyRubyAdCnt = 0;
+    return true;
+  }
+  return false;
+}
+
+export function estimateStageRunGold(unlockedStage: number): number {
+  const st = Math.max(1, Math.floor(unlockedStage || 1));
+  const raw =
+    100 +
+    (st - 1) * 95 +
+    Math.pow(Math.max(0, st - 5), 2) * 18 +
+    Math.pow(Math.max(0, st - 12), 2.5) * 26;
+  return Math.max(100, Math.round(raw / 50) * 50);
 }
 
 export function starKey(stage: number, _hard?: boolean): string {
@@ -1263,6 +1298,11 @@ export function loadSave(): SaveData {
       s.gemPending = Boolean(raw.gemPending);
       const rawPendingAt = Number(raw.gemPendingAt);
       s.gemPendingAt = Number.isFinite(rawPendingAt) && rawPendingAt > 0 ? Math.floor(rawPendingAt) : 0;
+      s.dailyDate = typeof raw.dailyDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.dailyDate) ? raw.dailyDate : '';
+      const rawDg = Number(raw.dailyDoubleGoldCnt);
+      s.dailyDoubleGoldCnt = Number.isFinite(rawDg) ? Math.max(0, Math.min(5, Math.floor(rawDg))) : 0;
+      const rawRa = Number(raw.dailyRubyAdCnt);
+      s.dailyRubyAdCnt = Number.isFinite(rawRa) ? Math.max(0, Math.min(3, Math.floor(rawRa))) : 0;
     }
   } catch {
     // ignore corrupted save
