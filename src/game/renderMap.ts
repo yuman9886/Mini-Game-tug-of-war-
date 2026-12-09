@@ -1111,7 +1111,8 @@ export function drawBgMap(
       bgCtx.fill();
     }
     bgCtx.restore();
-  } else {
+  } else if (ti !== 6) {
+    // 영웅 스테이지(ti 6)는 전장의 안개 없음
     const fogTint =
       ti === 0
         ? ['rgba(224,242,254,0.62)', 'rgba(186,230,253,0.22)', 'rgba(186,230,253,0)']

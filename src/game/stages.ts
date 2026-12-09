@@ -1929,8 +1929,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const post10 = Math.max(0, safeSt - 10);
   // ST 50 이후 기물 비용이 아군 패권 rDmg 성장과 보폭을 맞추도록 제곱근 소프트캡 적용
   const effPropSt = safeSt <= 50 ? safeSt : 50 + Math.sqrt(safeSt - 50) * 2.2;
-  // 기물 최소 체력: 목표 파괴 시간(초) × 기준 DPS (ST 20→30 램프, ST 20 이하 기존 수치 100% 유지)
-  const propFloorW = Math.max(0, Math.min(1, (safeSt - 20) / 10));
+  // 기물 최소 체력: 목표 파괴 시간(초) × 기준 DPS (ST 16→46 완만 램프, ST 24 이하는 기존 수치가 더 커서 변화 없음)
+  const propFloorW = Math.max(0, Math.min(1, (safeSt - 16) / 30));
   const propFloor = (sec: number, hardMult: number): number =>
     Math.round(sec * propRefDps(safeSt) * propFloorW * (hard ? hardMult : 1));
   const effVolSt = Math.min(safeSt, 10);

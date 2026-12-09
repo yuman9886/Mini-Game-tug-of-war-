@@ -462,13 +462,13 @@ export class BattleScene extends Phaser.Scene {
       .image(W * 0.5, topRoadY + 28, initFogKey)
       .setDepth(14.4)
       .setAlpha(0.88)
-      .setVisible(this.spec.ti !== 4 && this.spec.ti !== 5);
+      .setVisible(this.spec.ti !== 4 && this.spec.ti !== 5 && this.spec.ti !== 6 && this.spec.ti !== 7);
     this.fogVeil2 = this.add
       .image(W * 0.5, topRoadY + 18, initFogKey)
       .setDepth(14.5)
       .setAlpha(0.58)
       .setFlipX(true)
-      .setVisible(this.spec.ti !== 4 && this.spec.ti !== 5);
+      .setVisible(this.spec.ti !== 4 && this.spec.ti !== 5 && this.spec.ti !== 6 && this.spec.ti !== 7);
     this.windGfx = this.add.graphics().setDepth(2);
     this.bossFxFloorGfx = this.add.graphics().setDepth(8.5);
     this.bossFxAirGfx = this.add.graphics().setDepth(19.5);
@@ -1560,7 +1560,7 @@ export class BattleScene extends Phaser.Scene {
     this.spec = sp;
     if (this.ready) {
       this.bgImg.setTexture(`bg-baked-${sp.ti}`);
-      if (sp.ti === 4 || sp.ti === 5 || sp.ti === 7) {
+      if (sp.ti === 4 || sp.ti === 5 || sp.ti === 6 || sp.ti === 7) {
         this.fogVeil1.setVisible(false);
         this.fogVeil2.setVisible(false);
       } else {
@@ -8741,7 +8741,7 @@ export class BattleScene extends Phaser.Scene {
     this.updateGateSwapVisual(ti);
     this.updateMovingBannerVisual();
     this.updateBossFxVisual();
-    if (ti !== 4 && ti !== 5 && ti !== 7) {
+    if (ti !== 4 && ti !== 5 && ti !== 6 && ti !== 7) {
       this.fogVeil1.x = W * 0.5 + Math.sin(this.timeSec * 0.42) * 14;
       this.fogVeil2.x = W * 0.5 - Math.cos(this.timeSec * 0.34) * 18;
     }
