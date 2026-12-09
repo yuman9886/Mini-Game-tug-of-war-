@@ -1891,35 +1891,42 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const ti = isGolem ? 7 : isRaid ? 5 : isHero ? 6 : (safeSt - 1) % 5;
   const cycle = Math.floor((safeSt - 1) / 5);
   const post10 = Math.max(0, safeSt - 10);
+  // ST 50 이후 기물 비용이 아군 패권 rDmg 성장과 보폭을 맞추도록 제곱근 소프트캡 적용
+  const effPropSt = safeSt <= 50 ? safeSt : 50 + Math.sqrt(safeSt - 50) * 2.2;
   const effVolSt = Math.min(safeSt, 10);
   const cardEra = safeSt >= 10;
   const volScale = (1 + (effVolSt - 1) * 0.14 + post10 * 0.07) * (hard ? 1.12 : 1) * (cardEra ? 1.2 : 1);
   const topRopeScale =
-    Math.pow(1.13, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.14) * (hard ? 1.14 : 1.0);
+    Math.pow(1.13, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, effPropSt - 15) * 0.14) * (hard ? 1.14 : 1.0);
   const shrineScale =
-    Math.pow(1.16, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.22) * (hard ? 1.18 : 1.0);
+    Math.pow(1.16, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, effPropSt - 15) * 0.22) * (hard ? 1.18 : 1.0);
+  const heroBoostSt = Math.min(safeSt, 48);
   const heroLateBoost =
-    1 + Math.max(0, safeSt - 25) * 0.085 + Math.max(0, safeSt - 38) * 0.11;
+    1 + Math.max(0, heroBoostSt - 25) * 0.085 + Math.max(0, heroBoostSt - 38) * 0.11;
   const heroShrineScale =
     Math.pow(1.12, Math.min(safeSt - 1, 14)) *
-    (1 + Math.max(0, safeSt - 15) * 0.14) *
+    (1 + Math.max(0, effPropSt - 15) * 0.14) *
     (hard ? 1.15 : 1.0) *
     heroLateBoost;
-  const turLateBoost = 1 + Math.max(0, safeSt - 20) * 0.045;
+  const turLateBoost = 1 + Math.max(0, effPropSt - 20) * 0.045;
   const bombScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.12) * (hard ? 1.12 : 1);
   const ramPowerScale = (1 + Math.min(safeSt - 1, 9) * 0.18 + post10 * 0.28) * (hard ? 1.12 : 1);
   const heroHpScale = (1 + Math.min(safeSt - 1, 9) * 0.08 + post10 * 0.05) * (hard ? 1.05 : 1.0);
   const isStage1Theme = ti === 0;
   const isSiege = !isGolem && !isRaid && !isHero && ti === 4;
   const midRopeBoost = safeSt >= 6 ? 1.1 : 1.0;
+  const siegeMidBoost = 1 + Math.min(Math.max(0, effPropSt - 18), 22) * 0.052;
   const siegePropScale =
-    Math.pow(1.12, Math.min(safeSt - 1, 14)) * (1 + Math.max(0, safeSt - 15) * 0.13) * (hard ? 1.12 : 1.0);
+    Math.pow(1.12, Math.min(safeSt - 1, 14)) *
+    (1 + Math.max(0, effPropSt - 15) * 0.13) *
+    siegeMidBoost *
+    (hard ? 1.12 : 1.0);
   const catapultDmgPct = Math.max(0.043, 0.06 - Math.max(0, safeSt - 5) * 0.00045);
   const ramDmgPct = Math.max(0.125, 0.18 - Math.max(0, safeSt - 5) * 0.0015);
   const bombLateScale =
     safeSt <= 4
       ? 1.0
-      : Math.pow(1.045, Math.min(safeSt - 4, 26)) * (1 + Math.max(0, safeSt - 30) * 0.04);
+      : Math.pow(1.045, Math.min(safeSt - 4, 26)) * (1 + Math.max(0, effPropSt - 30) * 0.04);
   const baseCenterHp = ti === 2 ? 26 : ti === 1 ? 36 : ti === 3 || ti === 4 || ti === 5 || ti === 7 ? 30 : 32;
   const heroHp = Math.round(65 * 0.8 * heroHpScale);
   const castleLateBoost =
@@ -1931,7 +1938,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const castleGoldRate = 0.08 / castleLateBoost;
   const siegeBossRelief = isSiege ? 0.8 : 1.0;
   const cursedLateBoost =
-    1 + Math.max(0, safeSt - 15) * 0.055 + Math.max(0, safeSt - 28) * 0.065;
+    1 + Math.max(0, effPropSt - 15) * 0.055 + Math.max(0, effPropSt - 28) * 0.065;
   const goblinHp = Math.round(13 * topRopeScale * cursedLateBoost);
   const cursedBannerHp = Math.round(19 * topRopeScale * cursedLateBoost);
   const minusBannerBase = safeSt <= 15 ? 1 : 1 + Math.floor((safeSt - 11) / 8);
