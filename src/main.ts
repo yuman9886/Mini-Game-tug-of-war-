@@ -2700,7 +2700,7 @@ function renderCodex(resetScroll = false): void {
     body.innerHTML = `
       <div class="codex-sec-head">
         <span class="codex-sec-title">⚔️ 특수 전장 모드</span>
-        <span class="codex-sec-pill is-open">4종</span>
+        <span class="codex-sec-pill is-open">${CODEX_MODES.length}종</span>
       </div>
       ${modeRows}
       <div class="codex-sec-head">

@@ -308,6 +308,7 @@ export class BattleScene extends Phaser.Scene {
   private golemEnraged = false;
   private revivePaused = false;
   private reviveUsed = false;
+  private reviveReason: 'breach' | 'timeout' = 'breach';
 
   private kills = 0;
   private goldAcc = 0;
@@ -1617,6 +1618,7 @@ export class BattleScene extends Phaser.Scene {
     this.golemEnraged = false;
     this.revivePaused = false;
     this.reviveUsed = false;
+    this.reviveReason = 'breach';
     this.castleVolleys = [];
     this.turOverchargeBudget = 1.2;
     this.voidOrbs = [];
@@ -2365,7 +2367,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.castleHP <= 0) {
       if (demo) {
         this.castleHP = this.castleMaxHP;
-        return effDmg;
+        return Math.round(effDmg);
       }
       this.rings.push({ x: 210, y: SIEGE_GATE_Y + 4, r: 12, max: 96, col: '#fde047' });
       this.rings.push({ x: 170, y: SIEGE_GATE_Y + 8, r: 8, max: 72, col: '#f97316' });
@@ -2375,7 +2377,7 @@ export class BattleScene extends Phaser.Scene {
       sfx.artillery();
       this.finishBattle(true);
     }
-    return effDmg;
+    return Math.round(effDmg);
   }
 
   private spawnBoss(sp: StageSpec, forcedX?: number, forcedHp?: number): void {
@@ -3103,6 +3105,7 @@ export class BattleScene extends Phaser.Scene {
 
   private tryOfferRevive(reason: 'breach' | 'timeout'): void {
     if (this.mode === 'PLAYING' && !this.reviveUsed) {
+      this.reviveReason = reason;
       this.revivePaused = true;
       this.dragging = false;
       this.snipeHold = false;
@@ -3122,7 +3125,7 @@ export class BattleScene extends Phaser.Scene {
     this.reviveUsed = true;
     this.revivePaused = false;
     const sp = this.spec;
-    if (sp.isRaid || sp.isGolemStage) {
+    if (this.reviveReason === 'timeout') {
       this.raidTimeoutLoss = false;
       this.spec = { ...sp, duration: sp.duration + 15 };
     } else {
@@ -4065,13 +4068,13 @@ export class BattleScene extends Phaser.Scene {
               this.goldAcc += bKills * sp.goldPerKill * this.effGoldMult();
             }
             const guardSuffix = this.hasLivingBoss() ? ' (🛡️-25%)' : '';
-            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `🪨 성벽 강타 -${bm.siegeCastleDmg}!${guardSuffix}`, '#fde047');
             if (!demo) {
               sfx.artillery();
               this.addShake(4.8);
             }
             swapPop(this.bombs, i);
-            this.damageCastle(bm.siegeCastleDmg, bm.tx, SIEGE_GATE_Y + 4, demo, true);
+            const catDmg = this.damageCastle(bm.siegeCastleDmg, bm.tx, SIEGE_GATE_Y + 4, demo, true);
+            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `🪨 성벽 강타 -${formatGold(catDmg)}!${guardSuffix}`, '#fde047');
             if (this.mode === 'RESULT') return;
             continue;
           }
@@ -4088,9 +4091,9 @@ export class BattleScene extends Phaser.Scene {
           }
           if (bm.meteor && sp.isSiege && bm.ty <= SIEGE_GATE_Y + 52) {
             const cDmg = Math.round(bm.dmg * 3 * (bm.evolved ? 1.25 : 1) + this.castleMaxHP * (bm.evolved ? 0.022 : 0.018));
-            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `${bm.evolved ? '🌋' : '☄️'} 성채 강타 -${cDmg}!`, '#fde047');
             swapPop(this.bombs, i);
-            this.damageCastle(cDmg, bm.tx, SIEGE_GATE_Y + 4, demo, true);
+            const metDmg = this.damageCastle(cDmg, bm.tx, SIEGE_GATE_Y + 4, demo, true);
+            this.addPop(bm.tx, SIEGE_GATE_Y + 8, `${bm.evolved ? '🌋' : '☄️'} 성채 강타 -${formatGold(metDmg)}!`, '#fde047');
             if (this.mode === 'RESULT') return;
             continue;
           }
@@ -7352,12 +7355,12 @@ export class BattleScene extends Phaser.Scene {
           this.goldAcc += gKills * sp.goldPerKill * this.effGoldMult();
         }
         const ramGuardSuffix = this.hasLivingBoss() ? ' (🛡️-25%)' : '';
-        this.addPop(ram.x, SIEGE_GATE_Y + 6, `🐏 성문 강타 -${sp.ramCastleDmg}!${ramGuardSuffix}`, '#fde047');
         if (!demo) {
           sfx.artillery();
           this.addShake(6.2);
         }
-        this.damageCastle(sp.ramCastleDmg, ram.x, SIEGE_GATE_Y + 6, demo, true);
+        const ramDmg = this.damageCastle(sp.ramCastleDmg, ram.x, SIEGE_GATE_Y + 6, demo, true);
+        this.addPop(ram.x, SIEGE_GATE_Y + 6, `🐏 성문 강타 -${formatGold(ramDmg)}!${ramGuardSuffix}`, '#fde047');
         if (this.mode === 'RESULT') return;
       }
     }

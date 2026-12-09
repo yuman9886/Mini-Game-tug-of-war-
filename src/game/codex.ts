@@ -150,8 +150,8 @@ export const CODEX_BOSSES: CodexBossDef[] = [
     stageLabel: 'ST 25+ (25배수)',
     chips: [
       { text: '5공격로 거암 봉쇄', tone: 'is-warn' },
-      { text: '땅 구르기 후 3초 균열 ×1.35', tone: 'is-gold' },
-      { text: '화포·3연폭탄·영웅 총동원', tone: 'is-buff' },
+      { text: '구르기 후 3초 균열 ×1.35', tone: 'is-gold' },
+      { text: 'HP 50% 광폭 · 근접 압살 오라', tone: 'is-mut' },
     ],
   },
 ];

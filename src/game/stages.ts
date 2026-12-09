@@ -73,7 +73,7 @@ export const SKILLS: readonly SkillDef[] = [
     cd: 11,
     dur: 0,
     theme: 'snipe',
-    desc: '드래그 조준(0.25× 슬로우) · 자폭병 ×4.5 즉사/점화취소 · 정예/돌무더기 ×1.8',
+    desc: '드래그 정밀 저격 · 정예/보스 최대 HP 비례 추가피해 · 자폭병 점화취소',
   },
   {
     id: 'meteor',
@@ -321,7 +321,7 @@ export const HEROES: HeroDef[] = [
     name: '왕실 군기수',
     cost: 0,
     rubyCost: 650,
-    desc: '주기적 x2 복제 오라(이속+20%) · 함성 넉백 · 기물/성채 강화',
+    desc: '유지 8.0초(초당 소모) · x2 복제 오라 · 강함성 넉백 · 기물/성채 강화',
   },
   {
     id: 'lancer',
@@ -329,7 +329,7 @@ export const HEROES: HeroDef[] = [
     name: '질풍 랜서',
     cost: 0,
     rubyCost: 500,
-    desc: '고속 관통 돌격(보스/정예 ×1.5) · 착탄 충격파 · 원거리 창격',
+    desc: '고속 관통 돌격(보스/정예 ×1.75) · 충격파 정예 체력비례 · 원거리 창격',
   },
 ];
 
@@ -413,7 +413,7 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
 export function getHeroDesc(id: HeroKey, rawLv: number): string {
   if (id === 'lancer') {
     const ls = getLancerStats(rawLv);
-    return `체력 ${Math.round(ls.hpMult * 100)}% · 돌격 폭 ${ls.chargeHalfW * 2}px(각성 ${ls.awkChargeHalfW * 2}px) · 보스/정예 ×${ls.bossDmgMult.toFixed(1)} · 충격파 정예 체력 ${(ls.eliteImpactPct * 100).toFixed(1)}% · 재돌격 ${ls.reChargeCd.toFixed(1)}초 · 피해 +${ls.dmgAdd.toFixed(1)}`;
+    return `체력 ${Math.round(ls.hpMult * 100)}% · 돌격 폭 ${ls.chargeHalfW * 2}px(각성 ${ls.awkChargeHalfW * 2}px) · 보스/정예 ×${ls.bossDmgMult.toFixed(2)} · 충격파 정예 체력 ${(ls.eliteImpactPct * 100).toFixed(1)}% · 재돌격 ${ls.reChargeCd.toFixed(1)}초 · 피해 +${ls.dmgAdd.toFixed(1)}`;
   }
   const st = getHeroStats(id, rawLv);
   const hpPct = Math.round(st.hpMult * 100);
@@ -1821,16 +1821,15 @@ export function getSkillDesc(id: SkillKey, lv: number): string {
   const def = SKILL_MAP[id];
   const st = getSkillStats(id, lv);
   if (id === 'freeze') {
-    return `적 전체 ${fmtNum(st.dur)}초 빙결(속도 -${Math.round(st.freezeSlow * 100)}%) + 전방 ${st.freezeDmg}피해 · 종료 후 쿨 ${def.cd}초`;
+    return `적 전체 ${fmtNum(st.dur)}초 빙결(속도 -${Math.round(st.freezeSlow * 100)}%) · 스테이지 비례 즉발피해 · 쿨 ${def.cd}초`;
   }
   if (id === 'poison') {
-    return `4초 고정 독가스 · 틱당 ${fmtNum(st.poisonTickDmg)}피해(보스 1.5배) · 쿨 ${def.cd}초`;
+    return `4초 독가스 · 스테이지 비례 틱피해 + 정예/보스 체력비례 추가피해 · 쿨 ${def.cd}초`;
   }
   if (id === 'snipe') {
     return `드래그 정밀 저격(반경 ${st.snipeRadius}px) · 정예 ${Math.round(st.snipeElitePct * 100)}%/보스 ${(st.snipeBossPct * 100).toFixed(1)}% 추가피해 · 자폭병 점화취소 · 쿨 ${fmtNum(st.snipeCd)}초`;
   }
-  const dmgNote = st.meteorBonusDmg > 0 ? `추가 피해 +${st.meteorBonusDmg}, ` : '';
-  return `적 밀집군에 초대형 운석 ${st.meteorCount}연발 (${dmgNote}보스 2배 피해) · 쿨 ${def.cd}초`;
+  return `운석 ${st.meteorCount}연발 · 스테이지 비례 + 정예/보스/성채 체력비례 피해 · 쿨 ${def.cd}초`;
 }
 
 export function getThemeCopy(sp: StageSpec): ThemeInfo {
