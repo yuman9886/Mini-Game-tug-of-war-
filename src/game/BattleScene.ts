@@ -5188,7 +5188,7 @@ export class BattleScene extends Phaser.Scene {
           b.dead = true;
           this.rings.push({ x: 318, y: PROP_Y, r: 4, max: 16, col: '#fde047' });
           if (this.turHP > 0) {
-            this.turHP = Math.max(0, this.turHP - rDmg * b.power);
+            this.turHP = Math.max(0, this.turHP - rDmg * this.propPowerScale(b.power));
             this.underlayDirty = true;
             if (this.turHP <= 0) {
               this.addPop(318, PROP_Y - 30, '⚡ 황금 화포 점령!', '#fde047');
@@ -5212,7 +5212,7 @@ export class BattleScene extends Phaser.Scene {
       if (ti === 2 && b.originLane === 'RIGHT') {
         b.x = Math.max(DIV_R + 5, Math.min(362, b.x));
         if (b.y <= PROP_Y + 18) {
-          this.consumeShrineSoldier(b, rDmg * b.power, sp);
+          this.consumeShrineSoldier(b, rDmg * this.propPowerScale(b.power), sp);
         }
         continue;
       }
