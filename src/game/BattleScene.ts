@@ -6562,7 +6562,7 @@ export class BattleScene extends Phaser.Scene {
           hr.awk = true;
           hr.hp = awkHp;
           hr.max = awkHp;
-          this.addPop(hr.x, hr.y - 18, '🔱 질풍 랜서 각성! 폭 36px·돌격+50%', '#6ee7b7');
+          this.addPop(hr.x, hr.y - 18, '🔱 질풍 랜서 각성! 폭 44px·돌격+50%', '#6ee7b7');
         }
         hr.sw = Math.max(0, hr.sw - dt * 3.6);
         const lState = hr.lancerState ?? 'fight';
@@ -6602,11 +6602,12 @@ export class BattleScene extends Phaser.Scene {
             }
             if (rd2 <= halfW2 && !hitSet.has(j)) {
               hitSet.add(j);
+              const hitCDmg = Math.max(1, Math.round(cDmg * (r2.isBoss || r2.isElite ? lSt.bossDmgMult : 1.0)));
               if (r2.bossType === 'colossus' || r2.bossType === 'golem') {
-                this.damageColossus(r2, cDmg, demo);
+                this.damageColossus(r2, hitCDmg, demo);
                 if (this.mode === 'RESULT') return;
               } else {
-                r2.hp -= cDmg * this.vulnMult(r2);
+                r2.hp -= hitCDmg * this.vulnMult(r2);
                 if (r2.hp <= 0) {
                   r2.dead = true;
                   cKills++;
@@ -6753,11 +6754,12 @@ export class BattleScene extends Phaser.Scene {
                   const perp = Math.abs(vx * -uy + vy * ux);
                   if (perp <= 12) {
                     tHits++;
+                    const hitTDmg = Math.max(1, Math.round(baseDmg * (r2.isBoss || r2.isElite ? lSt.bossDmgMult : 1.0)));
                     if (r2.bossType === 'colossus' || r2.bossType === 'golem') {
-                      this.damageColossus(r2, baseDmg, demo);
+                      this.damageColossus(r2, hitTDmg, demo);
                       if (this.mode === 'RESULT') return;
                     } else {
-                      r2.hp -= baseDmg * this.vulnMult(r2);
+                      r2.hp -= hitTDmg * this.vulnMult(r2);
                       if (r2.hp <= 0) {
                         r2.dead = true;
                         tKills++;

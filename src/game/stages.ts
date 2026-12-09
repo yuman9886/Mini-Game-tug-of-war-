@@ -319,7 +319,8 @@ export const HEROES: HeroDef[] = [
     id: 'bannerman',
     icon: '🚩',
     name: '왕실 군기수',
-    cost: 38000,
+    cost: 0,
+    rubyCost: 650,
     desc: '주기적 x2 복제 오라(이속+20%) · 함성 넉백 · 기물/성채 강화',
   },
   {
@@ -377,19 +378,19 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
   }
   if (id === 'bannerman') {
     return {
-      hpMult: 1.26 + b * 0.07,
-      bannerLifeSec: 9.0 + b * 0.5,
+      hpMult: 1.12 + b * 0.063,
+      bannerLifeSec: 8.0 + b * 0.45,
       dmgAdd: 1.5 + b * 0.55,
       radius: 0,
       cd: 0,
       awkCd: 0,
       chainCount: 0,
       bossDmgMult: 1,
-      auraPulseCd: Math.max(1.0, 1.6 - b * 0.067),
+      auraPulseCd: Math.max(1.25, 1.85 - b * 0.067),
       cloneInterval: Math.max(2.0, 2.8 - b * 0.089),
-      cloneCount: 9 + Math.floor(b / 2),
+      cloneCount: 7 + Math.floor(b / 2),
       auraRadius: 84 + b * 2.2,
-      propAuraBonus: 0.45 + b * 0.035,
+      propAuraBonus: 0.35 + b * 0.03,
     };
   }
   return {
@@ -451,17 +452,17 @@ export interface LancerStats {
 export function getLancerStats(rawLv: number): LancerStats {
   const b = Math.max(1, Math.min(HERO_MAX_LV, Math.floor(rawLv || 1))) - 1;
   return {
-    hpMult: 0.88 + b * 0.08,
-    dmgAdd: 1.0 + b * 0.45,
-    chargeSpd: 145,
-    chargeHalfW: 14,
-    awkChargeHalfW: 18,
-    impactRadius: 44,
-    bossDmgMult: 1.5,
-    thrustRange: 62,
-    thrustCd: 0.75,
-    reChargeCd: 3.8,
-    awkReChargeCd: 2.8,
+    hpMult: 1.0 + b * 0.09,
+    dmgAdd: 1.8 + b * 0.65,
+    chargeSpd: 155,
+    chargeHalfW: 17,
+    awkChargeHalfW: 22,
+    impactRadius: 54,
+    bossDmgMult: 1.75,
+    thrustRange: 66,
+    thrustCd: 0.62,
+    reChargeCd: 3.2,
+    awkReChargeCd: 2.3,
   };
 }
 
@@ -1606,7 +1607,7 @@ export function calcUpgradeRefund(s: SaveData): number {
     const def = HERO_MAP[id];
     if (!def) continue;
     // 🔱 랜서 해금은 루비 결제 → 골드 환급 제외 (골드 강화 비용만 합산)
-    if (id !== 'paladin' && id !== 'lancer') total += def.cost;
+    if (id !== 'paladin' && id !== 'lancer' && id !== 'bannerman') total += def.cost;
     const lv = Math.max(1, Math.min(HERO_MAX_LV, Math.floor(s.heroLv?.[id] || 1)));
     for (let i = 1; i < lv; i++) {
       probe.heroLv[id] = i;
@@ -1644,7 +1645,12 @@ export function resetUpgradesWithRefund(s: SaveData): number {
   s.equippedCannon = 'royal';
   s.cannonLv = { royal: 1, frost: 1, siege: 1 };
   const hadLancer = (s.heroes ?? []).includes('lancer');
-  s.heroes = hadLancer ? ['paladin', 'lancer'] : ['paladin'];
+  const hadBannerman = (s.heroes ?? []).includes('bannerman');
+  s.heroes = [
+    'paladin',
+    ...(hadBannerman ? (['bannerman'] as HeroKey[]) : []),
+    ...(hadLancer ? (['lancer'] as HeroKey[]) : []),
+  ];
   s.equippedHero = 'paladin';
   s.heroLv = { paladin: 1, archmage: 1, bannerman: 1, lancer: 1 };
   s.skills = [];

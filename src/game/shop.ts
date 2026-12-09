@@ -51,6 +51,7 @@ export const SOLDIER_THEME_IDS: SoldierThemeId[] = ['default', ...SOLDIER_THEMES
 export const PROFILE_FRAME_IDS: ProfileFrameId[] = ['default', ...PROFILE_FRAMES.map((d) => d.id)];
 
 export const LANCER_RUBY_COST = 500;
+export const BANNERMAN_RUBY_COST = 650;
 export const SHOP_FREE_RUBY_AMT = 25;
 export const SHOP_FREE_RUBY_DAILY_MAX = 3;
 export const SHOP_GEM_REFILL_RUBY = 30;

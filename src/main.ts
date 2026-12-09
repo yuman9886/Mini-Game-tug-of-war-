@@ -108,6 +108,7 @@ import {
   SOLDIER_THEMES,
   PROFILE_FRAMES,
   LANCER_RUBY_COST,
+  BANNERMAN_RUBY_COST,
   SHOP_FREE_RUBY_AMT,
   SHOP_FREE_RUBY_DAILY_MAX,
   SHOP_GEM_REFILL_RUBY,
@@ -1694,7 +1695,7 @@ function handleHeroAction(id: HeroKey): void {
   const def = HERO_MAP[id];
   if (!S.heroes) S.heroes = ['paladin'];
   if (!S.heroes.includes(id) && def.rubyCost) {
-    if (!unlockLancerWithRuby()) {
+    if (!unlockRubyHero(id as 'bannerman' | 'lancer')) {
       showToast(`♦️ 루비가 부족합니다 (${formatCompactNum(S.rubies)}/${formatCompactNum(def.rubyCost)}) · 왕실 상점으로 이동`);
       openShopModal('special');
     }
@@ -1713,18 +1714,20 @@ function handleHeroAction(id: HeroKey): void {
   syncUI();
 }
 
-function unlockLancerWithRuby(): boolean {
+function unlockRubyHero(id: 'bannerman' | 'lancer'): boolean {
   if (!S.heroes) S.heroes = ['paladin'];
-  if (S.heroes.includes('lancer')) return true;
-  if (S.rubies < LANCER_RUBY_COST) return false;
-  S.rubies -= LANCER_RUBY_COST;
-  S.heroes.push('lancer');
-  S.equippedHero = 'lancer';
+  if (S.heroes.includes(id)) return true;
+  const cost = id === 'bannerman' ? BANNERMAN_RUBY_COST : LANCER_RUBY_COST;
+  if (S.rubies < cost) return false;
+  S.rubies -= cost;
+  S.heroes.push(id);
+  S.equippedHero = id;
   disarmUpgradeReset();
   save();
   syncUI();
   sfx.goblinKill();
-  showToast('🔱 질풍 랜서 영구 해금! 일반전에 장착되었습니다.');
+  const def = HERO_MAP[id];
+  showToast(`${def.icon} ${def.name} 영구 해금! 일반전에 장착되었습니다.`);
   return true;
 }
 
@@ -2020,19 +2023,22 @@ function renderShopModal(): void {
       ).join('')}
     `;
   } else if (shopTab === 'special') {
-    const owned = (S.heroes ?? []).includes('lancer');
-    const btn = owned
-      ? '<button type="button" class="b-off" disabled>✅ 보유중 · 강화소에서 장착/강화</button>'
-      : `<button type="button" class="${S.rubies >= LANCER_RUBY_COST ? 'b-red' : 'b-off'}" data-shop-lancer="1">♦️ ${LANCER_RUBY_COST} 영구 해금</button>`;
-    body.innerHTML = `
+    const heroCard = (id: 'lancer' | 'bannerman', cost: number, label: string): string => {
+      const def = HERO_MAP[id];
+      const owned = (S.heroes ?? []).includes(id);
+      const btn = owned
+        ? '<button type="button" class="b-off" disabled>✅ 보유중 · 강화소에서 장착/강화</button>'
+        : `<button type="button" class="${S.rubies >= cost ? 'b-red' : 'b-off'}" data-shop-hero="${id}">♦️ ${cost} 영구 해금</button>`;
+      return `
       <div class="shop-item shop-special">
-        <div class="shop-special-icon">🔱</div>
-        <div style="font-size:14px;font-weight:900">질풍 랜서 · 4번째 영웅</div>
-        <div class="shop-item-sub">${HERO_MAP.lancer.desc}</div>
+        <div class="shop-special-icon">${def.icon}</div>
+        <div style="font-size:14px;font-weight:900">${def.name} · ${label}</div>
+        <div class="shop-item-sub">${def.desc}</div>
         <div class="shop-item-sub">일반전 장착 가능 · 골드 강화 Lv.1~10 · 업그레이드 초기화 시에도 해금 유지</div>
         ${btn}
-      </div>
-    `;
+      </div>`;
+    };
+    body.innerHTML = heroCard('lancer', LANCER_RUBY_COST, '보스·정예 돌파') + heroCard('bannerman', BANNERMAN_RUBY_COST, '물량 복제·기물 시너지');
   } else {
     const used = Math.min(SHOP_FREE_RUBY_DAILY_MAX, S.dailyRubyAdCnt);
     const adLeft = used < SHOP_FREE_RUBY_DAILY_MAX && AD_REWARD_ENABLED;
@@ -2096,8 +2102,9 @@ function handleShopClick(btn: HTMLButtonElement): void {
     renderShopModal();
     return;
   }
-  if (btn.dataset.shopLancer) {
-    if (!unlockLancerWithRuby()) showToast('♦️ 루비가 부족합니다!');
+  const heroId = btn.dataset.shopHero;
+  if (heroId === 'lancer' || heroId === 'bannerman') {
+    if (!unlockRubyHero(heroId)) showToast('♦️ 루비가 부족합니다!');
     renderShopModal();
     return;
   }
@@ -3928,7 +3935,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   const shopBtn = target?.closest?.(
-    'button[data-shop-buy],button[data-shop-equip],button[data-shop-lancer],button[data-shop-ruby-ad],button[data-shop-gem]',
+    'button[data-shop-buy],button[data-shop-equip],button[data-shop-hero],button[data-shop-ruby-ad],button[data-shop-gem]',
   ) as HTMLButtonElement | null;
   if (shopBtn) {
     handleShopClick(shopBtn);
