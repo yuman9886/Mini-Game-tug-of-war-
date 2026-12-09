@@ -2122,7 +2122,7 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     turInterval: Math.max(1.2, 1.7 - cycle * 0.14),
     turShells: 2 + cycle,
     turShellDmg,
-    shrineMax: Math.max(Math.round(18 * shrineScale), propFloor(3.0, 1.18)),
+    shrineMax: Math.max(Math.round(18 * shrineScale), propFloor(2.4, 1.18)),
     heroHp,
     heroAwkHp: Math.round(heroHp * 1.45),
     heroCleave: 16 + cycle * 4,
