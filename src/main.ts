@@ -88,6 +88,21 @@ import {
   requestRewardedAd,
 } from './game/powerGem';
 import type { PowerGemSyncResult } from './game/powerGem';
+import {
+  CHECKIN_REWARDS,
+  DAILY_QUESTS,
+  DAILY_BONUS_BOX,
+  getCheckinState,
+  getCheckinGold,
+  claimCheckin,
+  getDailyRewardGold,
+  isQuestDone,
+  canClaimDailyBonus,
+  recordBattleDailyProgress,
+  claimDailyQuest,
+  claimDailyBonus,
+  countDailyUnclaimed,
+} from './game/daily';
 import { BattleScene } from './game/BattleScene';
 import type { ReviveOfferInfo } from './game/types';
 import type {
@@ -201,6 +216,7 @@ let lastGlobalInfGemFetchAt = 0;
 const DEV_ADMIN_PIN_KEY = 'cannon_rush_dev_admin_pin_v1';
 let f5GemDeducted = false;
 let bootOfflineRecovered = 0;
+let bootDone = false;
 if (S.gemPending) {
   const settled = settlePendingGem(S);
   f5GemDeducted = settled.deducted && settled.recoveredAfter === 0;
@@ -732,6 +748,7 @@ function syncGemUI(notifyGain = false): void {
 
 function syncUI(): void {
   syncGemUI();
+  syncDailyUI();
   const sp = getSpec(S.stage, S.hard, S.upg.gold);
   const th = getThemeCopy(sp);
   setText('lobbyGold', formatGold(S.gold));
@@ -1399,13 +1416,19 @@ function handleFinish(res: BattleResult): void {
   }
 
   let cBonus = 0;
+  let gainedRuby = 0;
   const prevUnlocked = S.unlocked;
   if (res.win) {
     cBonus = Math.round((45 + S.stage * 25) * (S.hard ? 2.0 : 1) * getMasteryMult(S, 'gold'));
     if (S.stage >= S.unlocked) S.unlocked = S.stage + 1;
     const sk = starKey(S.stage, S.hard);
+    const prevStars = Math.min(3, S.stars[sk] ?? 0);
     S.stars[sk] = Math.max(S.stars[sk] ?? 0, res.stars);
+    const deltaStars = Math.max(0, Math.min(3, S.stars[sk]) - prevStars);
+    gainedRuby = deltaStars * 10;
+    S.rubies += gainedRuby;
   }
+  recordBattleDailyProgress(S, res.win, res.kills, res.bossKills ?? 0);
 
   if (!isDevSandbox()) {
     if (!S.stats) {
@@ -1506,6 +1529,8 @@ function handleFinish(res: BattleResult): void {
   setText('rcKillGold', `+${formatGold(res.killGold)}`);
   setText('rcClearGold', `+${formatGold(cBonus)}`);
   setText('rcTotal', `+${formatGold(res.killGold + cBonus)} 🪙`);
+  setText('rcRuby', `+${formatCompactNum(gainedRuby)}♦️`);
+  $id('rcRubyRow')?.classList.toggle('hidden', gainedRuby <= 0);
   if (syncDailyReset(S)) save();
   lastWinGoldTotal = res.win ? Math.max(0, Math.round(res.killGold + cBonus)) : 0;
   lastWinDoubled = false;
@@ -1774,6 +1799,121 @@ for (const [id, src] of homeAssets) {
   img.src = src;
 }
 
+let dailyTab: 'checkin' | 'quest' = 'checkin';
+let dailyCheckinBusy = false;
+let dailyHomeNotified = false;
+
+function syncDailyUI(): void {
+  if (syncDailyReset(S)) save();
+  setText('lobbyRubies', formatCompactNum(S.rubies));
+  const cnt = countDailyUnclaimed(S);
+  const badge = $id('dailyBadge');
+  if (badge) {
+    badge.textContent = String(cnt);
+    badge.classList.toggle('hidden', cnt <= 0);
+    badge.classList.toggle('is-pulse', cnt > 0);
+  }
+  if (cnt <= 0) $id('dailyBtn')?.classList.remove('is-pulse');
+  if (!$id('dailyModal')?.classList.contains('hidden')) renderDailyModal();
+}
+
+function maybeNotifyDailyOnHome(): void {
+  if (dailyHomeNotified) return;
+  if (syncDailyReset(S)) save();
+  if (!getCheckinState(S).canClaim) return;
+  dailyHomeNotified = true;
+  $id('dailyBtn')?.classList.add('is-pulse');
+  showToast('📅 오늘의 출석 보상이 도착했습니다! 상단 [출석/미션]을 확인하세요.');
+}
+
+function renderDailyModal(): void {
+  const isCk = dailyTab === 'checkin';
+  const tabCk = $id('btnDailyTabCheckin');
+  const tabQ = $id('btnDailyTabQuest');
+  if (tabCk) tabCk.className = isCk ? 'b-gold' : 'b-off';
+  if (tabQ) tabQ.className = isCk ? 'b-off' : 'b-gold';
+  $id('dailyCheckinPane')?.classList.toggle('hidden', !isCk);
+  $id('dailyQuestPane')?.classList.toggle('hidden', isCk);
+
+  const st = getCheckinState(S);
+  const grid = $id('dailyCheckinGrid');
+  if (grid) {
+    grid.innerHTML = CHECKIN_REWARDS.map((rw, i) => {
+      const claimed = i < st.claimedCount;
+      const active = st.canClaim && i === st.activeDayIdx;
+      const cls = ['daily-ck-cell', i === 6 ? 'is-day7' : '', claimed ? 'is-claimed' : '', active ? 'is-active' : '']
+        .filter(Boolean)
+        .join(' ');
+      const title = i === 6 ? '👑 DAY 7 · 왕실 대보상' : `DAY ${i + 1}`;
+      return `<div class="${cls}"><div class="daily-ck-day">${title}</div><div class="daily-ck-ruby">♦️ ${rw.rubies}</div><div>🪙 ${formatCompactNum(getCheckinGold(S, i))}</div></div>`;
+    }).join('');
+  }
+  const info = $id('dailyCheckinInfo');
+  if (info) {
+    if (st.canClaim) {
+      const rw = CHECKIN_REWARDS[st.activeDayIdx];
+      info.textContent = `오늘의 보상 (DAY ${st.activeDayIdx + 1}): ♦️ ${rw.rubies} + 🪙 ${formatCompactNum(getCheckinGold(S, st.activeDayIdx))}`;
+    } else {
+      info.textContent = `✅ 오늘 출석 완료 (누적 ${st.claimedCount}/7) · 내일 다시 오세요!`;
+    }
+  }
+  const b1 = $id('btnCheckin1x') as HTMLButtonElement | null;
+  const b2 = $id('btnCheckin2x') as HTMLButtonElement | null;
+  const lock = !st.canClaim || dailyCheckinBusy;
+  if (b1) b1.disabled = lock;
+  if (b2) {
+    b2.disabled = lock || !AD_REWARD_ENABLED;
+    b2.classList.toggle('hidden', !AD_REWARD_ENABLED);
+  }
+
+  const list = $id('dailyQuestList');
+  if (list) {
+    const dq = S.dailyQuests;
+    list.innerHTML = DAILY_QUESTS.map((q, i) => {
+      const cur = Math.min(q.target, dq[q.key]);
+      const done = isQuestDone(S, i);
+      const claimed = dq.claimed[i];
+      const pct = Math.round((cur / q.target) * 100);
+      const cls = ['daily-q-row', claimed ? 'is-claimed' : done ? 'is-claimable' : ''].filter(Boolean).join(' ');
+      const btn = claimed
+        ? '<button type="button" class="b-off" disabled>✔ 완료</button>'
+        : `<button type="button" class="${done ? 'b-gold' : 'b-off'}" data-daily-quest="${i}"${done ? '' : ' disabled'}>받기</button>`;
+      return `<div class="${cls}"><span style="font-size:18px">${q.icon}</span><div class="daily-q-main"><div>${q.name} · ${cur.toLocaleString()}/${q.target.toLocaleString()}</div><div class="daily-q-track"><div class="daily-q-fill" style="width:${pct}%"></div></div><div class="daily-q-reward">♦️ ${q.rubies} + 🪙 ${formatCompactNum(getDailyRewardGold(S, q.goldMult))}</div></div>${btn}</div>`;
+    }).join('');
+  }
+  const box = $id('dailyBonusCard');
+  if (box) {
+    const doneCnt = DAILY_QUESTS.filter((_, i) => S.dailyQuests.claimed[i] || isQuestDone(S, i)).length;
+    const claimed = S.dailyQuests.bonusClaimed;
+    const can = canClaimDailyBonus(S);
+    box.className = ['daily-bonus', claimed ? 'is-claimed' : can ? 'is-claimable' : ''].filter(Boolean).join(' ');
+    const btn = claimed
+      ? '<button type="button" class="b-off" disabled>✔ 완료</button>'
+      : `<button type="button" class="${can ? 'b-gold' : 'b-off'}" data-daily-bonus="1"${can ? '' : ' disabled'}>열기</button>`;
+    box.innerHTML = `<span style="font-size:20px">🎁</span><div class="daily-q-main"><div>일일 완주 상자 · ${doneCnt}/3</div><div class="daily-q-reward">♦️ ${DAILY_BONUS_BOX.rubies} + 🪙 ${formatCompactNum(getDailyRewardGold(S, DAILY_BONUS_BOX.goldMult))}</div></div>${btn}`;
+  }
+}
+
+function openDailyModal(): void {
+  if (syncDailyReset(S)) save();
+  dailyTab = getCheckinState(S).canClaim || countDailyUnclaimed(S) <= 0 ? 'checkin' : 'quest';
+  $id('dailyBtn')?.classList.remove('is-pulse');
+  renderDailyModal();
+  $id('dailyModal')?.classList.remove('hidden');
+}
+
+function doClaimCheckin(mult: 1 | 2): void {
+  const r = claimCheckin(S, mult);
+  if (!r.ok) {
+    renderDailyModal();
+    return;
+  }
+  save();
+  syncUI();
+  sfx.goblinKill();
+  showToast(`📅 DAY ${r.day} 출석${mult === 2 ? ' (2배)' : ''}! ♦️ +${formatCompactNum(r.rubies)} · 🪙 +${formatCompactNum(r.gold)}`);
+}
+
 let toastTimer: number | null = null;
 function showToast(msg: string): void {
   const el = $id('uiToast');
@@ -1800,6 +1940,7 @@ function showPortal(): void {
   $id('mainShell')?.classList.add('in-portal');
   setText('homeLatestBadge', `STAGE ${S.unlocked}`);
   syncUI();
+  if (bootDone) maybeNotifyDailyOnHome();
 }
 
 function showStageSelect(jumpLatest = false): void {
@@ -2522,6 +2663,39 @@ const actions: Record<string, () => void> = {
   closeAchieve: () => {
     $id('achieveModal')?.classList.add('hidden');
   },
+  openDaily: () => {
+    disarmUpgradeReset();
+    hideIconPopover();
+    openDailyModal();
+  },
+  closeDaily: () => {
+    $id('dailyModal')?.classList.add('hidden');
+  },
+  dailyTabCheckin: () => {
+    dailyTab = 'checkin';
+    renderDailyModal();
+  },
+  dailyTabQuest: () => {
+    dailyTab = 'quest';
+    renderDailyModal();
+  },
+  claimCheckin1x: () => {
+    if (dailyCheckinBusy) return;
+    doClaimCheckin(1);
+  },
+  claimCheckin2x: () => {
+    if (dailyCheckinBusy || !getCheckinState(S).canClaim) return;
+    dailyCheckinBusy = true;
+    renderDailyModal();
+    void requestRewardedAd('daily_checkin_2x', isDevAdSim()).then((res) => {
+      dailyCheckinBusy = false;
+      if (res.rewarded) doClaimCheckin(2);
+      else renderDailyModal();
+    });
+  },
+  openShop: () => {
+    showToast('🏪 왕실 상점 준비 중!');
+  },
   claimAllAchieve: () => claimAllAchieve(),
   openCodex: () => {
     disarmUpgradeReset();
@@ -3189,8 +3363,16 @@ const actions: Record<string, () => void> = {
   devSt30: () => applyDevStage(30),
   devSt35: () => applyDevStage(35),
   devSt45: () => applyDevStage(45),
+  devAddRubies: () => {
+    enterDevSandbox(S);
+    S.rubies += 1000;
+    save();
+    syncUI();
+    showToast('♦️ 루비 +1,000');
+  },
   devAllMax: () => {
     enterDevSandbox(S);
+    S.rubies = Math.max(S.rubies, 9999);
     S.upg = { march: UPG_MAX_LV.march, multi: UPG_MAX_LV.multi, rope: UPG_MAX_LV.rope, gold: UPG_MAX_LV.gold };
     S.unlocked = Math.max(S.unlocked, 26);
     S.chargeCritLv = MAX_AWAKEN_UPG_LV;
@@ -3494,6 +3676,24 @@ document.addEventListener('click', (e) => {
     actions.closeGemModal();
     return;
   }
+  if (target && target.id === 'dailyModal') {
+    actions.closeDaily();
+    return;
+  }
+  const dqBtn = target?.closest?.('button[data-daily-quest],button[data-daily-bonus]') as HTMLButtonElement | null;
+  if (dqBtn) {
+    if (dqBtn.disabled) return;
+    const r = dqBtn.dataset.dailyBonus ? claimDailyBonus(S) : claimDailyQuest(S, Number(dqBtn.dataset.dailyQuest));
+    if (r.ok) {
+      save();
+      syncUI();
+      sfx.goblinKill();
+      showToast(`${dqBtn.dataset.dailyBonus ? '🎁 완주 상자' : '📋 미션 완료'}! ♦️ +${formatCompactNum(r.rubies)} · 🪙 +${formatCompactNum(r.gold)}`);
+    } else {
+      renderDailyModal();
+    }
+    return;
+  }
   const claimBtn = target?.closest?.('button[data-claim-ach]') as HTMLButtonElement | null;
   if (claimBtn) {
     const achId = claimBtn.getAttribute('data-claim-ach');
@@ -3595,6 +3795,13 @@ window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
 
 showPortal();
 if (syncDailyReset(S)) save();
+let bootRubyRetro = 0;
+if (!S.rubyRetroGranted) {
+  bootRubyRetro = totalStars(S) * 10;
+  S.rubies += bootRubyRetro;
+  S.rubyRetroGranted = true;
+  save();
+}
 syncUI();
 syncDevUI();
 window.setInterval(syncGemUI, 1000);
@@ -3604,6 +3811,20 @@ if (bootOfflineRecovered > 0) {
   showToast(`💎 자리를 비운 동안 파워젬 +${bootOfflineRecovered} 충전! (${S.powerGems}/${MAX_POWER_GEMS})`);
 } else if (f5GemDeducted) {
   showToast('💎 이전 전투 비정상 종료로 파워젬 1개가 차감되었습니다.');
+}
+{
+  const bootToasts: string[] = [];
+  if (bootRubyRetro > 0) bootToasts.push(`♦️ 기존 별점 보너스 +${formatCompactNum(bootRubyRetro)} 루비 소급 지급!`);
+  const hadGemToast = bootOfflineRecovered > 0 || f5GemDeducted;
+  let delay = hadGemToast ? 2400 : 0;
+  for (const msg of bootToasts) {
+    window.setTimeout(() => showToast(msg), delay);
+    delay += 2400;
+  }
+  window.setTimeout(() => {
+    bootDone = true;
+    maybeNotifyDailyOnHome();
+  }, delay);
 }
 
 void fetchRemoteResetEpoch().then((remoteEpoch) => {

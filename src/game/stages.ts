@@ -497,6 +497,23 @@ export interface SaveData {
   dailyDate: string; // 'YYYY-MM-DD' (로컬 날짜)
   dailyDoubleGoldCnt: number; // 오늘 골드 2배 광고 사용 횟수 (최대 5)
   dailyRubyAdCnt: number; // 오늘 무료 루비 광고 사용 횟수 (최대 3)
+  rubies: number;
+  rubyRetroGranted: boolean;
+  checkinDay: number; // 0~7 누적 출석 수령 횟수 (7 도달 후 다음 날 0으로 순환)
+  lastCheckinDate: string; // 'YYYY-MM-DD'
+  dailyQuests: DailyQuestProgress;
+}
+
+export interface DailyQuestProgress {
+  wins: number;
+  kills: number;
+  bosses: number;
+  claimed: [boolean, boolean, boolean];
+  bonusClaimed: boolean;
+}
+
+export function emptyDailyQuests(): DailyQuestProgress {
+  return { wins: 0, kills: 0, bosses: 0, claimed: [false, false, false], bonusClaimed: false };
 }
 
 export interface ThemeInfo {
@@ -944,6 +961,11 @@ export function defaultSave(): SaveData {
     dailyDate: '',
     dailyDoubleGoldCnt: 0,
     dailyRubyAdCnt: 0,
+    rubies: 0,
+    rubyRetroGranted: false,
+    checkinDay: 0,
+    lastCheckinDate: '',
+    dailyQuests: emptyDailyQuests(),
   };
 }
 
@@ -956,11 +978,14 @@ export function getLocalDateKey(now = Date.now()): string {
 }
 
 export function syncDailyReset(s: SaveData, now = Date.now()): boolean {
+  if (!s.dailyQuests || !Array.isArray(s.dailyQuests.claimed)) s.dailyQuests = emptyDailyQuests();
+  if (!Number.isFinite(s.rubies)) s.rubies = 0;
   const today = getLocalDateKey(now);
   if (!s.dailyDate || today > s.dailyDate) {
     s.dailyDate = today;
     s.dailyDoubleGoldCnt = 0;
     s.dailyRubyAdCnt = 0;
+    s.dailyQuests = emptyDailyQuests();
     return true;
   }
   return false;
@@ -1303,6 +1328,28 @@ export function loadSave(): SaveData {
       s.dailyDoubleGoldCnt = Number.isFinite(rawDg) ? Math.max(0, Math.min(5, Math.floor(rawDg))) : 0;
       const rawRa = Number(raw.dailyRubyAdCnt);
       s.dailyRubyAdCnt = Number.isFinite(rawRa) ? Math.max(0, Math.min(3, Math.floor(rawRa))) : 0;
+      const rawRuby = Number(raw.rubies);
+      s.rubies = Number.isFinite(rawRuby) && rawRuby > 0 ? Math.floor(rawRuby) : 0;
+      s.rubyRetroGranted = Boolean(raw.rubyRetroGranted);
+      const rawCk = Number(raw.checkinDay);
+      s.checkinDay = Number.isFinite(rawCk) ? Math.max(0, Math.min(7, Math.floor(rawCk))) : 0;
+      s.lastCheckinDate =
+        typeof raw.lastCheckinDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastCheckinDate) ? raw.lastCheckinDate : '';
+      const dq = raw.dailyQuests;
+      if (dq && typeof dq === 'object') {
+        const ci = (v: unknown): number => {
+          const n = Number(v);
+          return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+        };
+        const cl = Array.isArray(dq.claimed) ? dq.claimed : [];
+        s.dailyQuests = {
+          wins: ci(dq.wins),
+          kills: ci(dq.kills),
+          bosses: ci(dq.bosses),
+          claimed: [Boolean(cl[0]), Boolean(cl[1]), Boolean(cl[2])],
+          bonusClaimed: Boolean(dq.bonusClaimed),
+        };
+      }
     }
   } catch {
     // ignore corrupted save
