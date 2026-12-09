@@ -5722,7 +5722,8 @@ export class BattleScene extends Phaser.Scene {
           if (r.bossPhaseT <= 0) {
             const laneIdx = Math.max(0, Math.min(4, Math.round(r.bossTargetX ?? 0))) as 0 | 1 | 2 | 3 | 4;
             const tx = LANE5_CX[laneIdx];
-            const ty = laneIdx === 1 || laneIdx === 2 ? ROPE_Y + 26 : PROP_Y + 26;
+            // 모든 공격로 초입(분리벽 하단 입구)에 착지 → 기물 스프라이트에 가려지지 않게
+            const ty = ROPE_Y + 26;
             this.golemBoulders.push({ sx: 210, sy: 178, tx, ty, laneIdx, t: 0, dur: 0.65 });
             if (!demo) sfx.artillery();
             r.bossPhase = 'idle';
