@@ -103,6 +103,17 @@ import {
   claimDailyBonus,
   countDailyUnclaimed,
 } from './game/daily';
+import {
+  CANNON_SKINS,
+  SOLDIER_THEMES,
+  PROFILE_FRAMES,
+  LANCER_RUBY_COST,
+  SHOP_FREE_RUBY_AMT,
+  SHOP_FREE_RUBY_DAILY_MAX,
+  SHOP_GEM_REFILL_RUBY,
+  getProfileFrame,
+} from './game/shop';
+import type { CannonSkinId, SoldierThemeId, ProfileFrameId } from './game/shop';
 import { BattleScene } from './game/BattleScene';
 import type { ReviveOfferInfo } from './game/types';
 import type {
@@ -1043,7 +1054,10 @@ function syncUI(): void {
       }
     }
     if (btn) {
-      if (!owned) {
+      if (!owned && hr.rubyCost) {
+        btn.textContent = `♦️ ${formatCompactNum(hr.rubyCost)}`;
+        btn.className = S.rubies >= hr.rubyCost ? 'b-red' : 'b-off';
+      } else if (!owned) {
         btn.textContent = `🪙 ${formatGold(hr.cost)}`;
         btn.className = S.gold >= hr.cost ? 'b-gold' : 'b-off';
       } else if (equipped) {
@@ -1679,6 +1693,13 @@ function upgradeCannon(id: CannonKey): void {
 function handleHeroAction(id: HeroKey): void {
   const def = HERO_MAP[id];
   if (!S.heroes) S.heroes = ['paladin'];
+  if (!S.heroes.includes(id) && def.rubyCost) {
+    if (!unlockLancerWithRuby()) {
+      showToast(`♦️ 루비가 부족합니다 (${formatCompactNum(S.rubies)}/${formatCompactNum(def.rubyCost)}) · 왕실 상점으로 이동`);
+      openShopModal('special');
+    }
+    return;
+  }
   if (!S.heroes.includes(id)) {
     if (S.gold < def.cost) return;
     S.gold -= def.cost;
@@ -1692,6 +1713,21 @@ function handleHeroAction(id: HeroKey): void {
   syncUI();
 }
 
+function unlockLancerWithRuby(): boolean {
+  if (!S.heroes) S.heroes = ['paladin'];
+  if (S.heroes.includes('lancer')) return true;
+  if (S.rubies < LANCER_RUBY_COST) return false;
+  S.rubies -= LANCER_RUBY_COST;
+  S.heroes.push('lancer');
+  S.equippedHero = 'lancer';
+  disarmUpgradeReset();
+  save();
+  syncUI();
+  sfx.goblinKill();
+  showToast('🔱 질풍 랜서 영구 해금! 일반전에 장착되었습니다.');
+  return true;
+}
+
 function upgradeHero(id: HeroKey): void {
   if (!S.heroes || !S.heroes.includes(id)) return;
   const lv = Math.max(1, Math.min(HERO_MAX_LV, S.heroLv?.[id] ?? 1));
@@ -1699,7 +1735,7 @@ function upgradeHero(id: HeroKey): void {
   const cost = heroUpgCost(S, id);
   if (S.gold < cost) return;
   S.gold -= cost;
-  if (!S.heroLv) S.heroLv = { paladin: 1, archmage: 1, bannerman: 1 };
+  if (!S.heroLv) S.heroLv = { paladin: 1, archmage: 1, bannerman: 1, lancer: 1 };
   S.heroLv[id] = lv + 1;
   disarmUpgradeReset();
   save();
@@ -1815,6 +1851,7 @@ function syncDailyUI(): void {
   }
   if (cnt <= 0) $id('dailyBtn')?.classList.remove('is-pulse');
   if (!$id('dailyModal')?.classList.contains('hidden')) renderDailyModal();
+  if (!$id('shopModal')?.classList.contains('hidden')) renderShopModal();
 }
 
 function maybeNotifyDailyOnHome(): void {
@@ -1912,6 +1949,191 @@ function doClaimCheckin(mult: 1 | 2): void {
   syncUI();
   sfx.goblinKill();
   showToast(`📅 DAY ${r.day} 출석${mult === 2 ? ' (2배)' : ''}! ♦️ +${formatCompactNum(r.rubies)} · 🪙 +${formatCompactNum(r.gold)}`);
+}
+
+type ShopTab = 'cos' | 'special' | 'supply';
+let shopTab: ShopTab = 'cos';
+let shopRubyAdBusy = false;
+
+function hexCol(n: number): string {
+  return `#${n.toString(16).padStart(6, '0')}`;
+}
+
+function openShopModal(tab: ShopTab = 'cos'): void {
+  if (syncDailyReset(S)) save();
+  shopTab = tab;
+  disarmUpgradeReset();
+  hideIconPopover();
+  $id('dailyModal')?.classList.add('hidden');
+  renderShopModal();
+  $id('shopModal')?.classList.remove('hidden');
+}
+
+function shopItemRow(
+  kind: 'cannon' | 'soldier' | 'frame',
+  id: string,
+  name: string,
+  cost: number,
+  sub: string,
+  swatch: string,
+  owned: boolean,
+  equipped: boolean,
+): string {
+  const btn = equipped
+    ? '<button type="button" class="b-blue" disabled>장착중</button>'
+    : owned
+      ? `<button type="button" class="b-wood" data-shop-equip="${kind}:${id}">장착</button>`
+      : `<button type="button" class="${S.rubies >= cost ? 'b-red' : 'b-off'}" data-shop-buy="${kind}:${id}">♦️ ${cost}</button>`;
+  return `<div class="shop-item${equipped ? ' is-equipped' : ''}"><span class="shop-swatch" style="background:${swatch}"></span><div class="shop-item-main"><div>${name}</div><div class="shop-item-sub">${sub}</div></div>${btn}</div>`;
+}
+
+function renderShopModal(): void {
+  setText('shopRubies', formatCompactNum(S.rubies));
+  const tabs: [string, ShopTab][] = [
+    ['btnShopTabCos', 'cos'],
+    ['btnShopTabSpecial', 'special'],
+    ['btnShopTabSupply', 'supply'],
+  ];
+  for (const [elId, t] of tabs) {
+    const el = $id(elId);
+    if (el) el.className = shopTab === t ? 'b-gold' : 'b-off';
+  }
+  const body = $id('shopBody');
+  if (!body) return;
+  if (shopTab === 'cos') {
+    const resetBtn = (kind: string, isDefault: boolean): string =>
+      isDefault ? '' : `<button type="button" class="b-wood" data-shop-equip="${kind}:default">기본 복원</button>`;
+    body.innerHTML = `
+      <div class="shop-sec-title"><span>🎯 대포 스킨</span>${resetBtn('cannon', S.equippedCannonSkin === 'default')}</div>
+      ${CANNON_SKINS.map((d) =>
+        shopItemRow('cannon', d.id, d.name, d.cost, '대포 틴트 + 발사 링 색상', d.ring, S.ownedCannonSkins.includes(d.id), S.equippedCannonSkin === d.id),
+      ).join('')}
+      <div class="shop-sec-title"><span>🛡️ 부대 테마</span>${resetBtn('soldier', S.equippedSoldierTheme === 'default')}</div>
+      ${SOLDIER_THEMES.map((d) =>
+        shopItemRow('soldier', d.id, d.name, d.cost, '아군 병사 색상 (전투 버프 색 우선)', hexCol(d.tint), S.ownedSoldierThemes.includes(d.id), S.equippedSoldierTheme === d.id),
+      ).join('')}
+      <div class="shop-sec-title"><span>🏅 랭킹 프레임 · 칭호</span>${resetBtn('frame', S.equippedFrame === 'default')}</div>
+      ${PROFILE_FRAMES.map((d) =>
+        shopItemRow('frame', d.id, d.name, d.cost, `칭호 「${d.title}」 · 랭킹 본인 행/도감 프로필`, 'transparent', S.ownedFrames.includes(d.id), S.equippedFrame === d.id),
+      ).join('')}
+    `;
+  } else if (shopTab === 'special') {
+    const owned = (S.heroes ?? []).includes('lancer');
+    const btn = owned
+      ? '<button type="button" class="b-off" disabled>✅ 보유중 · 강화소에서 장착/강화</button>'
+      : `<button type="button" class="${S.rubies >= LANCER_RUBY_COST ? 'b-red' : 'b-off'}" data-shop-lancer="1">♦️ ${LANCER_RUBY_COST} 영구 해금</button>`;
+    body.innerHTML = `
+      <div class="shop-item shop-special">
+        <div class="shop-special-icon">🔱</div>
+        <div style="font-size:14px;font-weight:900">질풍 랜서 · 4번째 영웅</div>
+        <div class="shop-item-sub">${HERO_MAP.lancer.desc}</div>
+        <div class="shop-item-sub">일반전 장착 가능 · 골드 강화 Lv.1~10 · 업그레이드 초기화 시에도 해금 유지</div>
+        ${btn}
+      </div>
+    `;
+  } else {
+    const used = Math.min(SHOP_FREE_RUBY_DAILY_MAX, S.dailyRubyAdCnt);
+    const adLeft = used < SHOP_FREE_RUBY_DAILY_MAX && AD_REWARD_ENABLED;
+    const gemFull = S.powerGems >= MAX_POWER_GEMS;
+    const canGem = !gemFull && S.rubies >= SHOP_GEM_REFILL_RUBY;
+    body.innerHTML = `
+      <div class="shop-item"><span style="font-size:20px">📺</span><div class="shop-item-main"><div>무료 루비 보급 (+${SHOP_FREE_RUBY_AMT}♦️ · 오늘 ${used}/${SHOP_FREE_RUBY_DAILY_MAX})</div><div class="shop-item-sub">광고 시청 후 즉시 지급 · 매일 자정 초기화</div></div><button type="button" class="${adLeft && !shopRubyAdBusy ? 'b-gold' : 'b-off'}" data-shop-ruby-ad="1"${adLeft && !shopRubyAdBusy ? '' : ' disabled'}>${adLeft ? '📺 받기' : '소진'}</button></div>
+      <div class="shop-item"><span style="font-size:20px">💎</span><div class="shop-item-main"><div>파워젬 즉시 풀충전 (${S.powerGems}/${MAX_POWER_GEMS})</div><div class="shop-item-sub">루비 ${SHOP_GEM_REFILL_RUBY}개로 즉시 ${MAX_POWER_GEMS}/${MAX_POWER_GEMS}</div></div><button type="button" class="${canGem ? 'b-red' : 'b-off'}" data-shop-gem="1"${canGem ? '' : ' disabled'}>${gemFull ? '가득참' : `♦️ ${SHOP_GEM_REFILL_RUBY}`}</button></div>
+    `;
+  }
+}
+
+function handleShopClick(btn: HTMLButtonElement): void {
+  if (btn.disabled) return;
+  const buy = btn.dataset.shopBuy;
+  const equip = btn.dataset.shopEquip;
+  if (buy || equip) {
+    const [kind, id] = (buy ?? equip ?? '').split(':');
+    if (kind === 'cannon') {
+      const def = CANNON_SKINS.find((d) => d.id === id);
+      const cid = (def ? def.id : 'default') as CannonSkinId;
+      if (buy) {
+        if (!def || S.ownedCannonSkins.includes(cid)) return;
+        if (S.rubies < def.cost) return void showToast('♦️ 루비가 부족합니다!');
+        S.rubies -= def.cost;
+        S.ownedCannonSkins.push(cid);
+      }
+      if (!S.ownedCannonSkins.includes(cid)) return;
+      S.equippedCannonSkin = cid;
+    } else if (kind === 'soldier') {
+      const def = SOLDIER_THEMES.find((d) => d.id === id);
+      const sid = (def ? def.id : 'default') as SoldierThemeId;
+      if (buy) {
+        if (!def || S.ownedSoldierThemes.includes(sid)) return;
+        if (S.rubies < def.cost) return void showToast('♦️ 루비가 부족합니다!');
+        S.rubies -= def.cost;
+        S.ownedSoldierThemes.push(sid);
+      }
+      if (!S.ownedSoldierThemes.includes(sid)) return;
+      S.equippedSoldierTheme = sid;
+    } else if (kind === 'frame') {
+      const def = PROFILE_FRAMES.find((d) => d.id === id);
+      const fid = (def ? def.id : 'default') as ProfileFrameId;
+      if (buy) {
+        if (!def || S.ownedFrames.includes(fid)) return;
+        if (S.rubies < def.cost) return void showToast('♦️ 루비가 부족합니다!');
+        S.rubies -= def.cost;
+        S.ownedFrames.push(fid);
+      }
+      if (!S.ownedFrames.includes(fid)) return;
+      S.equippedFrame = fid;
+    } else {
+      return;
+    }
+    save();
+    syncUI();
+    if (buy) {
+      sfx.goblinKill();
+      showToast('🎨 치장 구매 & 장착 완료!');
+    }
+    renderShopModal();
+    return;
+  }
+  if (btn.dataset.shopLancer) {
+    if (!unlockLancerWithRuby()) showToast('♦️ 루비가 부족합니다!');
+    renderShopModal();
+    return;
+  }
+  if (btn.dataset.shopRubyAd) {
+    if (shopRubyAdBusy) return;
+    if (syncDailyReset(S)) save();
+    if (S.dailyRubyAdCnt >= SHOP_FREE_RUBY_DAILY_MAX) return renderShopModal();
+    shopRubyAdBusy = true;
+    renderShopModal();
+    void requestRewardedAd('shop_ruby', isDevAdSim()).then((res) => {
+      shopRubyAdBusy = false;
+      if (res.rewarded) {
+        syncDailyReset(S);
+        if (S.dailyRubyAdCnt < SHOP_FREE_RUBY_DAILY_MAX) {
+          S.dailyRubyAdCnt++;
+          S.rubies += SHOP_FREE_RUBY_AMT;
+          save();
+          syncUI();
+          sfx.goblinKill();
+          showToast(`📺 무료 루비 보급 +${SHOP_FREE_RUBY_AMT}♦️ (${S.dailyRubyAdCnt}/${SHOP_FREE_RUBY_DAILY_MAX})`);
+        }
+      }
+      renderShopModal();
+    });
+    return;
+  }
+  if (btn.dataset.shopGem) {
+    const st = syncPowerGems(S);
+    if (st.changed) save();
+    if (S.powerGems >= MAX_POWER_GEMS || S.rubies < SHOP_GEM_REFILL_RUBY) return renderShopModal();
+    S.rubies -= SHOP_GEM_REFILL_RUBY;
+    refillPowerGemsFull(S);
+    save();
+    syncUI();
+    sfx.goblinKill();
+    showToast(`💎 파워젬 풀충전! (${MAX_POWER_GEMS}/${MAX_POWER_GEMS}) · ♦️ -${SHOP_GEM_REFILL_RUBY}`);
+    renderShopModal();
+  }
 }
 
 let toastTimer: number | null = null;
@@ -2241,8 +2463,11 @@ async function renderLeaderboard(): Promise<void> {
         lbTab === 'stage'
           ? `<span class="lb-score-main">ST ${e.max_stage}</span><span class="lb-score-sub"> · ⭐${e.stars}</span>`
           : `<span class="lb-score-main">⭐${e.stars}</span><span class="lb-score-sub"> · ST ${e.max_stage}</span>`;
-      const meTag = isMe ? ' <span style="color:#fde047;font-size:10px">(나)</span>' : '';
-      return `<div class="lb-row${rowTierCls}${isMe ? ' is-me' : ''}"><span class="${rankCls}">${rankBadge}</span><span class="lb-name">${escapeHtml(e.nickname || '익명 지휘관')}${meTag}</span><span class="lb-score">${scoreHtml}</span></div>`;
+      const meFrame = isMe ? getProfileFrame(S.equippedFrame) : null;
+      const meTag = isMe
+        ? ` <span style="color:#fde047;font-size:10px">(나)</span>${meFrame ? `<span class="title-chip">${escapeHtml(meFrame.title)}</span>` : ''}`
+        : '';
+      return `<div class="lb-row${rowTierCls}${isMe ? ' is-me' : ''}${meFrame ? ` frame-${meFrame.id}` : ''}"><span class="${rankCls}">${rankBadge}</span><span class="lb-name">${escapeHtml(e.nickname || '익명 지휘관')}${meTag}</span><span class="lb-score">${scoreHtml}</span></div>`;
     })
     .join('');
 }
@@ -2487,9 +2712,10 @@ function renderCodex(resetScroll = false): void {
     const cannonOwned = S.cannons?.length ?? 1;
     const heroOwned = S.heroes?.length ?? 1;
     const skillOwned = S.skills?.length ?? 0;
+    const eqFrame = getProfileFrame(S.equippedFrame);
     body.innerHTML = `
-      <div class="codex-profile-card">
-        <div class="codex-prof-name">👑 ${escapeHtml(prof.name)}</div>
+      <div class="codex-profile-card${eqFrame ? ` frame-${eqFrame.id}` : ''}">
+        <div class="codex-prof-name">👑 ${escapeHtml(prof.name)}${eqFrame ? `<span class="title-chip">${eqFrame.name.split(' ')[0]} ${escapeHtml(eqFrame.title)}</span>` : ''}</div>
         <div class="codex-prof-meta">
           <span>⚔️ STAGE ${S.unlocked}</span>
           <span>⭐ ${totalStars(S).toLocaleString()}</span>
@@ -2518,8 +2744,8 @@ function renderCodex(resetScroll = false): void {
         </div>
         <div class="codex-coll-cell">
           <span class="codex-coll-lbl">🦸 영웅</span>
-          <span class="codex-coll-cnt">${heroOwned} / 3</span>
-          <div class="codex-coll-bar"><div class="codex-coll-fill" style="width:${Math.min(100, Math.round((heroOwned / 3) * 100))}%"></div></div>
+          <span class="codex-coll-cnt">${heroOwned} / 4</span>
+          <div class="codex-coll-bar"><div class="codex-coll-fill" style="width:${Math.min(100, Math.round((heroOwned / 4) * 100))}%"></div></div>
         </div>
         <div class="codex-coll-cell">
           <span class="codex-coll-lbl">✨ 스킬</span>
@@ -2693,8 +2919,21 @@ const actions: Record<string, () => void> = {
       else renderDailyModal();
     });
   },
-  openShop: () => {
-    showToast('🏪 왕실 상점 준비 중!');
+  openShop: () => openShopModal('cos'),
+  closeShop: () => {
+    $id('shopModal')?.classList.add('hidden');
+  },
+  shopTabCos: () => {
+    shopTab = 'cos';
+    renderShopModal();
+  },
+  shopTabSpecial: () => {
+    shopTab = 'special';
+    renderShopModal();
+  },
+  shopTabSupply: () => {
+    shopTab = 'supply';
+    renderShopModal();
   },
   claimAllAchieve: () => claimAllAchieve(),
   openCodex: () => {
@@ -2905,9 +3144,11 @@ const actions: Record<string, () => void> = {
   hero_paladin: () => handleHeroAction('paladin'),
   hero_archmage: () => handleHeroAction('archmage'),
   hero_bannerman: () => handleHeroAction('bannerman'),
+  hero_lancer: () => handleHeroAction('lancer'),
   upgHero_paladin: () => upgradeHero('paladin'),
   upgHero_archmage: () => upgradeHero('archmage'),
   upgHero_bannerman: () => upgradeHero('bannerman'),
+  upgHero_lancer: () => upgradeHero('lancer'),
   skill_freeze: () => handleSkillAction('freeze'),
   skill_poison: () => handleSkillAction('poison'),
   masteryMult1: () => {
@@ -3380,8 +3621,8 @@ const actions: Record<string, () => void> = {
     S.soldierHpLv = SOLDIER_HP_MAX_LV;
     S.cannons = ['royal', 'frost', 'siege'];
     S.cannonLv = { royal: CANNON_MAX_LV, frost: CANNON_MAX_LV, siege: CANNON_MAX_LV };
-    S.heroes = ['paladin', 'archmage', 'bannerman'];
-    S.heroLv = { paladin: HERO_MAX_LV, archmage: HERO_MAX_LV, bannerman: HERO_MAX_LV };
+    S.heroes = ['paladin', 'archmage', 'bannerman', 'lancer'];
+    S.heroLv = { paladin: HERO_MAX_LV, archmage: HERO_MAX_LV, bannerman: HERO_MAX_LV, lancer: HERO_MAX_LV };
     S.skills = ['poison', 'freeze', 'snipe', 'meteor'];
     S.skillLv = { poison: SKILL_MAX_LV, freeze: SKILL_MAX_LV, snipe: SKILL_MAX_LV, meteor: SKILL_MAX_LV };
     S.skillEvo = { poison: true, freeze: true, snipe: true, meteor: true };
@@ -3678,6 +3919,17 @@ document.addEventListener('click', (e) => {
   }
   if (target && target.id === 'dailyModal') {
     actions.closeDaily();
+    return;
+  }
+  if (target && target.id === 'shopModal') {
+    actions.closeShop();
+    return;
+  }
+  const shopBtn = target?.closest?.(
+    'button[data-shop-buy],button[data-shop-equip],button[data-shop-lancer],button[data-shop-ruby-ad],button[data-shop-gem]',
+  ) as HTMLButtonElement | null;
+  if (shopBtn) {
+    handleShopClick(shopBtn);
     return;
   }
   const dqBtn = target?.closest?.('button[data-daily-quest],button[data-daily-bonus]') as HTMLButtonElement | null;

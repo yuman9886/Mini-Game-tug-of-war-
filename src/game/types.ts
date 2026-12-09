@@ -124,7 +124,7 @@ export interface LightningArcFx {
   awk: boolean;
 }
 
-export type UnitHeroType = HeroKey | 'lancer';
+export type UnitHeroType = HeroKey;
 
 export interface HeroUnit {
   x: number;

@@ -692,8 +692,8 @@ button:active {
   margin: 0 -12px calc(-1 * max(12px, env(safe-area-inset-bottom)));
   padding: 10px 12px max(12px, env(safe-area-inset-bottom));
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
   border-radius: 18px 18px 0 0;
   border-bottom: none;
 }
@@ -3413,4 +3413,181 @@ button:active {
   padding: 6px 9px;
   font-size: 11px;
   white-space: nowrap;
+}
+
+/* Retention 3: Royal shop / cosmetics / profile frames */
+.hn-ic-emoji {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  line-height: 1;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+}
+
+.shop-modal-box {
+  max-width: 380px;
+  border-color: #f43f5e;
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.88),
+    0 0 22px rgba(244, 63, 94, 0.22);
+}
+
+.shop-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1.5px solid rgba(244, 63, 94, 0.45);
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.shop-ruby-amt {
+  color: #fda4af;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.shop-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.shop-body {
+  max-height: 54vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.shop-sec-title {
+  margin: 4px 2px 0;
+  color: #fcd34d;
+  font-size: 11.5px;
+  font-weight: 900;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.shop-sec-title button {
+  padding: 3px 8px;
+  font-size: 10px;
+}
+
+.shop-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  color: #fef3c7;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.shop-item.is-equipped {
+  border-color: #fde047;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.3);
+}
+
+.shop-swatch {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+}
+
+.shop-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.shop-item-sub {
+  font-size: 10px;
+  color: #d6b28d;
+  margin-top: 2px;
+}
+
+.shop-item button {
+  padding: 6px 9px;
+  font-size: 11px;
+  white-space: nowrap;
+  min-width: 64px;
+}
+
+.shop-special {
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  padding: 12px;
+  border-color: rgba(52, 211, 153, 0.7);
+  background: linear-gradient(180deg, rgba(6, 78, 59, 0.45), rgba(0, 0, 0, 0.35));
+}
+
+.shop-special .shop-special-icon {
+  font-size: 40px;
+  line-height: 1.1;
+}
+
+.shop-special button {
+  margin-top: 8px;
+  padding: 9px;
+  font-size: 12.5px;
+}
+
+.title-chip {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 900;
+  vertical-align: middle;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+
+.frame-royal_gold {
+  border: 2px solid #fde047 !important;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.55), inset 0 0 8px rgba(250, 204, 21, 0.2) !important;
+}
+.frame-royal_gold .title-chip {
+  color: #fde047;
+}
+
+.frame-abyss_purple {
+  border: 2px solid #c084fc !important;
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.55), inset 0 0 8px rgba(192, 132, 252, 0.2) !important;
+}
+.frame-abyss_purple .title-chip {
+  color: #d8b4fe;
+}
+
+.frame-flame_crimson {
+  border: 2px solid #f97316 !important;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.6), inset 0 0 8px rgba(249, 115, 22, 0.25) !important;
+}
+.frame-flame_crimson .title-chip {
+  color: #fdba74;
+}
+
+.frame-emerald_gale {
+  border: 2px solid #34d399 !important;
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.55), inset 0 0 8px rgba(52, 211, 153, 0.2) !important;
+}
+.frame-emerald_gale .title-chip {
+  color: #6ee7b7;
 }

@@ -1,3 +1,5 @@
+import type { CannonSkinId, SoldierThemeId, ProfileFrameId } from './shop';
+import { CANNON_SKIN_IDS, SOLDIER_THEME_IDS, PROFILE_FRAME_IDS } from './shop';
 export const W = 420;
 export const H = 760;
 export const MAP_TOP = 118;
@@ -286,7 +288,7 @@ function normalizeCannonKey(v: unknown): CannonKey | null {
   return null;
 }
 
-export type HeroKey = 'paladin' | 'archmage' | 'bannerman';
+export type HeroKey = 'paladin' | 'archmage' | 'bannerman' | 'lancer';
 export const HERO_MAX_LV = 10;
 
 export interface HeroDef {
@@ -294,6 +296,7 @@ export interface HeroDef {
   icon: string;
   name: string;
   cost: number;
+  rubyCost?: number;
   desc: string;
 }
 
@@ -319,12 +322,21 @@ export const HEROES: HeroDef[] = [
     cost: 38000,
     desc: '주기적 x2 복제 오라(이속+20%) · 함성 넉백 · 기물/성채 강화',
   },
+  {
+    id: 'lancer',
+    icon: '🔱',
+    name: '질풍 랜서',
+    cost: 0,
+    rubyCost: 500,
+    desc: '고속 관통 돌격(보스/정예 ×1.5) · 착탄 충격파 · 원거리 창격',
+  },
 ];
 
 export const HERO_MAP: Record<HeroKey, HeroDef> = {
   paladin: HEROES[0],
   archmage: HEROES[1],
   bannerman: HEROES[2],
+  lancer: HEROES[3],
 };
 
 export interface HeroStats {
@@ -398,6 +410,10 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
 }
 
 export function getHeroDesc(id: HeroKey, rawLv: number): string {
+  if (id === 'lancer') {
+    const ls = getLancerStats(rawLv);
+    return `체력 ${Math.round(ls.hpMult * 100)}% · 돌격 폭 ${ls.chargeHalfW * 2}px(각성 ${ls.awkChargeHalfW * 2}px) · 보스/정예 ×${ls.bossDmgMult.toFixed(1)} · 재돌격 ${ls.reChargeCd.toFixed(1)}초 · 피해 +${ls.dmgAdd.toFixed(1)}`;
+  }
   const st = getHeroStats(id, rawLv);
   const hpPct = Math.round(st.hpMult * 100);
   if (id === 'archmage') {
@@ -450,7 +466,7 @@ export function getLancerStats(rawLv: number): LancerStats {
 }
 
 function normalizeHeroKey(v: unknown): HeroKey | null {
-  if (v === 'paladin' || v === 'archmage' || v === 'bannerman') return v;
+  if (v === 'paladin' || v === 'archmage' || v === 'bannerman' || v === 'lancer') return v;
   return null;
 }
 
@@ -502,6 +518,12 @@ export interface SaveData {
   checkinDay: number; // 0~7 누적 출석 수령 횟수 (7 도달 후 다음 날 0으로 순환)
   lastCheckinDate: string; // 'YYYY-MM-DD'
   dailyQuests: DailyQuestProgress;
+  ownedCannonSkins: CannonSkinId[];
+  equippedCannonSkin: CannonSkinId;
+  ownedSoldierThemes: SoldierThemeId[];
+  equippedSoldierTheme: SoldierThemeId;
+  ownedFrames: ProfileFrameId[];
+  equippedFrame: ProfileFrameId;
 }
 
 export interface DailyQuestProgress {
@@ -948,7 +970,7 @@ export function defaultSave(): SaveData {
     cannonLv: { royal: 1, frost: 1, siege: 1 },
     heroes: ['paladin'],
     equippedHero: 'paladin',
-    heroLv: { paladin: 1, archmage: 1, bannerman: 1 },
+    heroLv: { paladin: 1, archmage: 1, bannerman: 1, lancer: 1 },
     soldierHpLv: 1,
     chargeCritLv: 0,
     eliteGuardLv: 0,
@@ -966,6 +988,12 @@ export function defaultSave(): SaveData {
     checkinDay: 0,
     lastCheckinDate: '',
     dailyQuests: emptyDailyQuests(),
+    ownedCannonSkins: ['default'],
+    equippedCannonSkin: 'default',
+    ownedSoldierThemes: ['default'],
+    equippedSoldierTheme: 'default',
+    ownedFrames: ['default'],
+    equippedFrame: 'default',
   };
 }
 
@@ -1277,7 +1305,7 @@ export function loadSave(): SaveData {
       const eqHero = normalizeHeroKey(raw.equippedHero);
       s.equippedHero = eqHero && s.heroes.includes(eqHero) ? eqHero : 'paladin';
       if (raw.heroLv && typeof raw.heroLv === 'object') {
-        (['paladin', 'archmage', 'bannerman'] as HeroKey[]).forEach((k) => {
+        (['paladin', 'archmage', 'bannerman', 'lancer'] as HeroKey[]).forEach((k) => {
           const lv = Number(raw.heroLv[k]);
           s.heroLv[k] = Number.isFinite(lv) ? Math.max(1, Math.min(HERO_MAX_LV, Math.floor(lv))) : 1;
         });
@@ -1350,6 +1378,23 @@ export function loadSave(): SaveData {
           bonusClaimed: Boolean(dq.bonusClaimed),
         };
       }
+      const normOwned = <T extends string>(v: unknown, allowed: readonly T[]): T[] => {
+        const out: T[] = ['default' as T];
+        if (Array.isArray(v)) {
+          for (const it of v) {
+            if (allowed.includes(it as T) && !out.includes(it as T)) out.push(it as T);
+          }
+        }
+        return out;
+      };
+      const normEq = <T extends string>(v: unknown, owned: readonly T[]): T =>
+        owned.includes(v as T) ? (v as T) : ('default' as T);
+      s.ownedCannonSkins = normOwned(raw.ownedCannonSkins, CANNON_SKIN_IDS);
+      s.equippedCannonSkin = normEq(raw.equippedCannonSkin, s.ownedCannonSkins);
+      s.ownedSoldierThemes = normOwned(raw.ownedSoldierThemes, SOLDIER_THEME_IDS);
+      s.equippedSoldierTheme = normEq(raw.equippedSoldierTheme, s.ownedSoldierThemes);
+      s.ownedFrames = normOwned(raw.ownedFrames, PROFILE_FRAME_IDS);
+      s.equippedFrame = normEq(raw.equippedFrame, s.ownedFrames);
     }
   } catch {
     // ignore corrupted save
@@ -1465,8 +1510,8 @@ export function cannonUpgCost(s: SaveData, id: CannonKey): number {
   return Number.isFinite(rounded) ? rounded : Number.MAX_SAFE_INTEGER;
 }
 
-const HERO_UPG_BASE: Record<HeroKey, number> = { paladin: 900, archmage: 1600, bannerman: 1900 };
-const HERO_UPG_MULT: Record<HeroKey, number> = { paladin: 1.48, archmage: 1.52, bannerman: 1.53 };
+const HERO_UPG_BASE: Record<HeroKey, number> = { paladin: 900, archmage: 1600, bannerman: 1900, lancer: 1750 };
+const HERO_UPG_MULT: Record<HeroKey, number> = { paladin: 1.48, archmage: 1.52, bannerman: 1.53, lancer: 1.52 };
 
 export function heroUpgCost(s: SaveData, id: HeroKey): number {
   const lv = Math.max(1, Math.min(HERO_MAX_LV, Math.floor(s.heroLv?.[id] || 1)));
@@ -1560,7 +1605,8 @@ export function calcUpgradeRefund(s: SaveData): number {
   for (const id of ownedHeroes) {
     const def = HERO_MAP[id];
     if (!def) continue;
-    if (id !== 'paladin') total += def.cost;
+    // 🔱 랜서 해금은 루비 결제 → 골드 환급 제외 (골드 강화 비용만 합산)
+    if (id !== 'paladin' && id !== 'lancer') total += def.cost;
     const lv = Math.max(1, Math.min(HERO_MAX_LV, Math.floor(s.heroLv?.[id] || 1)));
     for (let i = 1; i < lv; i++) {
       probe.heroLv[id] = i;
@@ -1597,9 +1643,10 @@ export function resetUpgradesWithRefund(s: SaveData): number {
   s.cannons = ['royal'];
   s.equippedCannon = 'royal';
   s.cannonLv = { royal: 1, frost: 1, siege: 1 };
-  s.heroes = ['paladin'];
+  const hadLancer = (s.heroes ?? []).includes('lancer');
+  s.heroes = hadLancer ? ['paladin', 'lancer'] : ['paladin'];
   s.equippedHero = 'paladin';
-  s.heroLv = { paladin: 1, archmage: 1, bannerman: 1 };
+  s.heroLv = { paladin: 1, archmage: 1, bannerman: 1, lancer: 1 };
   s.skills = [];
   s.equippedSkills = [];
   s.skillLv = { freeze: 1, poison: 1, snipe: 1, meteor: 1 };

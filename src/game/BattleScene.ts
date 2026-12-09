@@ -51,6 +51,7 @@ import { sfx } from './audio';
 import { SpatialGrid } from './SpatialGrid';
 import { pickTacticalCards, findNewSynergies, getSynergyMatchFor } from './cards';
 import { preloadGameAssets, hasCustomAsset, getAssetBaseScale, getCustomImage } from './assets';
+import { getCannonSkin, getSoldierTheme } from './shop';
 import {
   CELL,
   GW,
@@ -763,6 +764,29 @@ export class BattleScene extends Phaser.Scene {
   private spawnEquippedHero(sp: StageSpec, x: number, y: number, awk = false, popPrefix = ''): void {
     const s = this.cb.getSave();
     const hType: HeroKey = s.equippedHero ?? 'paladin';
+    if (hType === 'lancer') {
+      const lSt = getLancerStats(s.heroLv?.lancer ?? 1);
+      const hHp = Math.round((awk ? sp.heroAwkHp : sp.heroHp) * lSt.hpMult * this.cardHeroHpMult * this.mHp());
+      this.heroes.push({
+        x,
+        y,
+        hp: hHp,
+        max: hHp,
+        awk,
+        heroType: 'lancer',
+        furyTimer: 0,
+        lancerState: 'fight',
+        lancerChargeCd: 0.35,
+        lancerHitIds: new Set<number>(),
+        cd: 0.35,
+        sw: 0,
+        auraT: 0,
+        dead: false,
+      });
+      const lDef = HERO_MAP.lancer;
+      this.addPop(x, y - 20, `${lDef.icon} ${popPrefix}${lDef.name} 출격 HP ${hHp}!`, '#6ee7b7');
+      return;
+    }
     const hSt = getHeroStats(hType, s.heroLv?.[hType] ?? 1);
     const hHp =
       awk && hType === 'bannerman'
@@ -785,6 +809,86 @@ export class BattleScene extends Phaser.Scene {
     this.addPop(x, y - 20, `${def.icon} ${popPrefix}${def.name} 출격 HP ${hHp}!`, '#fde047');
   }
 
+  private getLancerLv(sp: StageSpec): number {
+    const s = this.cb.getSave();
+    if (!sp.isHeroStage) return s.heroLv?.lancer ?? 1;
+    return (s.heroes ?? []).includes('lancer') ? Math.max(s.heroLv?.lancer ?? 1, getAvgHeroLv(s)) : getAvgHeroLv(s);
+  }
+
+  // 🔱 일반전 하단(분리벽/밧줄 구간) 랜서 안전 이동: 성기사와 동일한 열린 차선 정렬 + 밧줄/분리벽 클램프
+  private moveLancerTransit(hr: HeroUnit, ti: number, dt: number, spdMult: number, holdFront: boolean): void {
+    const oldX = hr.x;
+    const isFourH = ti === 3 || ti === 4 || ti === 5;
+    const laneX = this.getOpenHeroLaneX(ti);
+    const hitC =
+      this.cRope > 0 &&
+      (isFourH ? hr.x >= DIV4_2 - 8 && hr.x <= DIV4_3 + 8 : hr.x >= DIV_L - 8 && hr.x <= DIV_R + 8) &&
+      hr.y <= ROPE_Y + 16 &&
+      hr.y >= ROPE_Y - 18;
+    const hitL = !isFourH && this.lRope > 0 && hr.x < DIV_L + 8 && hr.y <= ROPE_Y + 16 && hr.y >= ROPE_Y - 18;
+    const targetX =
+      hr.y > DIV_BOT || hitC || hitL
+        ? laneX
+        : isFourH
+          ? hr.x < DIV4_2
+            ? 171.5
+            : 248.5
+          : hr.x < DIV_L
+            ? 104
+            : hr.x > DIV_R
+              ? 316
+              : 210;
+    const maxDx = 52 * spdMult * dt;
+    const rawDx = (targetX - hr.x) * dt * (hr.y > DIV_BOT ? 5.2 : 3.2);
+    hr.x += Math.max(-maxDx, Math.min(maxDx, rawDx));
+    if (hitC || hitL) {
+      hr.y = Math.min(CAN_Y - 16, hr.y + 42 * dt);
+    } else if (!holdFront) {
+      const needsAlign = hr.y > DIV_BOT && hr.y < DIV_BOT + 18 && Math.abs(hr.x - laneX) > 22;
+      if (!needsAlign) hr.y -= 46.2 * spdMult * dt;
+    }
+    if (
+      this.cRope > 0 &&
+      (isFourH ? hr.x >= DIV4_2 - 6 && hr.x <= DIV4_3 + 6 : hr.x >= DIV_L - 6 && hr.x <= DIV_R + 6) &&
+      hr.y < ROPE_Y + 12 &&
+      hr.y >= ROPE_Y - 26
+    ) {
+      hr.y = ROPE_Y + 12;
+    }
+    if (!isFourH && this.lRope > 0 && hr.x < DIV_L + 6 && hr.y < ROPE_Y + 12 && hr.y >= ROPE_Y - 26) {
+      hr.y = ROPE_Y + 12;
+    }
+    this.clampLancerNormal(hr, oldX, ti, CAN_Y - 16);
+  }
+
+  private clampLancerNormal(hr: HeroUnit, oldX: number, ti: number, maxY: number): void {
+    const isFourH = ti === 3 || ti === 4 || ti === 5;
+    const wbH = wallBounds(ti, hr.y);
+    let minHX = wbH[0] + HERO_BODY_RAD + 1;
+    let maxHX = ti === 2 && hr.y >= SEAL_TOP + 4 ? DIV_R - HERO_BODY_RAD + 2 : wbH[1] - HERO_BODY_RAD - 1;
+    if (hr.y >= DIV_TOP && hr.y <= DIV_BOT) {
+      if (isFourH) {
+        if (hr.x < DIV4_2) {
+          minHX = DIV4_1 + 10;
+          maxHX = DIV4_2 - 10;
+        } else {
+          minHX = DIV4_2 + 10;
+          maxHX = DIV4_3 - 10;
+        }
+      } else if (hr.x < DIV_L) {
+        minHX = Math.max(minHX, 58 + HERO_BODY_RAD * 0.7);
+        maxHX = DIV_L - 12;
+      } else if (hr.x <= DIV_R) {
+        minHX = DIV_L + 12;
+        maxHX = DIV_R - 12;
+      }
+    }
+    hr.x = Math.max(minHX, Math.min(Math.max(minHX, maxHX), hr.x));
+    this.enforceDividerWalls(oldX, hr, ti, 14);
+    const minY = Math.max(HERO_MIN_Y, ti === 4 ? SIEGE_GATE_Y + 10 : 146);
+    hr.y = Math.max(minY, Math.min(maxY, hr.y));
+  }
+
   private pickLancerChargeTarget(x: number, y: number): { x: number; y: number } {
     let bestX = x;
     let bestY = 185;
@@ -799,6 +903,10 @@ export class BattleScene extends Phaser.Scene {
         bestX = r.x;
         bestY = Math.max(150, Math.min(HERO_WALL_Y - 22, r.y));
       }
+    }
+    if (!this.spec.isHeroStage) {
+      const minY = Math.max(HERO_MIN_Y, this.spec.ti === 4 ? SIEGE_GATE_Y + 10 : 146);
+      bestY = Math.max(minY, Math.min(DIV_TOP - 8, bestY));
     }
     return { x: bestX, y: bestY };
   }
@@ -877,7 +985,7 @@ export class BattleScene extends Phaser.Scene {
     const baseHp = awk ? sp.heroAwkHp : sp.heroHp;
     let hHp: number;
     if (hType === 'lancer') {
-      const lSt = getLancerStats(getAvgHeroLv(s));
+      const lSt = getLancerStats(this.getLancerLv(sp));
       hHp = Math.round(baseHp * lSt.hpMult * this.cardHeroHpMult * this.mHp());
       const tgt = this.pickLancerChargeTarget(x, y);
       this.heroes.push({
@@ -3626,6 +3734,10 @@ export class BattleScene extends Phaser.Scene {
         this.spawnBlue(sx, CAN_Y - 24, ln, false, false, shotPower, variant, false, isEliteGuard, s.chargeCritLv > 0);
       }
       this.barrels[(Math.random() * 3) | 0] = 1;
+      const muzzleSkin = getCannonSkin(s.equippedCannonSkin);
+      if (muzzleSkin && !isCritShot && this.rings.length < 30) {
+        this.rings.push({ x: this.canX, y: CAN_Y - 26, r: 5, max: 20, col: muzzleSkin.ring });
+      }
       if (!demo) {
         if (this.goblinFeverTimer > 0) sfx.fireFever();
         else sfx.fire();
@@ -6425,7 +6537,25 @@ export class BattleScene extends Phaser.Scene {
 
       // 🔱 Gale Lancer dedicated AI (charge -> impact -> fight -> re-charge)
       if (hType === 'lancer') {
-        const lSt = getLancerStats(getAvgHeroLv(s));
+        const lSt = getLancerStats(this.getLancerLv(sp));
+        // 일반전: 분리벽/밧줄 구간(DIV_TOP 아래)에서는 돌격 금지 → 안전 경로로 상단 교전장 이동
+        const lTransit = !sp.isHeroStage && hr.y > DIV_TOP;
+        const lOldX = hr.x;
+        if (lTransit) {
+          if (hr.lancerState === 'charge') hr.lancerState = 'fight';
+          let holdFront = false;
+          for (let j = 0; j < this.red.length; j++) {
+            const r2 = this.red[j];
+            if (r2.dead) continue;
+            const ddx = r2.x - hr.x;
+            const ddy = r2.y - hr.y;
+            if (ddy <= 14 && ddx * ddx + ddy * ddy < (HERO_COLLIDE_DIST + 7) * (HERO_COLLIDE_DIST + 7)) {
+              holdFront = true;
+              break;
+            }
+          }
+          this.moveLancerTransit(hr, ti, dt, heroSpdMult, holdFront);
+        }
         const baseDmg = Math.max(1, Math.round((sp.heroDmg + lSt.dmgAdd) * this.mAtk()));
         if (!hr.awk && hr.y <= awkLineY) {
           const awkHp = Math.round(sp.heroAwkHp * lSt.hpMult * this.cardHeroHpMult * this.mHp());
@@ -6436,8 +6566,8 @@ export class BattleScene extends Phaser.Scene {
         }
         hr.sw = Math.max(0, hr.sw - dt * 3.6);
         const lState = hr.lancerState ?? 'fight';
-        const lMinY = 136;
-        const lMaxY = sp.isHeroStage ? HERO_WALL_Y - 14 : CAN_Y - 16;
+        const lMinY = sp.isHeroStage ? 136 : Math.max(HERO_MIN_Y, ti === 4 ? SIEGE_GATE_Y + 10 : 146);
+        const lMaxY = sp.isHeroStage ? HERO_WALL_Y - 14 : lTransit ? CAN_Y - 16 : DIV_TOP;
 
         if (lState === 'charge') {
           const tx = hr.lancerTx ?? hr.x;
@@ -6453,6 +6583,7 @@ export class BattleScene extends Phaser.Scene {
           const wbL = wallBounds(ti, hr.y);
           hr.x = Math.max(wbL[0] + HERO_BODY_RAD, Math.min(wbL[1] - HERO_BODY_RAD, hr.x));
           hr.y = Math.max(lMinY, Math.min(lMaxY, hr.y));
+          if (!sp.isHeroStage) this.clampLancerNormal(hr, lOldX, ti, lMaxY);
 
           const hitSet = hr.lancerHitIds ?? (hr.lancerHitIds = new Set<number>());
           const halfW = hr.awk ? lSt.awkChargeHalfW : lSt.chargeHalfW;
@@ -6500,7 +6631,7 @@ export class BattleScene extends Phaser.Scene {
             }
           }
 
-          if (hitBossOrElite || dist <= 16 || hr.y <= 150) {
+          if (hitBossOrElite || dist <= 16 || hr.y <= 150 || (!sp.isHeroStage && hr.y <= lMinY + 1)) {
             // Impact shockwave (r=44)
             const impR2 = lSt.impactRadius * lSt.impactRadius;
             let impKills = 0;
@@ -6583,7 +6714,7 @@ export class BattleScene extends Phaser.Scene {
           }
 
           hr.lancerChargeCd = (hr.lancerChargeCd ?? lSt.reChargeCd) - dt * furyMult;
-          if (hr.lancerChargeCd <= 0 && nearIdx !== -1) {
+          if (!lTransit && hr.lancerChargeCd <= 0 && nearIdx !== -1) {
             const tgt = this.pickLancerChargeTarget(hr.x, hr.y);
             hr.lancerState = 'charge';
             hr.lancerTx = tgt.x;
@@ -6595,7 +6726,7 @@ export class BattleScene extends Phaser.Scene {
           if (nearIdx !== -1) {
             const nr = this.red[nearIdx];
             const dist = Math.sqrt(nearD2) || 1;
-            if (dist > 48) {
+            if (dist > 48 && !lTransit) {
               const spd = 44 * furyMult * heroMarchMult * dt;
               hr.x += ((nr.x - hr.x) / dist) * spd;
               hr.y += ((nr.y - hr.y) / dist) * spd;
@@ -6603,6 +6734,7 @@ export class BattleScene extends Phaser.Scene {
             const wbL = wallBounds(ti, hr.y);
             hr.x = Math.max(wbL[0] + HERO_BODY_RAD, Math.min(wbL[1] - HERO_BODY_RAD, hr.x));
             hr.y = Math.max(lMinY, Math.min(lMaxY, hr.y));
+            if (!sp.isHeroStage) this.clampLancerNormal(hr, lOldX, ti, lMaxY);
 
             if ((hr.cd -= dt * furyMult) <= 0 && dist <= lSt.thrustRange + 8) {
               const ux = (nr.x - hr.x) / dist;
@@ -6662,7 +6794,7 @@ export class BattleScene extends Phaser.Scene {
                 hr.cd = 0.2;
               }
             }
-          } else {
+          } else if (!lTransit) {
             hr.y = Math.max(lMinY, hr.y - 38 * heroSpdMult * dt);
           }
         }
@@ -7753,7 +7885,9 @@ export class BattleScene extends Phaser.Scene {
       this.cannonImg
         .setPosition(pCan.x, pCan.y + recoil * 3.5 * s)
         .setScale(baseSc * (1 + recoil * 0.05), baseSc * (1 - recoil * 0.08));
+      const skinDef = getCannonSkin(this.cb.getSave().equippedCannonSkin);
       if (this.cannonCritFlash > 0.1) this.cannonImg.setTint(0xfef08a);
+      else if (skinDef) this.cannonImg.setTint(skinDef.tint);
       else this.cannonImg.clearTint();
     } else {
       if (this.cannonImg.texture?.key !== 'cannon-spr') {
@@ -7764,6 +7898,10 @@ export class BattleScene extends Phaser.Scene {
       drawCannonBody(cCtx, this.wheelRot, this.barrels, eqCannon);
       this.cannonTex.refresh();
       this.cannonImg.setPosition(pCan.x, pCan.y).setScale(s);
+      const skinDefF = getCannonSkin(this.cb.getSave().equippedCannonSkin);
+      if (this.cannonCritFlash > 0.1) this.cannonImg.setTint(0xfef08a);
+      else if (skinDefF) this.cannonImg.setTint(skinDefF.tint);
+      else this.cannonImg.clearTint();
     }
   }
 
@@ -7812,7 +7950,11 @@ export class BattleScene extends Phaser.Scene {
       this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
       const eqHero = this.cb.getSave().equippedHero;
       const shrineKey =
-        eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage') ? 'prop-shrine-archmage' : 'prop-shrine';
+        eqHero === 'lancer' && hasCustomAsset('prop-shrine-lancer')
+          ? 'prop-shrine-lancer'
+          : eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage')
+            ? 'prop-shrine-archmage'
+            : 'prop-shrine';
       this.syncPropSprite(this.propRightImg, shrineKey, 316, -25, 88, 82);
     } else if (ti === 3) {
       this.syncPropSprite(this.propLeftImg, 'prop-bomb-single', 94.5, -18, 66, 68);
@@ -7827,7 +7969,11 @@ export class BattleScene extends Phaser.Scene {
       this.syncPropSprite(this.propCenterImg, null, 0, 0, 0, 0);
       const eqHero = this.cb.getSave().equippedHero;
       const shrineKey =
-        eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage') ? 'prop-shrine-archmage' : 'prop-shrine';
+        eqHero === 'lancer' && hasCustomAsset('prop-shrine-lancer')
+          ? 'prop-shrine-lancer'
+          : eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage')
+            ? 'prop-shrine-archmage'
+            : 'prop-shrine';
       this.syncPropSprite(this.propRightImg, shrineKey, 325.5, -24, 80, 74);
     } else if (ti === 6) {
       this.syncPropSprite(this.propLeftImg, 'prop-shrine', 104, -22, 74, 72, HERO_SHRINE_Y);
@@ -7838,7 +7984,11 @@ export class BattleScene extends Phaser.Scene {
       this.syncPropSprite(this.propCenterImg, 'prop-bomb-triple', 274, -21, 62, 60);
       const eqHero = this.cb.getSave().equippedHero;
       const shrineKey =
-        eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage') ? 'prop-shrine-archmage' : 'prop-shrine';
+        eqHero === 'lancer' && hasCustomAsset('prop-shrine-lancer')
+          ? 'prop-shrine-lancer'
+          : eqHero === 'archmage' && hasCustomAsset('prop-shrine-archmage')
+            ? 'prop-shrine-archmage'
+            : 'prop-shrine';
       this.syncPropSprite(this.propRightImg, shrineKey, 338, -24, 68, 60);
     } else {
       this.syncPropSprite(this.propLeftImg, null, 0, 0, 0, 0);
@@ -8692,6 +8842,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const bLen = this.blue.length;
     const baseSoldierHp = getSoldierHp(this.cb.getSave().soldierHpLv);
+    const soldierTheme = getSoldierTheme(this.cb.getSave().equippedSoldierTheme);
     while (this.bluePool.length < bLen) {
       this.bluePool.push(this.add.image(-50, -50, 'unit-blue').setOrigin(0.5, 0.82).setDepth(10).setVisible(false));
     }
@@ -8723,6 +8874,7 @@ export class BattleScene extends Phaser.Scene {
         spr.setScale(pwrScale * imprintScale * bannerScale * egScale * texScale * us).setPosition(p.x, p.y - bob);
         if (bu.windImprint === 'red') spr.setTint(0xfca5a5);
         else if (bu.eliteGuard) spr.setTint(0xfde047);
+        else if (soldierTheme) spr.setTint(soldierTheme.tint);
         else if (bu.bannerBuffed) spr.setTint(0xfef08a);
         else if (bu.windImprint === 'blue') spr.setTint(0xbae6fd);
         else spr.clearTint();

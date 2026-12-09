@@ -132,6 +132,10 @@
             <img id="icForge" class="hn-ic-img" alt="" />
             <span>강화소</span>
           </button>
+          <button type="button" id="btnHomeShop" data-act="openShop" class="b-red home-nav-btn">
+            <span class="hn-ic-emoji">🏪</span>
+            <span>상점</span>
+          </button>
           <button type="button" data-act="openAchieve" class="b-bronze home-nav-btn">
             <span id="achieveBadge" class="hn-badge hidden">0</span>
             <img id="icAchieve" class="hn-ic-img" alt="" />
@@ -344,6 +348,16 @@
                 <button type="button" id="upgHero_bannerman" data-act="upgHero_bannerman" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 1,900</button>
               </div>
             </div>
+            <div class="well row" style="padding:8px 9px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:12.5px;font-weight:800">🔱 질풍 랜서 <span id="lvHero_lancer" class="hidden" style="color:#93c5fd">Lv.1/10</span> <span id="stHero_lancer" style="font-size:10px;color:#93c5fd">미보유</span></div>
+                <div id="descHero_lancer" style="font-size:10px;color:#d6b28d;margin-top:1px">고속 관통 돌격(보스/정예 ×1.5) · 착탄 충격파 · 원거리 창격</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:84px">
+                <button type="button" id="btnHero_lancer" data-act="hero_lancer" class="b-gold" style="padding:6px 8px;font-size:11px">♦️ 500</button>
+                <button type="button" id="upgHero_lancer" data-act="upgHero_lancer" class="b-gold hidden" style="padding:5px 8px;font-size:10.5px">강화 🪙 1,750</button>
+              </div>
+            </div>
           </div>
 
           <!-- Tab 3: Skill Shop & Equip (Max 2 Slots) -->
@@ -541,6 +555,26 @@
         <div id="achList" class="ach-list"></div>
         <div class="ach-foot-btns">
           <button type="button" data-act="closeAchieve" class="b-wood" style="width:100%;padding:9px;font-size:12px">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Royal Shop Modal -->
+    <div id="shopModal" class="modal-bg hidden" style="z-index:61">
+      <div class="wood modal-box shop-modal-box">
+        <div class="ribbon">🏪 왕실 상점</div>
+        <div class="shop-top-bar">
+          <span>보유 루비</span>
+          <span class="shop-ruby-amt">♦️ <span id="shopRubies">0</span></span>
+        </div>
+        <div class="daily-tabs shop-tabs">
+          <button type="button" id="btnShopTabCos" data-act="shopTabCos" class="b-gold">🎨 치장</button>
+          <button type="button" id="btnShopTabSpecial" data-act="shopTabSpecial" class="b-off">🦸 스페셜</button>
+          <button type="button" id="btnShopTabSupply" data-act="shopTabSupply" class="b-off">📺 보급</button>
+        </div>
+        <div id="shopBody" class="shop-body"></div>
+        <div class="ach-foot-btns">
+          <button type="button" data-act="closeShop" class="b-wood" style="width:100%;padding:9px;font-size:12px">닫기</button>
         </div>
       </div>
     </div>
