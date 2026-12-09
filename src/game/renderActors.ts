@@ -467,8 +467,11 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
   const isSummoner = bs.bossType === 'summoner';
   const barW = isBigRaid ? Math.min(176, 152 * s) : (isBehemoth ? 76 : 54) * s;
   const barH = isBigRaid ? Math.max(8, 9.5 * s) : Math.max(6, 7.2 * s);
+  // 거신·골렘(고정 위치)은 상단 HUD와 겹치지 않도록 발 밑에 배치
+  const footTop = p.y + 8 * s;
+  const titleY = isBigRaid ? footTop + 10 * s : 0;
   const by = isBigRaid
-    ? Math.max(82, p.y - 162 * s)
+    ? footTop + 14 * s
     : isBehemoth
       ? Math.max(96, p.y - 142 * s)
       : Math.max(102, p.y - (isSummoner ? 74 : 62) * s);
@@ -503,13 +506,19 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
           ? '#e9d5ff'
           : '#f5d0fe';
 
+  if (isBigRaid) {
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.58)';
+    rRect(ctx, p.x - barW * 0.5 - 8, footTop - 2 * s, barW + 16, barH + 28 * s, 6);
+    ctx.fill();
+  }
+  const tY = isBigRaid ? titleY : by - 5 * s;
   ctx.font = `900 ${Math.max(isBigRaid ? 11 : 9.5, Math.round((isBigRaid ? 12.5 : 11) * s))}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.strokeStyle = '#09090b';
   ctx.lineWidth = 3.2;
-  ctx.strokeText(title, p.x, by - 5 * s);
+  ctx.strokeText(title, p.x, tY);
   ctx.fillStyle = titleCol;
-  ctx.fillText(title, p.x, by - 5 * s);
+  ctx.fillText(title, p.x, tY);
 
   ctx.fillStyle = '#09090b';
   rRect(ctx, p.x - barW * 0.5 - 1.5, by - 1.5, barW + 3, barH + 3, 3.5);
@@ -577,9 +586,9 @@ export function drawOverlordBoss(ctx: CanvasRenderingContext2D, bs: RedUnit, tim
     ctx.textAlign = 'center';
     ctx.strokeStyle = '#09090b';
     ctx.lineWidth = 2.8;
-    ctx.strokeText(hpTxt, p.x, by + barH + 11 * s);
+    ctx.strokeText(hpTxt, p.x, by + barH + 10.5 * s);
     ctx.fillStyle = bs.bossPhase === 'recover' || bs.bossPhase === 'crack' ? '#fef08a' : '#f8fafc';
-    ctx.fillText(hpTxt, p.x, by + barH + 11 * s);
+    ctx.fillText(hpTxt, p.x, by + barH + 10.5 * s);
   }
 }
 

@@ -1460,16 +1460,16 @@ export function getMasteryBonus(key: MasteryKey, rawLv: number): number {
   const t1 = Math.min(lv, 20);
   const t2 = Math.min(Math.max(0, lv - 20), 30);
   const t3 = Math.max(0, lv - 50);
-  if (key === 'atk') return t1 * 0.04 + t2 * 0.025 + t3 * 0.015;
-  if (key === 'hp') return t1 * 0.045 + t2 * 0.03 + t3 * 0.015;
-  return t1 * 0.05 + t2 * 0.03 + t3 * 0.02;
+  if (key === 'atk') return t1 * 0.02 + t2 * 0.012 + t3 * 0.008;
+  if (key === 'hp') return t1 * 0.022 + t2 * 0.015 + t3 * 0.008;
+  return t1 * 0.025 + t2 * 0.015 + t3 * 0.01;
 }
 
 export function getMasteryNextStep(key: MasteryKey, rawLv: number): number {
   const lv = Math.max(0, Math.floor(rawLv || 0));
-  if (lv < 20) return key === 'atk' ? 0.04 : key === 'hp' ? 0.045 : 0.05;
-  if (lv < 50) return key === 'atk' ? 0.025 : key === 'hp' ? 0.03 : 0.03;
-  return key === 'atk' ? 0.015 : key === 'hp' ? 0.015 : 0.02;
+  if (lv < 20) return key === 'atk' ? 0.02 : key === 'hp' ? 0.022 : 0.025;
+  if (lv < 50) return key === 'atk' ? 0.012 : key === 'hp' ? 0.015 : 0.015;
+  return key === 'atk' ? 0.008 : key === 'hp' ? 0.008 : 0.01;
 }
 
 export function getMasteryMult(s: SaveData, key: MasteryKey): number {
