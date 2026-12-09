@@ -1824,6 +1824,7 @@ const homeAssets: [string, string][] = [
   ['icForge', `${base}assets/ui/icon-forge.webp`],
   ['icAchieve', `${base}assets/ui/icon-achieve.webp`],
   ['icCodex', `${base}assets/ui/icon-codex.webp`],
+  ['icShop', `${base}assets/ui/icon-shop.webp`],
 ];
 for (const [id, src] of homeAssets) {
   const img = $id(id) as HTMLImageElement | null;
@@ -1831,6 +1832,7 @@ for (const [id, src] of homeAssets) {
   img.onerror = () => {
     img.style.display = 'none';
     if (id === 'icCodex') $id('icCodexFallback')?.classList.remove('hidden');
+    if (id === 'icShop') $id('icShopFallback')?.classList.remove('hidden');
   };
   img.src = src;
 }
