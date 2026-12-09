@@ -6642,9 +6642,14 @@ export class BattleScene extends Phaser.Scene {
               const rdx = r2.x - hr.x;
               const rdy = r2.y - hr.y;
               if (rdx * rdx + rdy * rdy <= impR2) {
+                // 정예 전용 체력비례 충격파 (보스·거신·골렘·미니골렘 제외, 영웅전 절반)
+                const elitePctDmg =
+                  r2.isElite && !r2.isBoss && !r2.isMiniGolem && !r2.bossType
+                    ? r2.maxHp * lSt.eliteImpactPct * (sp.isHeroStage ? 0.5 : 1.0)
+                    : 0;
                 const iDmg = Math.max(
                   1,
-                  Math.round(baseDmg * (r2.isBoss || r2.isElite ? lSt.bossDmgMult : 1.0)),
+                  Math.round(baseDmg * (r2.isBoss || r2.isElite ? lSt.bossDmgMult : 1.0) + elitePctDmg),
                 );
                 r2.slowTimer = Math.max(r2.slowTimer ?? 0, 1.0);
                 r2.slowStrength = Math.max(r2.slowStrength ?? 0, 0.4);

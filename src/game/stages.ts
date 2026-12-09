@@ -413,7 +413,7 @@ export function getHeroStats(id: HeroKey, rawLv: number): HeroStats {
 export function getHeroDesc(id: HeroKey, rawLv: number): string {
   if (id === 'lancer') {
     const ls = getLancerStats(rawLv);
-    return `체력 ${Math.round(ls.hpMult * 100)}% · 돌격 폭 ${ls.chargeHalfW * 2}px(각성 ${ls.awkChargeHalfW * 2}px) · 보스/정예 ×${ls.bossDmgMult.toFixed(1)} · 재돌격 ${ls.reChargeCd.toFixed(1)}초 · 피해 +${ls.dmgAdd.toFixed(1)}`;
+    return `체력 ${Math.round(ls.hpMult * 100)}% · 돌격 폭 ${ls.chargeHalfW * 2}px(각성 ${ls.awkChargeHalfW * 2}px) · 보스/정예 ×${ls.bossDmgMult.toFixed(1)} · 충격파 정예 체력 ${(ls.eliteImpactPct * 100).toFixed(1)}% · 재돌격 ${ls.reChargeCd.toFixed(1)}초 · 피해 +${ls.dmgAdd.toFixed(1)}`;
   }
   const st = getHeroStats(id, rawLv);
   const hpPct = Math.round(st.hpMult * 100);
@@ -447,6 +447,7 @@ export interface LancerStats {
   thrustCd: number;
   reChargeCd: number;
   awkReChargeCd: number;
+  eliteImpactPct: number; // 착탄 충격파 전용 정예 최대 체력 비례 피해 (보스 제외)
 }
 
 export function getLancerStats(rawLv: number): LancerStats {
@@ -463,6 +464,7 @@ export function getLancerStats(rawLv: number): LancerStats {
     thrustCd: 0.62,
     reChargeCd: 3.2,
     awkReChargeCd: 2.3,
+    eliteImpactPct: 0.03 + b * 0.0033,
   };
 }
 
