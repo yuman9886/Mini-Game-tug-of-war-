@@ -1889,6 +1889,35 @@ export function getThemeCopy(sp: StageSpec): ThemeInfo {
   };
 }
 
+// 자연 성장 유저(업적 포함)의 기물 집중 사격 DPS 기준선 (왕실 대포 · 시뮬레이션 평균)
+const PROP_REF_DPS: [number, number][] = [
+  [20, 91],
+  [25, 113],
+  [30, 190],
+  [40, 341],
+  [50, 507],
+  [60, 654],
+  [70, 757],
+  [80, 870],
+  [90, 963],
+  [100, 977],
+  [125, 1053],
+  [150, 1078],
+];
+
+function propRefDps(st: number): number {
+  const t = PROP_REF_DPS;
+  if (st <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) {
+    if (st <= t[i][0]) {
+      const [x0, y0] = t[i - 1];
+      const [x1, y1] = t[i];
+      return y0 + ((y1 - y0) * (st - x0)) / (x1 - x0);
+    }
+  }
+  return t[t.length - 1][1] + (st - t[t.length - 1][0]) * 1.0;
+}
+
 export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec {
   const safeSt = Number.isFinite(st) ? Math.max(1, Math.floor(st)) : 1;
   const safeGoldLv = Number.isFinite(goldUpgLv) ? Math.max(1, Math.floor(goldUpgLv)) : 1;
@@ -1900,6 +1929,10 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
   const post10 = Math.max(0, safeSt - 10);
   // ST 50 이후 기물 비용이 아군 패권 rDmg 성장과 보폭을 맞추도록 제곱근 소프트캡 적용
   const effPropSt = safeSt <= 50 ? safeSt : 50 + Math.sqrt(safeSt - 50) * 2.2;
+  // 기물 최소 체력: 목표 파괴 시간(초) × 기준 DPS (ST 20→30 램프, ST 20 이하 기존 수치 100% 유지)
+  const propFloorW = Math.max(0, Math.min(1, (safeSt - 20) / 10));
+  const propFloor = (sec: number, hardMult: number): number =>
+    Math.round(sec * propRefDps(safeSt) * propFloorW * (hard ? hardMult : 1));
   const effVolSt = Math.min(safeSt, 10);
   const cardEra = safeSt >= 10;
   const volScale = (1 + (effVolSt - 1) * 0.14 + post10 * 0.07) * (hard ? 1.12 : 1) * (cardEra ? 1.2 : 1);
@@ -2047,9 +2080,9 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
     castleGoldRate,
     cursedBannerHp,
     minusBannerDmg,
-    catapultHp: Math.round(16 * siegePropScale),
+    catapultHp: Math.max(Math.round(16 * siegePropScale), propFloor(2.0, 1.12)),
     catapultCastleDmg: Math.max(30, Math.round(castleMaxHp * catapultDmgPct)),
-    ramChargeMax: Math.round(32 * siegePropScale),
+    ramChargeMax: Math.max(Math.round(32 * siegePropScale), propFloor(4.0, 1.12)),
     ramHp: Math.round(52 * ramPowerScale),
     ramCastleDmg: Math.max(60, Math.round(castleMaxHp * ramDmgPct)),
     eliteInterval: isHero && baseEliteInterval > 0 ? Math.max(2.2, baseEliteInterval * 0.8) : baseEliteInterval,
@@ -2082,14 +2115,14 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
         siegeBossRelief,
     ),
     finalBossType: safeSt % 3 === 1 ? 'behemoth' : safeSt % 3 === 2 ? 'summoner' : 'overlord',
-    cHP: isHero ? 0 : Math.round(baseCenterHp * topRopeScale * midRopeBoost),
-    lHP: ti === 0 ? Math.round(13 * topRopeScale * midRopeBoost) : 0,
+    cHP: isHero ? 0 : Math.max(Math.round(baseCenterHp * topRopeScale * midRopeBoost), propFloor(3.5, 1.14)),
+    lHP: ti === 0 ? Math.max(Math.round(13 * topRopeScale * midRopeBoost), propFloor(3.5, 1.14)) : 0,
     turHP: Math.round(28 * topRopeScale * turLateBoost),
     turReinforce: 6 + cycle * 2 + (hard ? 1 : 0),
     turInterval: Math.max(1.2, 1.7 - cycle * 0.14),
     turShells: 2 + cycle,
     turShellDmg,
-    shrineMax: Math.round(18 * shrineScale),
+    shrineMax: Math.max(Math.round(18 * shrineScale), propFloor(3.0, 1.18)),
     heroHp,
     heroAwkHp: Math.round(heroHp * 1.45),
     heroCleave: 16 + cycle * 4,
@@ -2098,8 +2131,8 @@ export function getSpec(st: number, hard: boolean, goldUpgLv: number): StageSpec
       Math.floor(safeSt / 5) +
       Math.floor(Math.max(0, safeSt - 10) * 0.35) +
       Math.floor(Math.max(0, safeSt - 25) * 0.45),
-    bombAHp: Math.round(10 * bombScale * bombLateScale),
-    bombDHp: Math.round(22 * bombScale * bombLateScale),
+    bombAHp: Math.max(Math.round(10 * bombScale * bombLateScale), propFloor(1.8, 1.12)),
+    bombDHp: Math.max(Math.round(22 * bombScale * bombLateScale), propFloor(2.8, 1.12)),
     bombDmg,
     bombRadius: Math.min(68, 50 + cycle * 5),
     goldPerKill: 0.25 * (1 + (safeSt - 1) * 0.12) * (1 + post10 * 0.18) * getGoldMult(safeGoldLv) * (hard ? 1.5 : 1),
